@@ -57,6 +57,7 @@ export type ResourceItem = {
 	href?: string;
 	onEdit?: (name: string, description: string) => void | Promise<void>;
 	onDuplicate?: () => void | Promise<void>;
+	onDownload?: () => void | Promise<void>;
 	onDelete?: () => void | Promise<void>;
 };
 
@@ -138,11 +139,16 @@ function ResourceCard({ item }: { item: ResourceItem }) {
 	);
 	const [saving, setSaving] = React.useState(false);
 	const [duplicating, setDuplicating] = React.useState(false);
+	const [downloading, setDownloading] = React.useState(false);
 	const [confirmDelete, setConfirmDelete] = React.useState(false);
 	const [deleting, setDeleting] = React.useState(false);
 	const isInteractive = Boolean(item.href);
 	const hasActions = Boolean(
-		item.href || item.onEdit || item.onDuplicate || item.onDelete,
+		item.href ||
+			item.onEdit ||
+			item.onDuplicate ||
+			item.onDownload ||
+			item.onDelete,
 	);
 
 	function openEditDialog() {
@@ -174,6 +180,16 @@ function ResourceCard({ item }: { item: ResourceItem }) {
 			await item.onDuplicate();
 		} finally {
 			setDuplicating(false);
+		}
+	}
+
+	async function handleDownload() {
+		if (!item.onDownload || downloading) return;
+		setDownloading(true);
+		try {
+			await item.onDownload();
+		} finally {
+			setDownloading(false);
 		}
 	}
 
@@ -291,11 +307,22 @@ function ResourceCard({ item }: { item: ResourceItem }) {
 											: "Duplicate"}
 									</DropdownMenuItem>
 								) : null}
+								{item.onDownload ? (
+									<DropdownMenuItem
+										disabled={downloading}
+										onClick={handleDownload}
+									>
+										{downloading
+											? "Downloading…"
+											: "Download"}
+									</DropdownMenuItem>
+								) : null}
 								{item.onDelete ? (
 									<>
 										{item.href ||
 										item.onEdit ||
-										item.onDuplicate ? (
+										item.onDuplicate ||
+										item.onDownload ? (
 											<DropdownMenuSeparator />
 										) : null}
 										<DropdownMenuItem
