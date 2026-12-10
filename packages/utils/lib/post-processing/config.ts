@@ -117,14 +117,21 @@ function sectionsFromLegacyPrompts(
 	promptsRaw: unknown,
 ): PostProcessingSection[] {
 	const prompts = asRecord(promptsRaw);
-	return POST_PROCESSING_PRESETS.map((preset) => {
+	// Only the original five builtins map from legacy `prompts`; newer presets
+	// are available via the editor / createDefaultPostProcessingConfig.
+	return POST_PROCESSING_PRESETS.filter(
+		(preset) => preset.id in LEGACY_DEFAULT_PROMPTS,
+	).map((preset) => {
 		const section = sectionFromPreset(preset);
+		const legacyDefault =
+			LEGACY_DEFAULT_PROMPTS[
+				preset.id as keyof typeof LEGACY_DEFAULT_PROMPTS
+			];
 		const legacy = prompts[preset.id];
 		if (
 			typeof legacy === "string" &&
 			legacy.trim() &&
-			collapseWhitespace(legacy) !==
-				collapseWhitespace(LEGACY_DEFAULT_PROMPTS[preset.id])
+			collapseWhitespace(legacy) !== collapseWhitespace(legacyDefault)
 		) {
 			const inputs = preset.inputs.map((name) => `{{${name}}}`).join(" ");
 			section.instructions = `Inputs: ${inputs}\n\n${legacy.trim()}`;

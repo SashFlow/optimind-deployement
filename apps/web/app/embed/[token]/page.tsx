@@ -278,6 +278,12 @@ function EmbedAgentPageContent() {
 						confirmationInputEnabled={
 							sessionModalities.confirmation_input.enabled
 						}
+						memoryTestEnabled={
+							sessionModalities.memory_test.enabled
+						}
+						drawingTestEnabled={
+							sessionModalities.drawing_test.enabled
+						}
 						sessionId={credentials.sessionId}
 						participantToken={credentials.token}
 					>

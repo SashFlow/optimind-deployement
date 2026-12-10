@@ -12,7 +12,7 @@ import type { ProctoringConfigOverrides } from "@/lib/proctoring/config";
 import type { FaceCaptureResult } from "@/lib/proctoring/faceCapture";
 import type { IdCaptureResult } from "@/lib/proctoring/idCard";
 
-const ProctoringContext = createContext<ProctoringState | null>(null);
+export const ProctoringContext = createContext<ProctoringState | null>(null);
 
 /** `null` outside a `ProctoringProvider`, so shared components can render without proctoring. */
 export function useProctoringContext() {

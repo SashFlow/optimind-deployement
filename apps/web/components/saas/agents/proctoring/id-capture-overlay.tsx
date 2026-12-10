@@ -1,35 +1,15 @@
 "use client";
 
-import {
-	type TrackReference,
-	useLocalParticipant,
-	useRoomContext,
-	VideoTrack,
-} from "@livekit/components-react";
 import { Button } from "@repo/ui/button";
 import { cn } from "@repo/ui/utils";
-import { Track } from "livekit-client";
 import { Loader, XIcon } from "lucide-react";
-import { useMemo } from "react";
+import { ProctoringVideoPreview } from "@/components/saas/agents/proctoring/ProctoringVideoPreview";
 import { useProctoringContext } from "@/context/proctoring-provider";
 import { guideRect, ID_CAPTURE_HINTS } from "@/lib/proctoring/idCard";
 
 /** Full-screen camera view with a card-shaped guide, shown while ID capture is active. */
 export function IdCaptureOverlay() {
 	const proctoring = useProctoringContext();
-	const room = useRoomContext();
-	const { cameraTrack } = useLocalParticipant();
-
-	const trackRef = useMemo<TrackReference | undefined>(() => {
-		if (!cameraTrack) {
-			return undefined;
-		}
-		return {
-			participant: room.localParticipant,
-			publication: cameraTrack,
-			source: Track.Source.Camera,
-		};
-	}, [cameraTrack, room.localParticipant]);
 
 	if (!proctoring?.isIdCaptureActive) {
 		return null;
@@ -38,6 +18,10 @@ export function IdCaptureOverlay() {
 	const {
 		config,
 		isCameraReady,
+		previewTrack,
+		previewWidth,
+		previewHeight,
+		enableCamera,
 		idCaptureStatus,
 		idCaptureError,
 		idDetection,
@@ -46,8 +30,8 @@ export function IdCaptureOverlay() {
 		cancelIdCapture,
 	} = proctoring;
 
-	const width = cameraTrack?.dimensions?.width || 1280;
-	const height = cameraTrack?.dimensions?.height || 720;
+	const width = previewWidth || 1280;
+	const height = previewHeight || 720;
 	// Centred and symmetric, so it lines up whether or not the preview is mirrored.
 	const guide = guideRect(width, height, config.idCapture);
 
@@ -96,10 +80,10 @@ export function IdCaptureOverlay() {
 							alt="Captured ID card"
 							className="absolute inset-0 size-full object-contain"
 						/>
-					) : isCameraReady && trackRef?.publication.track ? (
+					) : isCameraReady && previewTrack ? (
 						<>
-							<VideoTrack
-								trackRef={trackRef}
+							<ProctoringVideoPreview
+								track={previewTrack}
 								className="absolute inset-0 size-full object-contain"
 							/>
 							<div
@@ -125,16 +109,14 @@ export function IdCaptureOverlay() {
 							<p className="text-sm">
 								Turn on your camera to continue.
 							</p>
-							<Button
-								variant="secondary"
-								onClick={() =>
-									void room.localParticipant.setCameraEnabled(
-										true,
-									)
-								}
-							>
-								Turn on camera
-							</Button>
+							{enableCamera ? (
+								<Button
+									variant="secondary"
+									onClick={() => void enableCamera()}
+								>
+									Turn on camera
+								</Button>
+							) : null}
 						</div>
 					)}
 				</div>

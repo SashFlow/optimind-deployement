@@ -1,8 +1,13 @@
 import type { LegacyPromptKey } from "./legacy";
 
+export type PostProcessingPresetId =
+	| LegacyPromptKey
+	| "memory_recall"
+	| "clock_drawing";
+
 export type PostProcessingPreset = {
-	/** Matches the legacy prompt key so old configs map onto presets. */
-	id: LegacyPromptKey;
+	/** Stable section id; legacy keys still map old configs onto presets. */
+	id: PostProcessingPresetId;
 	title: string;
 	/** Variables the preset reads; used to wrap customised legacy prompts. */
 	inputs: string[];
@@ -128,5 +133,43 @@ Produce:
 - a key_value with Category, Subcategory, Confidence (percentage) and, for Negative only, Mismatch fields
 - a list of short, concrete reasons drawn from the transcript, responses and earlier analysis
 - a callout with one short underwriter-facing sentence`,
+	},
+	{
+		id: "memory_recall",
+		title: "Memory recall assessment",
+		inputs: ["memory_test", "transcript"],
+		instructions: `Assess delayed verbal recall after a memory encoding test.
+
+Stimulus shown to the candidate (labels/ids): {{memory_test}}
+
+Transcript:
+{{transcript}}
+
+Compare what the candidate said after the encoding step against the stimulus image labels. Be generous with synonyms and paraphrases (e.g. "apple" / "a red apple"). Ignore agent speech when scoring recall.
+
+Produce:
+- a badge: "PASS" (tone good) when most items were recalled, "PARTIAL" (tone warn) when some were recalled, or "FAIL" (tone bad) when few/none were recalled
+- a key_value with: Items shown, Items recalled, Recall rate (percentage)
+- a list of recalled items and a list of missed items
+- a callout with one short clinician-facing sentence`,
+	},
+	{
+		id: "clock_drawing",
+		title: "Clock drawing assessment",
+		inputs: ["clock_drawing_image"],
+		instructions: `Score the clock-drawing cognitive test from {{clock_drawing_image}}.
+The expected prompt is typically to draw a wall clock showing 11:10 (ten past eleven).
+
+Evaluate:
+- Contour: a roughly circular clock face
+- Numbers: presence and roughly correct placement of 1–12
+- Hands: two hands; hour hand toward 11, minute hand toward 2 (for 11:10)
+
+Produce:
+- a badge: "PASS" (tone good), "PARTIAL" (tone warn), or "FAIL" (tone bad)
+- a key_value with Contour (0–1), Numbers (0–1), Hands (0–1), and overall Confidence (percentage)
+- a list of short observations (e.g. "circle closed", "numbers crowded on one side", "hands reversed")
+- a callout with one short clinician-facing sentence
+- an image block with ref "clock_drawing_image"`,
 	},
 ];

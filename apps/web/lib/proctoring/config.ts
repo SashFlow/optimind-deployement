@@ -215,7 +215,7 @@ export const DEFAULT_PROCTORING_CONFIG: ProctoringConfig = {
 			enabled: true,
 			minDurationMs: 3_000,
 			cooldownMs: 20_000,
-			action: "say",
+			action: "generate_reply",
 			title: "Face not visible",
 			message:
 				"I can no longer see your face. Please stay in front of the camera.",
@@ -224,7 +224,7 @@ export const DEFAULT_PROCTORING_CONFIG: ProctoringConfig = {
 			enabled: false,
 			minDurationMs: 3_000,
 			cooldownMs: 20_000,
-			action: "say",
+			action: "generate_reply",
 			maxHeadYawDeg: 25,
 			maxHeadPitchDeg: 20,
 			eyeLookThreshold: 0.6,

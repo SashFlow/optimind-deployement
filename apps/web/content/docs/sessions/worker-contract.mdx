@@ -252,9 +252,9 @@ stable and `clear` is true (or accessory gating is disabled).
 ### `add_context` (candidate → agent)
 
 When `config.session_modalities.proctoring.enabled` is true, the web client runs MediaPipe
-checks and may call this RPC on the agent participant. ID / face / body capture completion and OTP
-submit/resend also use `add_context` when their respective flags are enabled — those do not
-require proctoring.
+checks and may call this RPC on the agent participant. ID / face / body capture completion, OTP
+submit/resend, confirmation, memory encoding, and clock drawing also use `add_context` when their
+respective flags are enabled — those do not require proctoring.
 
 Payload (JSON string):
 
@@ -268,6 +268,7 @@ Payload (JSON string):
       | "otp_submitted" | "otp_resend_requested"
       | "aadhaar_otp_verified" | "aadhaar_otp_failed"
       | "confirmation_accepted" | "confirmation_declined"
+      | "memory_test_encoded" | "drawing_test_completed"
       | "customer_away" | "customer_back"
       | "lip_sync_mismatch"
   details?: Record<string, unknown>
@@ -282,6 +283,8 @@ Payload (JSON string):
 - `otp_resend_requested` asks the agent to resend the OTP out-of-band.
 - `aadhaar_otp_verified` / `aadhaar_otp_failed` are sent after the browser verifies (or fails) Aadhaar eKYC via Deepvue.
 - `confirmation_accepted` / `confirmation_declined` are sent from the confirmation popover.
+- `memory_test_encoded` is sent after the timed image-encoding UI finishes (stimulus uploaded as `memory-test.json`).
+- `drawing_test_completed` is sent after the clock-drawing canvas is submitted (`clock-drawing.png`).
 - `customer_away` / `customer_back` are sent when the browser tab is hidden/shown for several seconds during an active session.
 - `lip_sync_mismatch` is sent when mic energy is high but lip landmarks are not moving (possible proxy speaker).
 
@@ -335,6 +338,38 @@ Response: `{ "started": true }`.
 
 Registered only when `session_modalities.confirmation_input.enabled` is true. See
 [Confirmation input](/docs/sessions/confirmation-input).
+
+### `start_memory_test` (agent → candidate)
+
+Opens the timed memory-encoding image grid. Optional payload:
+
+```json
+{
+  "title": "Remember these images",
+  "durationSeconds": 30,
+  "imageIds": ["apple", "key", "chair", "bird", "book", "clock"]
+}
+```
+
+Response: `{ "started": true }`.
+
+Registered only when `session_modalities.memory_test.enabled` is true. See
+[Memory test](/docs/sessions/memory-test).
+
+### `start_drawing_test` (agent → candidate)
+
+Opens the clock-drawing canvas. Optional payload:
+
+```json
+{
+  "prompt": "Draw a wall clock showing 11:10"
+}
+```
+
+Response: `{ "started": true }`.
+
+Registered only when `session_modalities.drawing_test.enabled` is true. See
+[Drawing test](/docs/sessions/drawing-test).
 
 ### `start_aadhaar_otp_input` (agent → candidate)
 

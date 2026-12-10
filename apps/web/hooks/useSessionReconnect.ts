@@ -2,7 +2,7 @@
 
 import { useRoomContext } from "@livekit/components-react";
 import { orpcClient } from "@shared/lib/orpc-client";
-import { ParticipantKind, RoomEvent, type Room, Track } from "livekit-client";
+import { ParticipantKind, type Room, RoomEvent, Track } from "livekit-client";
 import {
 	type MutableRefObject,
 	useCallback,
@@ -190,7 +190,7 @@ export function useSessionReconnect({
 					awaySentRef.current = true;
 					void sendContext(room, {
 						state: "The customer left the app or switched away. Pause and wait briefly, then ask if they are still there.",
-						action: "say",
+						action: "generate_reply",
 						type: "customer_away",
 						details: { at: Date.now() },
 					});
@@ -203,7 +203,7 @@ export function useSessionReconnect({
 				awaySentRef.current = false;
 				void sendContext(room, {
 					state: "The customer is back on the screen. Continue the verification.",
-					action: "say",
+					action: "generate_reply",
 					type: "customer_back",
 					details: { at: Date.now() },
 				});

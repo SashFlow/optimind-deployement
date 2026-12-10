@@ -84,3 +84,27 @@ export async function checkDemoFaceAccessories(args: {
 	};
 	return data.check;
 }
+
+/** Agent playground Gemini check — gated by logged-in session cookie. */
+export async function checkPlaygroundFaceAccessories(args: {
+	frame: Blob;
+}): Promise<FaceAccessoryClientResult> {
+	const contentBase64 = await blobToBase64(args.frame);
+	const response = await fetch("/api/playground/face-accessory-check", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({
+			contentBase64,
+			contentType: args.frame.type || "image/jpeg",
+		}),
+	});
+	if (!response.ok) {
+		throw new Error(
+			(await response.text()) || "Playground face accessory check failed",
+		);
+	}
+	const data = (await response.json()) as {
+		check: FaceAccessoryClientResult;
+	};
+	return data.check;
+}

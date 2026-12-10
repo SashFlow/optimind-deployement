@@ -29,6 +29,12 @@ export const DEFAULT_SESSION_MODALITIES: SessionModalitiesConfig = {
 	confirmation_input: {
 		enabled: false,
 	},
+	memory_test: {
+		enabled: false,
+	},
+	drawing_test: {
+		enabled: false,
+	},
 	location_tracking: "disabled",
 	post_processing: createDefaultPostProcessingConfig(),
 };
@@ -93,6 +99,18 @@ export function normalizeSessionModalities(
 		!Array.isArray(source.confirmation_input)
 			? (source.confirmation_input as Record<string, unknown>)
 			: {};
+	const memoryTestRaw =
+		source.memory_test &&
+		typeof source.memory_test === "object" &&
+		!Array.isArray(source.memory_test)
+			? (source.memory_test as Record<string, unknown>)
+			: {};
+	const drawingTestRaw =
+		source.drawing_test &&
+		typeof source.drawing_test === "object" &&
+		!Array.isArray(source.drawing_test)
+			? (source.drawing_test as Record<string, unknown>)
+			: {};
 
 	return {
 		call_type: asCallType(
@@ -149,6 +167,18 @@ export function normalizeSessionModalities(
 			enabled: Boolean(
 				confirmationInputRaw.enabled ??
 					DEFAULT_SESSION_MODALITIES.confirmation_input.enabled,
+			),
+		},
+		memory_test: {
+			enabled: Boolean(
+				memoryTestRaw.enabled ??
+					DEFAULT_SESSION_MODALITIES.memory_test.enabled,
+			),
+		},
+		drawing_test: {
+			enabled: Boolean(
+				drawingTestRaw.enabled ??
+					DEFAULT_SESSION_MODALITIES.drawing_test.enabled,
 			),
 		},
 		location_tracking: asLocationTracking(

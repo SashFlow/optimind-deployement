@@ -360,6 +360,7 @@ export function createVariableResolver(initial: PostProcessingSession) {
 			id_card_image: files.idCard,
 			id_card_full_image: files.idCardFull,
 			body_image: files.body,
+			clock_drawing_image: files.clockDrawing,
 		}[name];
 		if (capture !== undefined) {
 			if (!capture) {
@@ -367,7 +368,14 @@ export function createVariableResolver(initial: PostProcessingSession) {
 			}
 			const bytes = await downloadEndUserFile(capture.url);
 			return {
-				media: { mimeType: capture.type || "image/jpeg", bytes },
+				media: {
+					mimeType:
+						capture.type ||
+						(name === "clock_drawing_image"
+							? "image/png"
+							: "image/jpeg"),
+					bytes,
+				},
 				fileId: capture.id,
 			};
 		}
@@ -497,6 +505,26 @@ export function createVariableResolver(initial: PostProcessingSession) {
 					aadhaarLast4: okyc.aadhaarLast4 ?? null,
 					ekyc: okyc.ekyc ?? null,
 				});
+			}
+			case "memory_test": {
+				const uploaded = classifySessionFiles(
+					session.files ?? [],
+				).memoryTest;
+				if (!uploaded) {
+					return null;
+				}
+				try {
+					const bytes = await downloadEndUserFile(uploaded.url);
+					const text = new TextDecoder().decode(bytes).trim();
+					return text
+						? truncateText(text, MAX_TEXT_CHARS)
+						: null;
+				} catch (error) {
+					logger.warn("Failed to load uploaded memory-test.json", {
+						error,
+					});
+					return null;
+				}
 			}
 			case "previous_sections":
 				return previousSectionsText(previous);

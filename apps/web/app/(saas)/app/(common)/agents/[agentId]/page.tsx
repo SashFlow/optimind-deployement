@@ -13,6 +13,7 @@ import AgentAccessControlPage from "@/components/saas/agents/AgentAccessControlP
 import AgentConfigurePage from "@/components/saas/agents/AgentConfigurePage";
 import AgentLogsPage from "@/components/saas/agents/AgentLogsPage";
 import AgentMonitorPage from "@/components/saas/agents/AgentMonitorPage";
+import AgentPlaygroundPage from "@/components/saas/agents/AgentPlaygroundPage";
 import { useActiveOrganization } from "@/context/ActiveOrganizationProvider";
 
 export default function AgentDetailLayout() {
@@ -50,6 +51,11 @@ export default function AgentDetailLayout() {
 							Access Control
 						</FolderTabsTrigger>
 					) : null}
+					{canManageAccessControl ? (
+						<FolderTabsTrigger value="playground">
+							Playground
+						</FolderTabsTrigger>
+					) : null}
 				</FolderTabsList>
 			</FolderTabsBar>
 			<FolderTabsContent value="configure" scrollable={false}>
@@ -72,6 +78,15 @@ export default function AgentDetailLayout() {
 					className="p-0"
 				>
 					<AgentAccessControlPage />
+				</FolderTabsContent>
+			) : null}
+			{canManageAccessControl ? (
+				<FolderTabsContent
+					value="playground"
+					scrollable={false}
+					className="p-0"
+				>
+					<AgentPlaygroundPage />
 				</FolderTabsContent>
 			) : null}
 		</FolderTabs>

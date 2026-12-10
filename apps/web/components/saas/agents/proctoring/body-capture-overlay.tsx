@@ -1,21 +1,14 @@
 "use client";
 
-import {
-	type TrackReference,
-	useLocalParticipant,
-	useRoomContext,
-	VideoTrack,
-} from "@livekit/components-react";
 import { Button } from "@repo/ui/button";
 import { cn } from "@repo/ui/utils";
-import { Track } from "livekit-client";
 import { Loader, XIcon } from "lucide-react";
-import { useMemo } from "react";
-import { useProctoringContext } from "@/context/proctoring-provider";
 import {
 	BodyGuideMask,
 	captureGuideTone,
 } from "@/components/saas/agents/proctoring/capture-guide-mask";
+import { ProctoringVideoPreview } from "@/components/saas/agents/proctoring/ProctoringVideoPreview";
+import { useProctoringContext } from "@/context/proctoring-provider";
 import {
 	BODY_CAPTURE_HINTS,
 	bodyGuideRect,
@@ -24,19 +17,6 @@ import {
 /** Full-screen camera view with a body-silhouette guide. */
 export function BodyCaptureOverlay() {
 	const proctoring = useProctoringContext();
-	const room = useRoomContext();
-	const { cameraTrack } = useLocalParticipant();
-
-	const trackRef = useMemo<TrackReference | undefined>(() => {
-		if (!cameraTrack) {
-			return undefined;
-		}
-		return {
-			participant: room.localParticipant,
-			publication: cameraTrack,
-			source: Track.Source.Camera,
-		};
-	}, [cameraTrack, room.localParticipant]);
 
 	if (!proctoring?.isBodyCaptureActive) {
 		return null;
@@ -45,6 +25,10 @@ export function BodyCaptureOverlay() {
 	const {
 		config,
 		isCameraReady,
+		previewTrack,
+		previewWidth,
+		previewHeight,
+		enableCamera,
 		bodyCaptureStatus,
 		bodyCaptureError,
 		bodyDetection,
@@ -53,8 +37,8 @@ export function BodyCaptureOverlay() {
 		cancelBodyCapture,
 	} = proctoring;
 
-	const width = cameraTrack?.dimensions?.width || 1280;
-	const height = cameraTrack?.dimensions?.height || 720;
+	const width = previewWidth || 1280;
+	const height = previewHeight || 720;
 	const guide = bodyGuideRect(width, height, config.bodyCapture);
 
 	const hint = bodyDetection
@@ -104,11 +88,12 @@ export function BodyCaptureOverlay() {
 							alt="Captured body"
 							className="absolute inset-0 size-full object-contain"
 						/>
-					) : isCameraReady && trackRef?.publication.track ? (
+					) : isCameraReady && previewTrack ? (
 						<>
-							<VideoTrack
-								trackRef={trackRef}
-								className="absolute inset-0 size-full scale-x-[-1] object-contain"
+							<ProctoringVideoPreview
+								track={previewTrack}
+								mirrored
+								className="absolute inset-0 size-full object-contain"
 							/>
 							<BodyGuideMask
 								guide={guide}
@@ -123,16 +108,14 @@ export function BodyCaptureOverlay() {
 							<p className="text-sm">
 								Turn on your camera to continue.
 							</p>
-							<Button
-								variant="secondary"
-								onClick={() =>
-									void room.localParticipant.setCameraEnabled(
-										true,
-									)
-								}
-							>
-								Turn on camera
-							</Button>
+							{enableCamera ? (
+								<Button
+									variant="secondary"
+									onClick={() => void enableCamera()}
+								>
+									Turn on camera
+								</Button>
+							) : null}
 						</div>
 					)}
 				</div>

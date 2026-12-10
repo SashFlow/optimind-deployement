@@ -277,6 +277,20 @@ export const agentConfigSchema = z
 					.passthrough()
 					.optional()
 					.default({ enabled: false }),
+				memory_test: z
+					.object({
+						enabled: z.boolean(),
+					})
+					.passthrough()
+					.optional()
+					.default({ enabled: false }),
+				drawing_test: z
+					.object({
+						enabled: z.boolean(),
+					})
+					.passthrough()
+					.optional()
+					.default({ enabled: false }),
 				location_tracking: z
 					.enum(["disabled", "optional", "mandatory"])
 					.optional()

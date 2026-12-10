@@ -178,6 +178,14 @@ export type SessionConfirmationInputConfig = {
 	enabled: boolean;
 };
 
+export type SessionMemoryTestConfig = {
+	enabled: boolean;
+};
+
+export type SessionDrawingTestConfig = {
+	enabled: boolean;
+};
+
 /** User-defined report sections run after the call; see @repo/utils. */
 export type SessionPostProcessingConfig = PostProcessingConfig;
 
@@ -192,6 +200,10 @@ export type SessionModalitiesConfig = {
 	otp_input: SessionOtpInputConfig;
 	/** Agent can open an on-screen checkbox confirmation via RPC. */
 	confirmation_input: SessionConfirmationInputConfig;
+	/** Agent can open a timed image-encoding memory test via RPC. */
+	memory_test: SessionMemoryTestConfig;
+	/** Agent can open a clock-drawing canvas via RPC. */
+	drawing_test: SessionDrawingTestConfig;
 	/**
 	 * Browser geolocation before join: disabled (hidden), optional (can skip),
 	 * or mandatory (must grant to start).
@@ -438,6 +450,12 @@ export function createDefaultAgentConfig(): AgentConfigDocument {
 			confirmation_input: {
 				enabled: false,
 			},
+			memory_test: {
+				enabled: false,
+			},
+			drawing_test: {
+				enabled: false,
+			},
 			location_tracking: "disabled",
 			post_processing: createDefaultPostProcessingConfig(),
 		},
@@ -589,6 +607,14 @@ export function normalizeAgentConfig(
 			confirmation_input: {
 				...defaults.session_modalities.confirmation_input,
 				...(c.session_modalities?.confirmation_input ?? {}),
+			},
+			memory_test: {
+				...defaults.session_modalities.memory_test,
+				...(c.session_modalities?.memory_test ?? {}),
+			},
+			drawing_test: {
+				...defaults.session_modalities.drawing_test,
+				...(c.session_modalities?.drawing_test ?? {}),
 			},
 			location_tracking:
 				c.session_modalities?.location_tracking === "optional" ||

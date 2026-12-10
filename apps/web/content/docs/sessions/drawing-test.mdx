@@ -1,0 +1,114 @@
+---
+title: Drawing test
+description: Tool-triggered clock drawing canvas via LiveKit RPC.
+---
+
+# Drawing test
+
+When `session_modalities.drawing_test.enabled` is true, the agent can open a freehand
+canvas by calling LiveKit RPC `start_drawing_test` on the candidate. The candidate draws
+a wall clock; the client uploads `clock-drawing.png` and notifies the agent via
+`add_context`.
+
+## Setup
+
+1. In **Call Session**, enable **Drawing test**.
+2. Create an org **Python tool** and paste the sample below.
+3. Attach that tool to the agent’s on-call phase.
+4. Optionally add the **Clock drawing assessment** post-processing preset (uses
+   `{{clock_drawing_image}}`).
+
+## Flow
+
+```
+Agent tool clock_drawing
+  → perform_rpc("start_drawing_test") on candidate
+  → Client opens drawing canvas
+  → POST /sessions/{id}/participant-files  (clock-drawing.png)
+  → Client perform_rpc("add_context") with type "drawing_test_completed"
+  → Agent acknowledges and continues
+```
+
+## RPC: `start_drawing_test` (agent → candidate)
+
+Optional JSON payload:
+
+```json
+{
+  "prompt": "Draw a wall clock showing 11:10"
+}
+```
+
+- `prompt` — instruction shown above the canvas (default `Draw a wall clock showing 11:10`).
+
+Response: `{ "started": true }`.
+
+Registered only when `session_modalities.drawing_test.enabled` is true.
+
+## Upload: participant files
+
+| Name | Content |
+|------|---------|
+| `clock-drawing.png` | PNG of the submitted canvas |
+
+## RPC: `add_context` — completed
+
+```json
+{
+  "state": "The candidate submitted a clock drawing for: \"Draw a wall clock showing 11:10\". Continue with the next step.",
+  "action": "generate_reply",
+  "type": "drawing_test_completed",
+  "details": {
+    "prompt": "Draw a wall clock showing 11:10",
+    "completedAt": 1710000000000,
+    "fileName": "clock-drawing.png"
+  }
+}
+```
+
+## Sample Python tool
+
+Paste into **Create Python Tool**. The worker injects `host` (`.agent`, `.ctx`, `.state`).
+
+```python
+@function_tool(on_duplicate="reject")
+async def clock_drawing(self, context: RunContext) -> None:
+    """Ask the candidate to draw a wall clock on the on-screen canvas. Only call this once."""
+
+    if getattr(self, "_drawing_test_started", False):
+        return "error: drawing test has already been requested"
+
+    try:
+        room_io = context.session.room_io
+    except RuntimeError:
+        return "error: room not available yet"
+    await context.wait_for_playout()
+    participant = room_io.linked_participant
+    if participant is None:
+        return "error: no candidate participant in the room"
+
+    import json
+
+    try:
+        response = await room_io.room.local_participant.perform_rpc(
+            destination_identity=participant.identity,
+            method="start_drawing_test",
+            payload=json.dumps(
+                {"prompt": "Draw a wall clock showing 11:10"}
+            ),
+        )
+    except Exception as e:
+        return f"error: RPC failed: {e}"
+
+    self._drawing_test_started = True
+    context.session.history.add_message(
+        role="system",
+        content="Clock drawing started. Wait for drawing_test_completed before continuing. DO NOT REPLY YET.",
+    )
+```
+
+## Related
+
+- [Worker contract](/docs/sessions/worker-contract)
+- Client hook: `apps/web/hooks/useDrawingTest.ts`
+- Upload helper: `apps/web/lib/cognition/upload-drawing-test.ts`

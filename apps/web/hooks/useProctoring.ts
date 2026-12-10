@@ -10,10 +10,29 @@ import type {
 	Matrix,
 	PoseLandmarker,
 } from "@mediapipe/tasks-vision";
-import { LocalVideoTrack, ParticipantKind, type Room } from "livekit-client";
+import {
+	LocalVideoTrack,
+	ParticipantKind,
+	type Room,
+	type TrackPublication,
+} from "livekit-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useDeferUntilAgentTurnEnd } from "@/hooks/useDeferUntilAgentTurnEnd";
+import {
+	type BodyCaptureResult,
+	type BodyDetection,
+	boxDelta as bodyBoxDelta,
+	captureBody,
+	evaluateBodyFraming,
+} from "@/lib/proctoring/bodyCapture";
+import {
+	checkDemoFaceAccessories,
+	checkFaceAccessories,
+	checkPlaygroundFaceAccessories,
+	encodeVideoFrameJpeg,
+	type FaceAccessoryClientResult,
+} from "@/lib/proctoring/check-face-accessories";
 import {
 	mergeProctoringConfig,
 	type ProctoringAction,
@@ -23,37 +42,17 @@ import {
 	type ProctoringViolation,
 } from "@/lib/proctoring/config";
 import {
-	BODY_FRAMING_CONTEXT,
-	boxDelta as bodyBoxDelta,
-	captureBody,
-	evaluateBodyFraming,
-	type BodyCaptureResult,
-	type BodyDetection,
-} from "@/lib/proctoring/bodyCapture";
-import {
-	checkDemoFaceAccessories,
-	checkFaceAccessories,
-	encodeVideoFrameJpeg,
-	type FaceAccessoryClientResult,
-} from "@/lib/proctoring/check-face-accessories";
-import {
 	acquireProctoringDetectors,
 	type ProctoringDetectors,
 	releaseProctoringDetectors,
 } from "@/lib/proctoring/detectors";
 import {
-	boxDelta as faceBoxDelta,
 	captureFace,
 	evaluateFaceFraming,
 	type FaceCaptureResult,
 	type FaceDetection,
+	boxDelta as faceBoxDelta,
 } from "@/lib/proctoring/faceCapture";
-import {
-	createMicAnalyser,
-	evaluateLipSyncMismatch,
-	mouthOpennessFromLandmarks,
-	type MicAnalyser,
-} from "@/lib/proctoring/lipSyncCheck";
 import {
 	boxDelta,
 	captureIdCard,
@@ -62,6 +61,12 @@ import {
 	type IdCardDetection,
 	type NormalizedRect,
 } from "@/lib/proctoring/idCard";
+import {
+	createMicAnalyser,
+	evaluateLipSyncMismatch,
+	type MicAnalyser,
+	mouthOpennessFromLandmarks,
+} from "@/lib/proctoring/lipSyncCheck";
 
 export type ProctoringMode =
 	| "PROCTORING"
@@ -196,7 +201,13 @@ interface AgentContext {
 	details?: Record<string, unknown>;
 }
 
-async function sendContext(room: Room, context: AgentContext) {
+async function sendContext(
+	room: Room | null | undefined,
+	context: AgentContext,
+) {
+	if (!room) {
+		return;
+	}
 	const agent = Array.from(room.remoteParticipants.values()).find(
 		(p) => p.kind === ParticipantKind.AGENT,
 	);
@@ -237,28 +248,25 @@ function attachHiddenVideo(videoTrack: LocalVideoTrack, label: string) {
 	return video;
 }
 
-interface UseProctoringOptions {
+export interface UseProctoringEngineOptions {
 	/**
 	 * Continuous MediaPipe proctoring (violation detection). Independent of ID / face /
 	 * body capture — those are gated solely by their verification flags.
 	 */
 	proctoringEnabled?: boolean;
 	/**
-	 * When true, registers the `start_id_capture` RPC so the agent can open ID capture
-	 * via a tool call. Does not auto-open the overlay on connect. Does not require
-	 * proctoring to be enabled.
+	 * When true and `room` is set, registers the `start_id_capture` RPC so the agent can
+	 * open ID capture via a tool call.
 	 */
 	idVerification?: boolean;
 	/**
-	 * When true, registers the `start_face_capture` RPC so the agent can open face capture
-	 * via a tool call. Does not auto-open the overlay on connect. Does not require
-	 * proctoring to be enabled.
+	 * When true and `room` is set, registers the `start_face_capture` RPC so the agent can
+	 * open face capture via a tool call.
 	 */
 	faceVerification?: boolean;
 	/**
-	 * When true, registers the `start_body_capture` RPC so the agent can open body capture
-	 * via a tool call. Does not auto-open the overlay on connect. Does not require
-	 * proctoring to be enabled.
+	 * When true and `room` is set, registers the `start_body_capture` RPC so the agent can
+	 * open body capture via a tool call.
 	 */
 	bodyVerification?: boolean;
 	config?: ProctoringConfigOverrides;
@@ -271,6 +279,31 @@ interface UseProctoringOptions {
 	 * capture polls `/api/demo/face-accessory-check` with Gemini.
 	 */
 	demoCapturePassword?: string | null;
+	/**
+	 * When true (and no session/demo credentials), face capture polls
+	 * `/api/playground/face-accessory-check` with the logged-in session cookie.
+	 */
+	playgroundAccessoryCheck?: boolean;
+	/** Camera track used for MediaPipe inference and capture loops. */
+	videoTrack?: LocalVideoTrack;
+	/** Whether the camera is considered enabled / ready. */
+	isCameraEnabled?: boolean;
+	/** Optional mic publication for lip-sync proctoring. */
+	microphoneTrack?: TrackPublication;
+	/** LiveKit room for agent RPCs. Omit for local / playground capture. */
+	room?: Room | null;
+	/**
+	 * Agent voice state used to pause heavy inference during TTS.
+	 * Pass `"listening"` (or omit) when there is no voice agent.
+	 */
+	agentState?: string;
+	/**
+	 * Defers RPC-triggered overlays until the agent finishes speaking.
+	 * No-op when omitted (local playground).
+	 */
+	runAfterAgentTurnEnd?: (action: () => void) => void;
+	/** Optional UI action to request / re-enable the camera. */
+	enableCamera?: () => void | Promise<void>;
 	/**
 	 * Pushes a captured ID card to the backend.
 	 * Throw to mark the capture as failed so the candidate can retry.
@@ -288,16 +321,22 @@ interface UseProctoringOptions {
 	onBodyCapture?: (result: BodyCaptureResult) => Promise<unknown> | unknown;
 }
 
+export type UseProctoringOptions = Omit<
+	UseProctoringEngineOptions,
+	| "videoTrack"
+	| "isCameraEnabled"
+	| "microphoneTrack"
+	| "room"
+	| "agentState"
+	| "runAfterAgentTurnEnd"
+	| "enableCamera"
+>;
+
 /**
- * Analyses the local camera with MediaPipe and reports infractions (multiple people, extra
- * devices, missing face, looking away) as a toast and an `add_context` RPC to the agent.
- *
- * Also runs ID / face / body capture on the same camera track: while any is active, proctoring
- * inference pauses. Capture is independent of proctoring — it starts when the agent calls
- * `start_id_capture` / `start_face_capture` / `start_body_capture`, or when the candidate
- * retries from the overlay.
+ * Room-agnostic MediaPipe proctoring + ID/face/body capture. Callers supply the
+ * camera track (LiveKit publication or a local `LocalVideoTrack` from getUserMedia).
  */
-export function useProctoring({
+export function useProctoringEngine({
 	proctoringEnabled = false,
 	idVerification = false,
 	faceVerification = false,
@@ -306,21 +345,22 @@ export function useProctoring({
 	sessionId = null,
 	participantToken = null,
 	demoCapturePassword = null,
+	playgroundAccessoryCheck = false,
+	videoTrack,
+	isCameraEnabled = false,
+	microphoneTrack,
+	room = null,
+	agentState = "listening",
+	runAfterAgentTurnEnd,
+	enableCamera,
 	onIdCapture,
 	onFaceCapture,
 	onBodyCapture,
-}: UseProctoringOptions = {}) {
-	const room = useRoomContext();
-	const runAfterAgentTurnEnd = useDeferUntilAgentTurnEnd();
-	const { state: agentState } = useVoiceAssistant();
+}: UseProctoringEngineOptions = {}) {
 	const agentStateRef = useRef(agentState);
 	agentStateRef.current = agentState;
-	const { cameraTrack, isCameraEnabled, microphoneTrack } =
-		useLocalParticipant();
-	const videoTrack =
-		cameraTrack?.track instanceof LocalVideoTrack
-			? cameraTrack.track
-			: undefined;
+	const runAfterAgentTurnEndRef = useRef(runAfterAgentTurnEnd);
+	runAfterAgentTurnEndRef.current = runAfterAgentTurnEnd;
 
 	const overridesKey = JSON.stringify(overrides ?? {});
 	// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -342,6 +382,8 @@ export function useProctoring({
 	participantTokenRef.current = participantToken;
 	const demoCapturePasswordRef = useRef(demoCapturePassword);
 	demoCapturePasswordRef.current = demoCapturePassword;
+	const playgroundAccessoryCheckRef = useRef(playgroundAccessoryCheck);
+	playgroundAccessoryCheckRef.current = playgroundAccessoryCheck;
 	/** Sync guards so overlapping ticks / double submits can't fire add_context twice. */
 	const idSubmitInFlightRef = useRef(false);
 	const idContextSentRef = useRef(false);
@@ -741,7 +783,7 @@ export function useProctoring({
 			check: ProctoringCheckConfig,
 			violated: boolean,
 			now: number,
-			details: Record<string, unknown> = {},
+			_details: Record<string, unknown> = {},
 		) => {
 			const state = checkStates.get(type) ?? {
 				since: null,
@@ -1051,8 +1093,13 @@ export function useProctoring({
 						demoCapturePasswordRef.current?.trim() || "";
 					const canPollSession = Boolean(session && token);
 					const canPollDemo = Boolean(demoPassword);
+					const canPollPlayground =
+						playgroundAccessoryCheckRef.current;
 					const canPollAccessories = Boolean(
-						accessoryGating && (canPollSession || canPollDemo),
+						accessoryGating &&
+							(canPollSession ||
+								canPollDemo ||
+								canPollPlayground),
 					);
 
 					if (
@@ -1079,10 +1126,14 @@ export function useProctoring({
 											participantToken: token,
 											frame,
 										})
-									: await checkDemoFaceAccessories({
-											password: demoPassword,
-											frame,
-										});
+									: canPollDemo
+										? await checkDemoFaceAccessories({
+												password: demoPassword,
+												frame,
+											})
+										: await checkPlaygroundFaceAccessories({
+												frame,
+											});
 								if (!cancelled) {
 									accessoryResult = check;
 								}
@@ -1397,16 +1448,24 @@ export function useProctoring({
 	]);
 
 	// Lets the agent ask for the candidate's ID, e.g. from a `verify_identity` tool.
-	// Independent of proctoring — only requires idVerification.
+	// Independent of proctoring — only requires idVerification + a LiveKit room.
 	// Defer the overlay until the agent finishes speaking so it doesn't cover TTS.
 	useEffect(() => {
-		if (!idVerification) {
+		if (!room || !idVerification) {
 			return;
 		}
+		const defer = (action: () => void) => {
+			const run = runAfterAgentTurnEndRef.current;
+			if (run) {
+				run(action);
+			} else {
+				action();
+			}
+		};
 
 		try {
 			room.registerRpcMethod(START_ID_CAPTURE_RPC, async () => {
-				runAfterAgentTurnEnd(startIdCapture);
+				defer(startIdCapture);
 				return JSON.stringify({ started: true });
 			});
 		} catch (error) {
@@ -1417,18 +1476,25 @@ export function useProctoring({
 			return;
 		}
 		return () => room.unregisterRpcMethod(START_ID_CAPTURE_RPC);
-	}, [room, idVerification, runAfterAgentTurnEnd, startIdCapture]);
+	}, [room, idVerification, startIdCapture]);
 
 	// Lets the agent ask for the candidate's face, e.g. from a `verify_face` tool.
-	// Independent of proctoring — only requires faceVerification.
 	useEffect(() => {
-		if (!faceVerification) {
+		if (!room || !faceVerification) {
 			return;
 		}
+		const defer = (action: () => void) => {
+			const run = runAfterAgentTurnEndRef.current;
+			if (run) {
+				run(action);
+			} else {
+				action();
+			}
+		};
 
 		try {
 			room.registerRpcMethod(START_FACE_CAPTURE_RPC, async () => {
-				runAfterAgentTurnEnd(startFaceCapture);
+				defer(startFaceCapture);
 				return JSON.stringify({ started: true });
 			});
 		} catch (error) {
@@ -1439,18 +1505,25 @@ export function useProctoring({
 			return;
 		}
 		return () => room.unregisterRpcMethod(START_FACE_CAPTURE_RPC);
-	}, [room, faceVerification, runAfterAgentTurnEnd, startFaceCapture]);
+	}, [room, faceVerification, startFaceCapture]);
 
 	// Lets the agent ask for the candidate's body framing, e.g. from a body capture tool.
-	// Independent of proctoring — only requires bodyVerification.
 	useEffect(() => {
-		if (!bodyVerification) {
+		if (!room || !bodyVerification) {
 			return;
 		}
+		const defer = (action: () => void) => {
+			const run = runAfterAgentTurnEndRef.current;
+			if (run) {
+				run(action);
+			} else {
+				action();
+			}
+		};
 
 		try {
 			room.registerRpcMethod(START_BODY_CAPTURE_RPC, async () => {
-				runAfterAgentTurnEnd(startBodyCapture);
+				defer(startBodyCapture);
 				return JSON.stringify({ started: true });
 			});
 		} catch (error) {
@@ -1461,7 +1534,7 @@ export function useProctoring({
 			return;
 		}
 		return () => room.unregisterRpcMethod(START_BODY_CAPTURE_RPC);
-	}, [room, bodyVerification, runAfterAgentTurnEnd, startBodyCapture]);
+	}, [room, bodyVerification, startBodyCapture]);
 
 	return {
 		config,
@@ -1471,6 +1544,10 @@ export function useProctoring({
 		isIdCaptureActive: mode === "ID_CAPTURE",
 		isFaceCaptureActive: mode === "FACE_CAPTURE",
 		isBodyCaptureActive: mode === "BODY_CAPTURE",
+		previewTrack: videoTrack ?? null,
+		previewWidth: videoTrack?.dimensions?.width || 1280,
+		previewHeight: videoTrack?.dimensions?.height || 720,
+		enableCamera,
 		idCaptureStatus,
 		idCaptureError,
 		idDetection,
@@ -1492,4 +1569,35 @@ export function useProctoring({
 	};
 }
 
-export type ProctoringState = ReturnType<typeof useProctoring>;
+export type ProctoringState = ReturnType<typeof useProctoringEngine>;
+
+/**
+ * LiveKit-connected proctoring: reads the published camera from the room and
+ * registers agent capture RPCs.
+ */
+export function useProctoring(options: UseProctoringOptions = {}) {
+	const room = useRoomContext();
+	const runAfterAgentTurnEnd = useDeferUntilAgentTurnEnd();
+	const { state: agentState } = useVoiceAssistant();
+	const { cameraTrack, isCameraEnabled, microphoneTrack, localParticipant } =
+		useLocalParticipant();
+	const videoTrack =
+		cameraTrack?.track instanceof LocalVideoTrack
+			? cameraTrack.track
+			: undefined;
+
+	const enableCamera = useCallback(() => {
+		return localParticipant.setCameraEnabled(true);
+	}, [localParticipant]);
+
+	return useProctoringEngine({
+		...options,
+		videoTrack,
+		isCameraEnabled,
+		microphoneTrack,
+		room,
+		agentState,
+		runAfterAgentTurnEnd,
+		enableCamera,
+	});
+}

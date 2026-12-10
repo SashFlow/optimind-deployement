@@ -11,6 +11,8 @@ export type ClassifiedSessionFiles = {
 	idCard: SessionFileLike | null;
 	idCardFull: SessionFileLike | null;
 	body: SessionFileLike | null;
+	clockDrawing: SessionFileLike | null;
+	memoryTest: SessionFileLike | null;
 };
 
 function baseName(name: string) {
@@ -19,7 +21,8 @@ function baseName(name: string) {
 
 /**
  * Map session uploads to capture kinds by filename convention used by
- * upload-face-capture / upload-id-capture / upload-body-capture.
+ * upload-face-capture / upload-id-capture / upload-body-capture /
+ * upload-memory-test / upload-drawing-test.
  *
  * `files` is expected newest-first (as returned by getAgentSessionById); when
  * a capture was retaken, the newest upload wins.
@@ -31,6 +34,8 @@ export function classifySessionFiles(
 	let idCard: SessionFileLike | null = null;
 	let idCardFull: SessionFileLike | null = null;
 	let body: SessionFileLike | null = null;
+	let clockDrawing: SessionFileLike | null = null;
+	let memoryTest: SessionFileLike | null = null;
 
 	for (const file of files) {
 		const name = baseName(file.name);
@@ -48,8 +53,16 @@ export function classifySessionFiles(
 		}
 		if (name.startsWith("body-full.")) {
 			body ??= file;
+			continue;
+		}
+		if (name.startsWith("clock-drawing.")) {
+			clockDrawing ??= file;
+			continue;
+		}
+		if (name === "memory-test.json" || name.startsWith("memory-test.")) {
+			memoryTest ??= file;
 		}
 	}
 
-	return { face, idCard, idCardFull, body };
+	return { face, idCard, idCardFull, body, clockDrawing, memoryTest };
 }

@@ -17,6 +17,8 @@ export type OutputFeatureKey =
 	| "body_verification"
 	| "otp_input"
 	| "confirmation_input"
+	| "memory_test"
+	| "drawing_test"
 	| "location_tracking"
 	| "post_processing";
 
@@ -31,6 +33,8 @@ export const OUTPUT_FEATURE_LABELS: Record<OutputFeatureKey, string> = {
 	body_verification: "Body verification",
 	otp_input: "OTP input",
 	confirmation_input: "Confirmation input",
+	memory_test: "Memory test",
+	drawing_test: "Drawing test",
 	location_tracking: "Location tracking",
 	post_processing: "Post processing",
 };
@@ -171,6 +175,21 @@ export const OUTPUT_VARIABLES: readonly OutputVariable[] = [
 		feature: "otp_input",
 	},
 	{
+		name: "memory_test",
+		label: "Memory test stimulus",
+		kind: "json",
+		description:
+			"Images shown during the memory encoding step (memory-test.json).",
+		feature: "memory_test",
+	},
+	{
+		name: "clock_drawing_image",
+		label: "Clock drawing",
+		kind: "image",
+		description: "Candidate clock drawing (clock-drawing.png).",
+		feature: "drawing_test",
+	},
+	{
 		name: "previous_sections",
 		label: "Previous sections",
 		kind: "json",
@@ -214,6 +233,9 @@ const FEATURE_NOTES: Partial<Record<OutputFeatureKey, string>> = {
 		"The entered code is not saved. Aadhaar eKYC is saved only when the Aadhaar OTP flow is used.",
 	confirmation_input:
 		"The accept / decline result is not saved on its own. Answers the agent records appear in user_responses.",
+	memory_test:
+		"Uploads memory-test.json with the images shown during encoding. Verbal recall is scored from the transcript in post-processing.",
+	drawing_test: "Uploads clock-drawing.png when the candidate submits.",
 	location_tracking: "Coordinates are not saved to the session.",
 	recording: "Requires session recording to be enabled.",
 };
@@ -272,6 +294,10 @@ export function isOutputFeatureEnabled(
 			return asRecord(modalities.otp_input).enabled === true;
 		case "confirmation_input":
 			return asRecord(modalities.confirmation_input).enabled === true;
+		case "memory_test":
+			return asRecord(modalities.memory_test).enabled === true;
+		case "drawing_test":
+			return asRecord(modalities.drawing_test).enabled === true;
 		case "location_tracking":
 			return (
 				modalities.location_tracking === "optional" ||

@@ -1,6 +1,7 @@
 {
 	"dependencies": {
 		"@assistant-ui/react": "^0.15.18",
+		"@aws-sdk/client-rekognition": "^3.758.0",
 		"@aws-sdk/client-s3": "^3.758.0",
 		"@bprogress/next": "^3.2.12",
 		"@codemirror/lang-markdown": "^6.5.2",

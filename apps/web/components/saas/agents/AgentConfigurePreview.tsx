@@ -542,6 +542,8 @@ export function AgentConfigurePreview({
 					confirmationInputEnabled={
 						sessionModalities.confirmation_input.enabled
 					}
+					memoryTestEnabled={sessionModalities.memory_test.enabled}
+					drawingTestEnabled={sessionModalities.drawing_test.enabled}
 					sessionId={sessionCredentials.sessionId}
 					participantToken={sessionCredentials.token}
 				>
@@ -610,6 +612,8 @@ export function AgentConfigurePreview({
 		sessionCredentials,
 		sessionModalities.otp_input.enabled,
 		sessionModalities.confirmation_input.enabled,
+		sessionModalities.memory_test.enabled,
+		sessionModalities.drawing_test.enabled,
 		sessionModalities.proctoring.proactive_response,
 		spatiusHost.connect,
 		spatiusHost.markAttached,

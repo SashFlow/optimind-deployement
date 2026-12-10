@@ -500,6 +500,44 @@ export function CallSessionSection({
 							})
 						}
 					/>
+					<ToggleField
+						label="Memory test"
+						output="memory_test"
+						description="Allow the agent to show a timed image grid for the candidate to remember (encoding), then ask for verbal recall later."
+						checked={
+							config.session_modalities.memory_test?.enabled ===
+							true
+						}
+						onCheckedChange={(enabled) =>
+							onConfigChange({
+								session_modalities: {
+									...config.session_modalities,
+									memory_test: {
+										enabled,
+									},
+								},
+							})
+						}
+					/>
+					<ToggleField
+						label="Drawing test"
+						output="drawing_test"
+						description="Allow the agent to open a canvas so the candidate can draw a wall clock for cognitive assessment."
+						checked={
+							config.session_modalities.drawing_test?.enabled ===
+							true
+						}
+						onCheckedChange={(enabled) =>
+							onConfigChange({
+								session_modalities: {
+									...config.session_modalities,
+									drawing_test: {
+										enabled,
+									},
+								},
+							})
+						}
+					/>
 					<div className="space-y-2 border-b py-3 last:border-b-0">
 						<Label className="text-sm font-medium">
 							Location tracking

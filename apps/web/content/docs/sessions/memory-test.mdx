@@ -1,0 +1,125 @@
+---
+title: Memory test
+description: Tool-triggered image encoding for delayed verbal recall via LiveKit RPC.
+---
+
+# Memory test
+
+When `session_modalities.memory_test.enabled` is true, the agent can open a timed
+image grid by calling LiveKit RPC `start_memory_test` on the candidate. The candidate
+studies the images (encoding only); the agent asks for verbal recall later. The client
+uploads the stimulus as `memory-test.json` and notifies the agent via `add_context`.
+
+## Setup
+
+1. In **Call Session**, enable **Memory test**.
+2. Create an org **Python tool** and paste the sample below.
+3. Attach that tool to the agent’s on-call phase.
+4. Optionally add the **Memory recall assessment** post-processing preset (uses
+   `{{memory_test}}` + `{{transcript}}`).
+
+## Flow
+
+```
+Agent tool memory_encoding
+  → perform_rpc("start_memory_test") on candidate
+  → Client shows timed image grid
+  → POST /sessions/{id}/participant-files  (memory-test.json)
+  → Client perform_rpc("add_context") with type "memory_test_encoded"
+  → Later: agent asks the candidate to recall the images verbally
+```
+
+## RPC: `start_memory_test` (agent → candidate)
+
+Optional JSON payload:
+
+```json
+{
+  "title": "Remember these images",
+  "durationSeconds": 30,
+  "imageIds": ["apple", "key", "chair", "bird", "book", "clock"]
+}
+```
+
+- `title` — heading above the grid (default `Remember these images`).
+- `durationSeconds` — how long to show the images (clamped 5–120, default 30).
+- `imageIds` — ids from the built-in catalog under `/cognition/memory/`.
+- `images` — optional full override: `[{ "id", "label", "url" }, …]`.
+
+Response: `{ "started": true }`.
+
+Registered only when `session_modalities.memory_test.enabled` is true.
+
+## Upload: participant files
+
+| Name | Content |
+|------|---------|
+| `memory-test.json` | Stimulus: title, duration, timestamps, image id/label/url list |
+
+## RPC: `add_context` — encoded
+
+```json
+{
+  "state": "The candidate finished the memory encoding step and viewed N images (…).",
+  "action": "generate_reply",
+  "type": "memory_test_encoded",
+  "details": {
+    "title": "Remember these images",
+    "durationSeconds": 30,
+    "shownAt": 1710000000000,
+    "completedAt": 1710000030000,
+    "images": [{ "id": "apple", "label": "Apple", "url": "/cognition/memory/apple.svg" }]
+  }
+}
+```
+
+## Sample Python tool
+
+Paste into **Create Python Tool**. The worker injects `host` (`.agent`, `.ctx`, `.state`).
+
+```python
+@function_tool(on_duplicate="reject")
+async def memory_encoding(self, context: RunContext) -> None:
+    """Show the candidate a timed set of images to remember. Only call this once before delayed recall."""
+
+    if getattr(self, "_memory_test_started", False):
+        return "error: memory encoding has already been requested"
+
+    try:
+        room_io = context.session.room_io
+    except RuntimeError:
+        return "error: room not available yet"
+    await context.wait_for_playout()
+    participant = room_io.linked_participant
+    if participant is None:
+        return "error: no candidate participant in the room"
+
+    import json
+
+    try:
+        response = await room_io.room.local_participant.perform_rpc(
+            destination_identity=participant.identity,
+            method="start_memory_test",
+            payload=json.dumps(
+                {
+                    "title": "Remember these images",
+                    "durationSeconds": 30,
+                    "imageIds": ["apple", "key", "chair", "bird", "book", "clock"],
+                }
+            ),
+        )
+    except Exception as e:
+        return f"error: RPC failed: {e}"
+
+    self._memory_test_started = True
+    context.session.history.add_message(
+        role="system",
+        content="Memory encoding started. Wait for memory_test_encoded, then later ask the candidate to recall the images. DO NOT REVEAL THE IMAGE LIST.",
+    )
+```
+
+## Related
+
+- [Worker contract](/docs/sessions/worker-contract)
+- Client hook: `apps/web/hooks/useMemoryTest.ts`
+- Upload helper: `apps/web/lib/cognition/upload-memory-test.ts`
