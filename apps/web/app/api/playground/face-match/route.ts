@@ -65,9 +65,12 @@ export async function POST(request: Request) {
 			: 80;
 
 	if (!sourceDataUrl || !targetDataUrl) {
-		return new NextResponse("sourceDataUrl and targetDataUrl are required", {
-			status: 400,
-		});
+		return new NextResponse(
+			"sourceDataUrl and targetDataUrl are required",
+			{
+				status: 400,
+			},
+		);
 	}
 
 	try {
@@ -83,8 +86,9 @@ export async function POST(request: Request) {
 		console.error("playground face-match failed", error);
 		const message =
 			error instanceof Error ? error.message : "Face match failed";
-		const status =
-			/no faces|InvalidParameter|InvalidImage/i.test(message) ? 422 : 500;
+		const status = /no faces|InvalidParameter|InvalidImage/i.test(message)
+			? 422
+			: 500;
 		return new NextResponse(message, { status });
 	}
 }

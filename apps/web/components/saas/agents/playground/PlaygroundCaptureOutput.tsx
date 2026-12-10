@@ -16,9 +16,7 @@ export function PlaygroundCaptureOutput({
 	meta,
 }: PlaygroundCaptureOutputProps) {
 	if (!dataUrl) {
-		return (
-			<p className="text-sm text-muted-foreground">{emptyMessage}</p>
-		);
+		return <p className="text-sm text-muted-foreground">{emptyMessage}</p>;
 	}
 
 	return (

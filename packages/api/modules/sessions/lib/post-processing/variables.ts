@@ -516,9 +516,7 @@ export function createVariableResolver(initial: PostProcessingSession) {
 				try {
 					const bytes = await downloadEndUserFile(uploaded.url);
 					const text = new TextDecoder().decode(bytes).trim();
-					return text
-						? truncateText(text, MAX_TEXT_CHARS)
-						: null;
+					return text ? truncateText(text, MAX_TEXT_CHARS) : null;
 				} catch (error) {
 					logger.warn("Failed to load uploaded memory-test.json", {
 						error,

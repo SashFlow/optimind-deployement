@@ -57,7 +57,9 @@ export function CognitionTestSection() {
 						<div className="space-y-2 text-sm">
 							<p className="font-medium">
 								Last decision:{" "}
-								<span className="capitalize">{result.decision}</span>
+								<span className="capitalize">
+									{result.decision}
+								</span>
 							</p>
 							<p className="text-xs text-muted-foreground">
 								{new Date(result.at).toLocaleString()}

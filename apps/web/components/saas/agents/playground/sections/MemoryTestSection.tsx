@@ -78,9 +78,8 @@ export function MemoryTestSection() {
 				capture={
 					<>
 						<p className="text-sm text-muted-foreground">
-							Preview the timed image-encoding prompt used in
-							live sessions. Nothing is uploaded or sent to an
-							agent.
+							Preview the timed image-encoding prompt used in live
+							sessions. Nothing is uploaded or sent to an agent.
 						</p>
 						<Button
 							type="button"

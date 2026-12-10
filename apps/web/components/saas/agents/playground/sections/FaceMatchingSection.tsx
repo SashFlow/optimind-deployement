@@ -130,25 +130,22 @@ export function FaceMatchingSection() {
 		Boolean(proctoring?.isFaceCaptureActive) ||
 		Boolean(proctoring?.isBodyCaptureActive);
 
-	const assignUpload = useCallback(
-		async (slot: FaceSlot, file: File) => {
-			try {
-				const dataUrl = await fileToDataUrl(file);
-				if (slot === "source") {
-					setSourceDataUrl(dataUrl);
-				} else {
-					setTargetDataUrl(dataUrl);
-				}
-				setResult(null);
-				setError(null);
-			} catch (err) {
-				toast.error(
-					err instanceof Error ? err.message : "Failed to read image",
-				);
+	const assignUpload = useCallback(async (slot: FaceSlot, file: File) => {
+		try {
+			const dataUrl = await fileToDataUrl(file);
+			if (slot === "source") {
+				setSourceDataUrl(dataUrl);
+			} else {
+				setTargetDataUrl(dataUrl);
 			}
-		},
-		[],
-	);
+			setResult(null);
+			setError(null);
+		} catch (err) {
+			toast.error(
+				err instanceof Error ? err.message : "Failed to read image",
+			);
+		}
+	}, []);
 
 	const compare = useCallback(async () => {
 		if (!sourceDataUrl || !targetDataUrl) {
@@ -177,7 +174,9 @@ export function FaceMatchingSection() {
 		} catch (err) {
 			setResult(null);
 			setError(
-				err instanceof Error ? err.message : "Face match request failed",
+				err instanceof Error
+					? err.message
+					: "Face match request failed",
 			);
 		} finally {
 			setLoading(false);
@@ -210,7 +209,9 @@ export function FaceMatchingSection() {
 								setSourceDataUrl(null);
 								setResult(null);
 							}}
-							onUpload={(file) => void assignUpload("source", file)}
+							onUpload={(file) =>
+								void assignUpload("source", file)
+							}
 							faceCaptureAvailable={Boolean(faceCaptureUrl)}
 							onUseFaceCapture={() => {
 								if (!faceCaptureUrl) {
@@ -229,7 +230,9 @@ export function FaceMatchingSection() {
 								setTargetDataUrl(null);
 								setResult(null);
 							}}
-							onUpload={(file) => void assignUpload("target", file)}
+							onUpload={(file) =>
+								void assignUpload("target", file)
+							}
 							faceCaptureAvailable={Boolean(faceCaptureUrl)}
 							onUseFaceCapture={() => {
 								if (!faceCaptureUrl) {

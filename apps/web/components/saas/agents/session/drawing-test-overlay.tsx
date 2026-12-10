@@ -132,14 +132,11 @@ export function DrawingTestDialog({
 		if (!canvas || !hasInkRef.current) {
 			return;
 		}
-		canvas.toBlob(
-			(blob) => {
-				if (blob) {
-					onSubmit(blob);
-				}
-			},
-			"image/png",
-		);
+		canvas.toBlob((blob) => {
+			if (blob) {
+				onSubmit(blob);
+			}
+		}, "image/png");
 	};
 
 	return (

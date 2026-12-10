@@ -15,7 +15,9 @@ export function PlaygroundSplitLayout({
 						Capture
 					</p>
 				</header>
-				<div className="flex min-h-0 flex-1 flex-col gap-3">{capture}</div>
+				<div className="flex min-h-0 flex-1 flex-col gap-3">
+					{capture}
+				</div>
 			</section>
 			<section className="flex min-h-0 flex-col gap-3 rounded-xl border bg-background/60 p-4">
 				<header className="shrink-0">
@@ -23,7 +25,9 @@ export function PlaygroundSplitLayout({
 						Output
 					</p>
 				</header>
-				<div className="flex min-h-0 flex-1 flex-col gap-3">{output}</div>
+				<div className="flex min-h-0 flex-1 flex-col gap-3">
+					{output}
+				</div>
 			</section>
 		</div>
 	);

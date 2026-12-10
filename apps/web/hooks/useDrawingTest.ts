@@ -10,8 +10,7 @@ import { useDeferUntilAgentTurnEnd } from "@/hooks/useDeferUntilAgentTurnEnd";
 /** RPC the agent can call on the candidate to open the clock drawing UI. */
 export const START_DRAWING_TEST_RPC = "start_drawing_test";
 
-export const DEFAULT_DRAWING_PROMPT =
-	"Draw a wall clock showing 11:10";
+export const DEFAULT_DRAWING_PROMPT = "Draw a wall clock showing 11:10";
 
 export interface DrawingTestOptions {
 	prompt: string;

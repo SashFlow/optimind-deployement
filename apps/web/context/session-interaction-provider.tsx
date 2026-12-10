@@ -16,10 +16,7 @@ import {
 	type ConfirmationInputState,
 	useConfirmationInput,
 } from "@/hooks/useConfirmationInput";
-import {
-	type DrawingTestState,
-	useDrawingTest,
-} from "@/hooks/useDrawingTest";
+import { type DrawingTestState, useDrawingTest } from "@/hooks/useDrawingTest";
 import { type MemoryTestState, useMemoryTest } from "@/hooks/useMemoryTest";
 import { type OtpInputState, useOtpInput } from "@/hooks/useOtpInput";
 
