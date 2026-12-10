@@ -38,8 +38,8 @@ export function ConfirmationTestSection() {
 				capture={
 					<>
 						<p className="text-sm text-muted-foreground">
-							Preview the confirmation dialog used in
-							live sessions. Nothing is sent to an agent.
+							Preview the confirmation dialog used in live
+							sessions. Nothing is sent to an agent.
 						</p>
 						<Button
 							type="button"

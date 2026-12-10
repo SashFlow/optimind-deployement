@@ -17,11 +17,7 @@ export const MEMORY_CATALOG: readonly MemoryCatalogImage[] = [
 	{ id: "shoe", label: "Shoe", url: "/cognition/memory/shoe.png" },
 ] as const;
 
-export const DEFAULT_MEMORY_IMAGE_IDS = [
-	"apple",
-	"key",
-	"chair",
-] as const;
+export const DEFAULT_MEMORY_IMAGE_IDS = ["apple", "key", "chair"] as const;
 
 /** Hard cap on images shown during encoding (defaults and RPC payloads). */
 export const MAX_MEMORY_IMAGES = 3;
