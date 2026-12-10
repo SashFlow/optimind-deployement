@@ -1,6 +1,7 @@
 export type {
 	Block,
 	PostProcessingConfig,
+	PostProcessingFaceMatchingResult,
 	PostProcessingResult,
 	PostProcessingSection,
 	PostProcessingSectionResult,

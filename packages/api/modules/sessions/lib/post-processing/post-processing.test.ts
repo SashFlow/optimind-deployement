@@ -96,6 +96,15 @@ assert(
 	custom.appendices.transcript === false && custom.appendices.recordings,
 	"appendices default to on",
 );
+assert(custom.face_matching === false, "face matching defaults off");
+assert(
+	resolvePostProcessingConfig({
+		enabled: true,
+		face_matching: true,
+		sections: [],
+	}).face_matching,
+	"face matching can be enabled",
+);
 assert(
 	resolvePostProcessingConfig({ enabled: true, sections: [] }).sections
 		.length === 0,
@@ -225,6 +234,15 @@ const result: PostProcessingResult = {
 	version: 2,
 	status: "completed",
 	model: "test-model",
+	faceMatching: {
+		status: "completed",
+		matched: true,
+		similarity: 94.2,
+		threshold: 80,
+		sourceFaceConfidence: 99.1,
+		matchCount: 1,
+		unmatchedCount: 0,
+	},
 	sections: [
 		{
 			id: "all",

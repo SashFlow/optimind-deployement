@@ -1568,6 +1568,91 @@ export async function buildPostProcessingPdf(args: {
 		],
 	});
 
+	/* Face matching --------------------------------------------------------- */
+	const faceMatching = args.result.faceMatching;
+	if (faceMatching) {
+		const matchTone: Tone =
+			faceMatching.status !== "completed"
+				? faceMatching.status === "failed"
+					? "bad"
+					: "warn"
+				: faceMatching.matched
+					? "good"
+					: "bad";
+		const matchLabel =
+			faceMatching.status !== "completed"
+				? faceMatching.status === "failed"
+					? "FAILED"
+					: "SKIPPED"
+				: faceMatching.matched
+					? "MATCH"
+					: "NO MATCH";
+		const faceImages: ReportImage[] = [];
+		const idImage =
+			images.get("id_card_image") ?? images.get("id_card_full_image");
+		const faceImage = images.get("face_image");
+		if (idImage) {
+			faceImages.push({ ...idImage, label: "ID photo" });
+		}
+		if (faceImage) {
+			faceImages.push({ ...faceImage, label: "Face capture" });
+		}
+		section(doc, {
+			title: "Face matching",
+			tag: { text: matchLabel, tone: matchTone },
+			columns: 2,
+			images: faceImages.length > 0 ? faceImages : undefined,
+			rows:
+				faceMatching.status === "completed"
+					? [
+							{
+								label: "Result",
+								value: faceMatching.matched
+									? "Match"
+									: "No match",
+								tone: matchTone,
+							},
+							{
+								label: "Similarity",
+								value:
+									faceMatching.similarity != null
+										? `${faceMatching.similarity.toFixed(1)}%`
+										: "—",
+							},
+							{
+								label: "Threshold",
+								value:
+									faceMatching.threshold != null
+										? `${faceMatching.threshold}%`
+										: "—",
+							},
+							{
+								label: "Source confidence",
+								value:
+									faceMatching.sourceFaceConfidence != null
+										? `${faceMatching.sourceFaceConfidence.toFixed(1)}%`
+										: "—",
+							},
+							{
+								label: "Matches returned",
+								value: faceMatching.matchCount ?? "—",
+							},
+							{
+								label: "Unmatched faces",
+								value: faceMatching.unmatchedCount ?? "—",
+							},
+						]
+					: [],
+			summary:
+				faceMatching.status === "completed"
+					? "AWS Rekognition comparison of the ID card photo (source) against the live face capture (target)."
+					: faceMatching.error ||
+						(faceMatching.status === "failed"
+							? "Face matching could not be completed."
+							: "Face matching was skipped."),
+		});
+	}
+
 	/* Analysis sections ----------------------------------------------------- */
 	const ctx: RenderContext = { images, x: left, width: W, allowBreak: true };
 	for (const item of args.result.sections) {

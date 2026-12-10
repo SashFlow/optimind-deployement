@@ -1221,6 +1221,17 @@ export function SessionPostProcessingPanel({
 	) : null;
 
 	if (sectioned) {
+		const faceMatchSourceFile = sectioned.faceMatching?.sourceFileId
+			? session.files?.find(
+					(file) => file.id === sectioned.faceMatching?.sourceFileId,
+				)
+			: undefined;
+		const faceMatchTargetFile = sectioned.faceMatching?.targetFileId
+			? session.files?.find(
+					(file) => file.id === sectioned.faceMatching?.targetFileId,
+				)
+			: undefined;
+
 		return (
 			<div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 md:p-6">
 				<Card className="shadow-xs">
@@ -1255,6 +1266,138 @@ export function SessionPostProcessingPanel({
 						</CardContent>
 					) : null}
 				</Card>
+
+				{sectioned.faceMatching ? (
+					<Card className="shadow-xs">
+						<CardHeader className="flex-row items-center justify-between space-y-0">
+							<div>
+								<CardTitle className="text-base font-bold leading-none">
+									Face matching
+								</CardTitle>
+								<p className="mt-1 text-xs text-muted-foreground">
+									ID photo vs face capture
+								</p>
+							</div>
+							{sectioned.faceMatching.status === "completed" ? (
+								<span
+									className={cn(
+										"rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wide uppercase",
+										sectioned.faceMatching.matched
+											? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+											: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
+									)}
+								>
+									{sectioned.faceMatching.matched
+										? "Match"
+										: "No match"}
+								</span>
+							) : (
+								<PostProcessingStatusBadge
+									status={sectioned.faceMatching.status}
+								/>
+							)}
+						</CardHeader>
+						<CardContent className="space-y-3">
+							{sectioned.faceMatching.status === "completed" ? (
+								<>
+									<dl className="grid gap-2 text-sm sm:grid-cols-2">
+										<div className="flex justify-between gap-3 sm:block sm:space-y-1">
+											<dt className="text-muted-foreground">
+												Similarity
+											</dt>
+											<dd className="font-medium tabular-nums">
+												{sectioned.faceMatching
+													.similarity != null
+													? `${sectioned.faceMatching.similarity.toFixed(1)}%`
+													: "—"}
+											</dd>
+										</div>
+										<div className="flex justify-between gap-3 sm:block sm:space-y-1">
+											<dt className="text-muted-foreground">
+												Threshold
+											</dt>
+											<dd className="font-medium tabular-nums">
+												{sectioned.faceMatching
+													.threshold != null
+													? `${sectioned.faceMatching.threshold}%`
+													: "—"}
+											</dd>
+										</div>
+										<div className="flex justify-between gap-3 sm:block sm:space-y-1">
+											<dt className="text-muted-foreground">
+												Source face confidence
+											</dt>
+											<dd className="font-medium tabular-nums">
+												{sectioned.faceMatching
+													.sourceFaceConfidence !=
+												null
+													? `${sectioned.faceMatching.sourceFaceConfidence.toFixed(1)}%`
+													: "—"}
+											</dd>
+										</div>
+										<div className="flex justify-between gap-3 sm:block sm:space-y-1">
+											<dt className="text-muted-foreground">
+												Matches / unmatched
+											</dt>
+											<dd className="font-medium tabular-nums">
+												{sectioned.faceMatching
+													.matchCount ?? 0}{" "}
+												/{" "}
+												{sectioned.faceMatching
+													.unmatchedCount ?? 0}
+											</dd>
+										</div>
+									</dl>
+									{(faceMatchSourceFile ||
+										faceMatchTargetFile) && (
+										<div className="grid gap-3 sm:grid-cols-2">
+											{faceMatchSourceFile ? (
+												<div className="space-y-2">
+													<p className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
+														ID photo
+													</p>
+													<SessionFilePreview
+														file={
+															faceMatchSourceFile
+														}
+													/>
+												</div>
+											) : null}
+											{faceMatchTargetFile ? (
+												<div className="space-y-2">
+													<p className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
+														Face capture
+													</p>
+													<SessionFilePreview
+														file={
+															faceMatchTargetFile
+														}
+													/>
+												</div>
+											) : null}
+										</div>
+									)}
+								</>
+							) : (
+								<p
+									className={cn(
+										"text-sm",
+										sectioned.faceMatching.status ===
+											"failed"
+											? "text-destructive"
+											: "text-muted-foreground",
+									)}
+								>
+									{sectioned.faceMatching.error ??
+										(sectioned.faceMatching.status ===
+										"failed"
+											? "Face matching could not be completed."
+											: "Face matching was skipped.")}
+								</p>
+							)}
+						</CardContent>
+					</Card>
+				) : null}
 
 				{sectioned.sections.map((section) => (
 					<Card key={section.id} className="shadow-xs">

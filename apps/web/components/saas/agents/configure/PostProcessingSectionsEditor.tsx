@@ -364,6 +364,30 @@ export function PostProcessingSectionsEditor({
 			</div>
 
 			<div className="space-y-2">
+				<p className="text-xs font-medium">Identity checks</p>
+				<div className="flex flex-wrap gap-x-6 gap-y-2">
+					<div className="flex items-center gap-2 text-xs">
+						<Switch
+							checked={value.face_matching}
+							onCheckedChange={(checked) =>
+								onChange({
+									...value,
+									face_matching: checked,
+								})
+							}
+							aria-label="Face matching"
+						/>
+						<span>
+							Face matching
+							<span className="ml-1 text-muted-foreground">
+								(ID photo vs face capture)
+							</span>
+						</span>
+					</div>
+				</div>
+			</div>
+
+			<div className="space-y-2">
 				<p className="text-xs font-medium">Also include in the PDF</p>
 				<div className="flex flex-wrap gap-x-6 gap-y-2">
 					{APPENDIX_OPTIONS.map((option) => (

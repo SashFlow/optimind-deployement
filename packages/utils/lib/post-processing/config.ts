@@ -23,6 +23,11 @@ export type PostProcessingConfig = {
 	enabled: boolean;
 	model: string;
 	sections: PostProcessingSection[];
+	/**
+	 * Compare the ID card photo against the face capture with Rekognition and
+	 * include the result in post-processing + the PDF report.
+	 */
+	face_matching: boolean;
 	/** Fixed reference sections appended to the PDF report. */
 	appendices: PostProcessingAppendices;
 };
@@ -57,6 +62,7 @@ export function createDefaultPostProcessingConfig(): PostProcessingConfig {
 		enabled: false,
 		model: DEFAULT_POST_PROCESSING_MODEL,
 		sections: createDefaultPostProcessingSections(),
+		face_matching: false,
 		appendices: {
 			transcript: true,
 			recordings: true,
@@ -158,6 +164,7 @@ export function resolvePostProcessingConfig(
 		sections: Array.isArray(source.sections)
 			? normalizeSections(source.sections)
 			: sectionsFromLegacyPrompts(source.prompts),
+		face_matching: source.face_matching === true,
 		appendices: {
 			transcript: appendicesRaw.transcript !== false,
 			recordings: appendicesRaw.recordings !== false,

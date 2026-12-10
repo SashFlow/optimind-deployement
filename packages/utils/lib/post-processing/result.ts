@@ -20,6 +20,22 @@ export type PostProcessingSectionResult = {
 	missingVariables: string[];
 };
 
+/** Rekognition CompareFaces result for ID photo vs face capture. */
+export type PostProcessingFaceMatchingResult = {
+	status: PostProcessingSectionStatus;
+	error?: string;
+	matched?: boolean;
+	similarity?: number | null;
+	threshold?: number;
+	sourceFaceConfidence?: number | null;
+	matchCount?: number;
+	unmatchedCount?: number;
+	/** Session file id for the ID card image used as source. */
+	sourceFileId?: string;
+	/** Session file id for the face capture used as target. */
+	targetFileId?: string;
+};
+
 /** Stored at `AgentSession.metadata.postProcessing` for section-based runs. */
 export type PostProcessingResult = {
 	version: 2;
@@ -29,6 +45,8 @@ export type PostProcessingResult = {
 	error?: string;
 	model?: string;
 	sections: PostProcessingSectionResult[];
+	/** Present when `post_processing.face_matching` was enabled for the run. */
+	faceMatching?: PostProcessingFaceMatchingResult;
 	reportFileId?: string;
 };
 

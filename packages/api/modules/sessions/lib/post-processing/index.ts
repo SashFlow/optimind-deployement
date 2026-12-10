@@ -10,6 +10,7 @@ import {
 	resolvePostProcessingConfig,
 } from "@repo/utils";
 import { uploadEndUserBytes } from "../end-user-files";
+import { runFaceMatching } from "./face-matching";
 import { generateJsonFromMedia, hasGeminiApiKey } from "./gemini";
 import { buildPostProcessingPdf, type ReportImage } from "./report-pdf";
 import type {
@@ -240,14 +241,6 @@ export async function runPostProcessing(
 	sessionId: string,
 	opts?: { force?: boolean },
 ) {
-	if (!hasGeminiApiKey()) {
-		logger.warn(
-			"Skipping post-processing: GOOGLE_GENERATIVE_AI_API_KEY missing",
-			{ sessionId },
-		);
-		return;
-	}
-
 	const session = await getAgentSessionById(sessionId);
 	if (!session) {
 		return;
@@ -267,6 +260,36 @@ export async function runPostProcessing(
 		return;
 	}
 
+	const sections = config.sections.filter(
+		(section) => section.enabled && section.instructions.trim(),
+	);
+	const hasSections = sections.length > 0;
+	const hasFaceMatching = config.face_matching;
+
+	if (!hasSections && !hasFaceMatching) {
+		await persistResult(sessionId, metadata, {
+			version: 2,
+			model: config.model,
+			startedAt: new Date().toISOString(),
+			status: "skipped",
+			completedAt: new Date().toISOString(),
+			error: "No post-processing sections are configured for this agent.",
+			sections: [],
+		});
+		return;
+	}
+
+	const canRunSections = hasSections && hasGeminiApiKey();
+	if (hasSections && !canRunSections) {
+		logger.warn(
+			"Post-processing sections skipped: GOOGLE_GENERATIVE_AI_API_KEY missing",
+			{ sessionId },
+		);
+		if (!hasFaceMatching) {
+			return;
+		}
+	}
+
 	const resolver = createVariableResolver(session);
 
 	const finished =
@@ -280,7 +303,22 @@ export async function runPostProcessing(
 				break;
 			}
 		}
-		if (!nowAvailable) {
+		let faceNeedsRetry = false;
+		if (
+			hasFaceMatching &&
+			isSectionedPostProcessingResult(existing) &&
+			existing.faceMatching?.status === "skipped"
+		) {
+			const idReady = Boolean(
+				(await resolver.resolve("id_card_image"))?.available ||
+					(await resolver.resolve("id_card_full_image"))?.available,
+			);
+			const faceReady = Boolean(
+				(await resolver.resolve("face_image"))?.available,
+			);
+			faceNeedsRetry = idReady && faceReady;
+		}
+		if (!nowAvailable && !faceNeedsRetry) {
 			return;
 		}
 	}
@@ -302,20 +340,6 @@ export async function runPostProcessing(
 		return;
 	}
 
-	const sections = config.sections.filter(
-		(section) => section.enabled && section.instructions.trim(),
-	);
-	if (sections.length === 0) {
-		await persistResult(sessionId, metadata, {
-			...base,
-			status: "skipped",
-			completedAt: new Date().toISOString(),
-			error: "No post-processing sections are configured for this agent.",
-			sections: [],
-		});
-		return;
-	}
-
 	// Keep the previous sections visible while the new run is in progress.
 	const result: PostProcessingResult = {
 		...base,
@@ -323,6 +347,9 @@ export async function runPostProcessing(
 		sections: isSectionedPostProcessingResult(existing)
 			? existing.sections
 			: [],
+		faceMatching: isSectionedPostProcessingResult(existing)
+			? existing.faceMatching
+			: undefined,
 	};
 	await persistResult(sessionId, metadata, result);
 
@@ -330,47 +357,104 @@ export async function runPostProcessing(
 		const sectionResults: PostProcessingSectionResult[] = [];
 		const reportImages = new Map<string, ReportImage>();
 
-		for (const section of sections) {
-			// Re-fetch so a late transcript, collected data or upload is included.
-			resolver.refresh(await getAgentSessionById(sessionId));
-			const { result: sectionResult, resolved } = await runSection(
-				section,
-				config.model,
-				resolver,
-				sectionResults,
-				sessionId,
-			);
-			sectionResults.push(sectionResult);
-			for (const variable of resolved.values()) {
-				if (variable.kind === "image" && variable.media) {
-					reportImages.set(variable.name, {
+		if (canRunSections) {
+			for (const section of sections) {
+				// Re-fetch so a late transcript, collected data or upload is included.
+				resolver.refresh(await getAgentSessionById(sessionId));
+				const { result: sectionResult, resolved } = await runSection(
+					section,
+					config.model,
+					resolver,
+					sectionResults,
+					sessionId,
+				);
+				sectionResults.push(sectionResult);
+				for (const variable of resolved.values()) {
+					if (variable.kind === "image" && variable.media) {
+						reportImages.set(variable.name, {
+							label: variable.label,
+							bytes: variable.media.bytes,
+							mimeType: variable.media.mimeType,
+						});
+					}
+				}
+			}
+		} else if (hasSections) {
+			for (const section of sections) {
+				sectionResults.push({
+					id: section.id,
+					title: section.title || "Untitled section",
+					status: "failed",
+					error: "GOOGLE_GENERATIVE_AI_API_KEY is not configured.",
+					blocks: [],
+					missingVariables: [],
+				});
+			}
+		}
+
+		const latest = (await getAgentSessionById(sessionId)) ?? session;
+		resolver.refresh(latest);
+
+		if (hasFaceMatching) {
+			result.faceMatching = await runFaceMatching(latest);
+			// Ensure ID / face images are available for the PDF even if no
+			// AI section referenced them.
+			for (const name of [
+				"id_card_image",
+				"id_card_full_image",
+				"face_image",
+			] as const) {
+				if (reportImages.has(name)) {
+					continue;
+				}
+				const variable = await resolver.resolve(name);
+				if (variable?.kind === "image" && variable.media) {
+					reportImages.set(name, {
 						label: variable.label,
 						bytes: variable.media.bytes,
 						mimeType: variable.media.mimeType,
 					});
 				}
 			}
+		} else {
+			result.faceMatching = undefined;
 		}
 
 		result.sections = sectionResults;
 		result.completedAt = new Date().toISOString();
 
-		const ran = sectionResults.filter(
+		const ranSections = sectionResults.filter(
 			(section) => section.status !== "skipped",
 		);
-		if (ran.length === 0) {
+		const faceStatus = result.faceMatching?.status;
+		const faceRan = faceStatus === "completed" || faceStatus === "failed";
+
+		if (ranSections.length === 0 && !faceRan) {
 			result.status = "skipped";
 			result.error =
+				result.faceMatching?.error ??
 				"None of the outputs referenced by the sections were available for this session.";
-		} else if (ran.every((section) => section.status === "failed")) {
+		} else if (
+			ranSections.length > 0 &&
+			ranSections.every((section) => section.status === "failed") &&
+			(!faceRan || faceStatus === "failed")
+		) {
 			result.status = "failed";
-			result.error = ran[0]?.error ?? "All sections failed.";
+			result.error =
+				ranSections[0]?.error ??
+				result.faceMatching?.error ??
+				"All sections failed.";
+		} else if (
+			ranSections.length === 0 &&
+			faceStatus === "failed" &&
+			!hasSections
+		) {
+			result.status = "failed";
+			result.error =
+				result.faceMatching?.error ?? "Face matching failed.";
 		} else {
 			result.status = "completed";
 		}
-
-		const latest = (await getAgentSessionById(sessionId)) ?? session;
-		resolver.refresh(latest);
 
 		if (result.status === "completed") {
 			const pdf = await buildPostProcessingPdf({

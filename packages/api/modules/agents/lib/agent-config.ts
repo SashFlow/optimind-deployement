@@ -317,6 +317,7 @@ export const agentConfigSchema = z
 							)
 							.max(20)
 							.optional(),
+						face_matching: z.boolean().optional().default(false),
 						appendices: z
 							.object({
 								transcript: z
