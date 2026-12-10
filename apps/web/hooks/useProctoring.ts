@@ -1586,8 +1586,8 @@ export function useProctoring(options: UseProctoringOptions = {}) {
 			? cameraTrack.track
 			: undefined;
 
-	const enableCamera = useCallback(() => {
-		return localParticipant.setCameraEnabled(true);
+	const enableCamera = useCallback(async () => {
+		await localParticipant.setCameraEnabled(true);
 	}, [localParticipant]);
 
 	return useProctoringEngine({

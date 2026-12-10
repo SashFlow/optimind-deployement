@@ -59,13 +59,18 @@ function bytesToBase64(bytes: Uint8Array): string {
 	return btoa(binary);
 }
 
-function base64ToBytes(value: string): Uint8Array {
+function base64ToBytes(value: string): Uint8Array<ArrayBuffer> {
 	const binary = atob(value);
 	const bytes = new Uint8Array(binary.length);
 	for (let i = 0; i < binary.length; i++) {
 		bytes[i] = binary.charCodeAt(i);
 	}
 	return bytes;
+}
+
+/** Web Crypto BufferSource rejects SharedArrayBuffer-backed views in TS DOM libs. */
+function asBufferSource(bytes: Uint8Array): BufferSource {
+	return bytes as BufferSource;
 }
 
 function getExportSecret(): string {
@@ -90,7 +95,7 @@ async function deriveAesKey(
 	return crypto.subtle.deriveKey(
 		{
 			name: KDF_NAME,
-			salt,
+			salt: asBufferSource(salt),
 			iterations,
 			hash: "SHA-256",
 		},
@@ -109,9 +114,9 @@ export async function encryptAgentExportPayload(
 	const key = await deriveAesKey(getExportSecret(), salt, PBKDF2_ITERATIONS);
 	const plaintext = new TextEncoder().encode(JSON.stringify(payload));
 	const ciphertext = await crypto.subtle.encrypt(
-		{ name: ENCRYPTION_ALG, iv },
+		{ name: ENCRYPTION_ALG, iv: asBufferSource(iv) },
 		key,
-		plaintext,
+		asBufferSource(plaintext),
 	);
 
 	return {
@@ -141,9 +146,9 @@ export async function decryptAgentExportFile(
 	let decrypted: ArrayBuffer;
 	try {
 		decrypted = await crypto.subtle.decrypt(
-			{ name: ENCRYPTION_ALG, iv },
+			{ name: ENCRYPTION_ALG, iv: asBufferSource(iv) },
 			key,
-			ciphertext,
+			asBufferSource(ciphertext),
 		);
 	} catch {
 		throw new Error(
@@ -253,10 +258,12 @@ export function sanitizeAgentConfigForImport(
 	return {
 		...config,
 		knowledge_base_ids: [],
-		avatar: {
-			...config.avatar,
-			org_avatar_id: null,
-		},
+		avatar: config.avatar
+			? {
+					...config.avatar,
+					org_avatar_id: null,
+				}
+			: null,
 	};
 }
 
@@ -279,7 +286,9 @@ export function buildAgentExportPayload(input: {
 		exportedAt: new Date().toISOString(),
 		name: input.name,
 		description: input.description ?? null,
-		config: normalizeAgentConfig(input.config),
+		config: normalizeAgentConfig(
+			isRecord(input.config) ? input.config : undefined,
+		),
 		tools: (input.tools ?? []).map((tool) => ({
 			id: tool.id,
 			name: tool.name,
@@ -356,7 +365,9 @@ export function parseAgentExportPayload(raw: unknown): AgentExportPayload {
 				: new Date().toISOString(),
 		name,
 		description,
-		config: normalizeAgentConfig(raw.config),
+		config: normalizeAgentConfig(
+			isRecord(raw.config) ? raw.config : undefined,
+		),
 		tools,
 	};
 }
