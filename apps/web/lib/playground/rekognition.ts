@@ -17,6 +17,23 @@ function firstNonEmpty(...values: Array<string | undefined>): string {
 	return "";
 }
 
+function awsErrorCode(error: unknown): string {
+	if (!error || typeof error !== "object") {
+		return "";
+	}
+	const record = error as {
+		name?: unknown;
+		Code?: unknown;
+		__type?: unknown;
+	};
+	for (const value of [record.name, record.Code, record.__type]) {
+		if (typeof value === "string" && value.trim()) {
+			return value.trim();
+		}
+	}
+	return "";
+}
+
 export function getRekognitionConfig() {
 	const accessKeyId = firstNonEmpty(
 		process.env.AWS_RECOGNITION_ACCESS_KEY_ID,
@@ -57,8 +74,8 @@ export function getRekognitionClient() {
 }
 
 export async function compareFaces(args: {
-	sourceBytes: Uint8Array;
-	targetBytes: Uint8Array;
+	sourceBytes: Uint8Array | Buffer;
+	targetBytes: Uint8Array | Buffer;
 	similarityThreshold?: number;
 }): Promise<FaceMatchResult> {
 	const rekognition = getRekognitionClient();
@@ -69,14 +86,44 @@ export async function compareFaces(args: {
 	}
 
 	const threshold = args.similarityThreshold ?? 80;
-	const response = await rekognition.send(
-		new CompareFacesCommand({
-			SourceImage: { Bytes: args.sourceBytes },
-			TargetImage: { Bytes: args.targetBytes },
-			SimilarityThreshold: threshold,
-			QualityFilter: "AUTO",
-		}),
-	);
+	const sourceBytes = Buffer.isBuffer(args.sourceBytes)
+		? args.sourceBytes
+		: Buffer.from(args.sourceBytes);
+	const targetBytes = Buffer.isBuffer(args.targetBytes)
+		? args.targetBytes
+		: Buffer.from(args.targetBytes);
+
+	let response;
+	try {
+		response = await rekognition.send(
+			new CompareFacesCommand({
+				SourceImage: { Bytes: sourceBytes },
+				TargetImage: { Bytes: targetBytes },
+				SimilarityThreshold: threshold,
+				// NONE is the AWS default. AUTO often filters webcam / soft-focus
+				// faces and surfaces as InvalidParameterException.
+				QualityFilter: "NONE",
+			}),
+		);
+	} catch (error) {
+		const code = awsErrorCode(error);
+		if (
+			code === "InvalidParameterException" ||
+			/invalid parameter/i.test(
+				error instanceof Error ? error.message : "",
+			)
+		) {
+			throw new Error(
+				"No face detected in the source or target image (or the face was too small / obscured). Use clear front-facing JPEG or PNG photos.",
+			);
+		}
+		if (code === "InvalidImageFormatException") {
+			throw new Error(
+				"Unsupported image format. Rekognition only accepts JPEG or PNG.",
+			);
+		}
+		throw error;
+	}
 
 	const faces = (response.FaceMatches ?? []).map((match) => {
 		const box = match.Face?.BoundingBox;

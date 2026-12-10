@@ -35,20 +35,6 @@ export function PlaygroundCaptureOutput({
 				alt={label}
 				className="max-h-80 w-auto rounded-md border object-contain"
 			/>
-			{meta ? (
-				<dl className="grid gap-1 text-xs text-muted-foreground">
-					{Object.entries(meta).map(([key, value]) =>
-						value == null || value === "" ? null : (
-							<div key={key} className="flex gap-2">
-								<dt className="font-medium text-foreground/80">
-									{key}
-								</dt>
-								<dd>{String(value)}</dd>
-							</div>
-						),
-					)}
-				</dl>
-			) : null}
 		</div>
 	);
 }

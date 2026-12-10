@@ -14,19 +14,31 @@ import { PlaygroundSplitLayout } from "../PlaygroundSplitLayout";
 
 type FaceSlot = "source" | "target";
 
-async function fileToDataUrl(file: File): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const reader = new FileReader();
-		reader.onload = () => {
-			if (typeof reader.result === "string") {
-				resolve(reader.result);
-				return;
-			}
-			reject(new Error("Could not read image"));
-		};
-		reader.onerror = () => reject(new Error("Could not read image"));
-		reader.readAsDataURL(file);
-	});
+async function fileToJpegDataUrl(file: File): Promise<string> {
+	// Rekognition only accepts JPEG/PNG. Normalize uploads (incl. WebP) via canvas.
+	const objectUrl = URL.createObjectURL(file);
+	try {
+		const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+			const img = new Image();
+			img.onload = () => resolve(img);
+			img.onerror = () => reject(new Error("Could not read image"));
+			img.src = objectUrl;
+		});
+		const canvas = document.createElement("canvas");
+		canvas.width = image.naturalWidth || image.width;
+		canvas.height = image.naturalHeight || image.height;
+		if (!canvas.width || !canvas.height) {
+			throw new Error("Could not read image dimensions");
+		}
+		const ctx = canvas.getContext("2d");
+		if (!ctx) {
+			throw new Error("Could not process image");
+		}
+		ctx.drawImage(image, 0, 0);
+		return canvas.toDataURL("image/jpeg", 0.92);
+	} finally {
+		URL.revokeObjectURL(objectUrl);
+	}
 }
 
 function FaceImageSlot({
@@ -83,24 +95,16 @@ function FaceImageSlot({
 					type="button"
 					variant="outline"
 					size="sm"
+					className="w-full"
 					onClick={() => inputRef.current?.click()}
 				>
 					<Upload className="size-3.5" />
 					Upload
 				</Button>
-				<Button
-					type="button"
-					variant="outline"
-					size="sm"
-					disabled={!faceCaptureAvailable}
-					onClick={onUseFaceCapture}
-				>
-					Use face capture
-				</Button>
 				<input
 					ref={inputRef}
 					type="file"
-					accept="image/jpeg,image/png,image/webp"
+					accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
 					className="hidden"
 					onChange={(event) => {
 						const file = event.target.files?.[0];
@@ -132,7 +136,7 @@ export function FaceMatchingSection() {
 
 	const assignUpload = useCallback(async (slot: FaceSlot, file: File) => {
 		try {
-			const dataUrl = await fileToDataUrl(file);
+			const dataUrl = await fileToJpegDataUrl(file);
 			if (slot === "source") {
 				setSourceDataUrl(dataUrl);
 			} else {
@@ -187,19 +191,6 @@ export function FaceMatchingSection() {
 		<PlaygroundSplitLayout
 			capture={
 				<>
-					<p className="text-sm text-muted-foreground">
-						Compare a reference face (source) against a live or
-						uploaded face (target) with AWS Rekognition.
-					</p>
-					<PlaygroundCameraPreview />
-					<Button
-						type="button"
-						variant="outline"
-						disabled={!proctoring?.isCameraReady || busy}
-						onClick={() => proctoring?.startFaceCapture()}
-					>
-						Capture face from camera
-					</Button>
 					<div className="grid gap-3 sm:grid-cols-2">
 						<FaceImageSlot
 							label="Source"
@@ -244,34 +235,10 @@ export function FaceMatchingSection() {
 							}}
 						/>
 					</div>
-					<div className="flex flex-wrap items-end gap-3">
-						<div className="space-y-1.5">
-							<Label htmlFor="face-match-threshold">
-								Similarity threshold
-							</Label>
-							<Input
-								id="face-match-threshold"
-								type="number"
-								min={0}
-								max={100}
-								step={1}
-								value={threshold}
-								onChange={(event) =>
-									setThreshold(
-										Math.min(
-											100,
-											Math.max(
-												0,
-												Number(event.target.value) || 0,
-											),
-										),
-									)
-								}
-								className="w-28"
-							/>
-						</div>
+					<div className="flex items-end justify-between gap-3">
 						<Button
 							type="button"
+							className="w-full"
 							disabled={
 								loading || !sourceDataUrl || !targetDataUrl
 							}
@@ -286,10 +253,6 @@ export function FaceMatchingSection() {
 								"Compare faces"
 							)}
 						</Button>
-						<p className="text-xs text-muted-foreground">
-							Tip: run Face Capture first, then use that frame as
-							source or target.
-						</p>
 					</div>
 				</>
 			}

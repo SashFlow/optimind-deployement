@@ -7,24 +7,24 @@ export type MemoryCatalogImage = {
 
 /** Built-in stimulus set for the dementia memory encoding prompt. */
 export const MEMORY_CATALOG: readonly MemoryCatalogImage[] = [
-	{ id: "apple", label: "Apple", url: "/cognition/memory/apple.svg" },
-	{ id: "key", label: "Key", url: "/cognition/memory/key.svg" },
-	{ id: "chair", label: "Chair", url: "/cognition/memory/chair.svg" },
-	{ id: "bird", label: "Bird", url: "/cognition/memory/bird.svg" },
-	{ id: "book", label: "Book", url: "/cognition/memory/book.svg" },
-	{ id: "clock", label: "Clock", url: "/cognition/memory/clock.svg" },
-	{ id: "flower", label: "Flower", url: "/cognition/memory/flower.svg" },
-	{ id: "shoe", label: "Shoe", url: "/cognition/memory/shoe.svg" },
+	{ id: "apple", label: "Apple", url: "/cognition/memory/apple.png" },
+	{ id: "key", label: "Key", url: "/cognition/memory/key.png" },
+	{ id: "chair", label: "Chair", url: "/cognition/memory/chair.png" },
+	{ id: "bird", label: "Bird", url: "/cognition/memory/bird.png" },
+	{ id: "book", label: "Book", url: "/cognition/memory/book.png" },
+	{ id: "clock", label: "Clock", url: "/cognition/memory/clock.png" },
+	{ id: "flower", label: "Flower", url: "/cognition/memory/flower.png" },
+	{ id: "shoe", label: "Shoe", url: "/cognition/memory/shoe.png" },
 ] as const;
 
 export const DEFAULT_MEMORY_IMAGE_IDS = [
 	"apple",
 	"key",
 	"chair",
-	"bird",
-	"book",
-	"clock",
 ] as const;
+
+/** Hard cap on images shown during encoding (defaults and RPC payloads). */
+export const MAX_MEMORY_IMAGES = 3;
 
 export const DEFAULT_MEMORY_DURATION_SECONDS = 30;
 
@@ -47,6 +47,9 @@ export function resolveMemoryStimulusImages(args: {
 	if (Array.isArray(args.images) && args.images.length > 0) {
 		const resolved: MemoryStimulusImage[] = [];
 		for (const [index, image] of args.images.entries()) {
+			if (resolved.length >= MAX_MEMORY_IMAGES) {
+				break;
+			}
 			const url = typeof image.url === "string" ? image.url.trim() : "";
 			if (!url) {
 				continue;
@@ -73,6 +76,9 @@ export function resolveMemoryStimulusImages(args: {
 
 	const resolved: MemoryStimulusImage[] = [];
 	for (const rawId of ids) {
+		if (resolved.length >= MAX_MEMORY_IMAGES) {
+			break;
+		}
 		const id = typeof rawId === "string" ? rawId.trim() : "";
 		if (!id) {
 			continue;
@@ -88,6 +94,6 @@ export function resolveMemoryStimulusImages(args: {
 				const catalog = CATALOG_BY_ID.get(id);
 				return catalog
 					? { ...catalog }
-					: { id, label: id, url: `/cognition/memory/${id}.svg` };
-			});
+					: { id, label: id, url: `/cognition/memory/${id}.png` };
+			}).slice(0, MAX_MEMORY_IMAGES);
 }

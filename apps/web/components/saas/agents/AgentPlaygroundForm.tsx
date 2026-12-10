@@ -10,7 +10,7 @@ import {
 import { Tabs, TabsContent } from "@repo/ui/tabs";
 import { useCallback, useState } from "react";
 import { BodyCaptureSection } from "@/components/saas/agents/playground/sections/BodyCaptureSection";
-import { CognitionTestSection } from "@/components/saas/agents/playground/sections/CognitionTestSection";
+import { ConfirmationTestSection } from "@/components/saas/agents/playground/sections/ConfirmationTestSection";
 import { DrawingTestSection } from "@/components/saas/agents/playground/sections/DrawingTestSection";
 import { FaceCaptureSection } from "@/components/saas/agents/playground/sections/FaceCaptureSection";
 import { FaceMatchingSection } from "@/components/saas/agents/playground/sections/FaceMatchingSection";
@@ -26,7 +26,7 @@ const ALL_SECTIONS = [
 	{ value: "face-capture", label: "Face Capture" },
 	{ value: "id-capture", label: "ID Capture" },
 	{ value: "body-capture", label: "Body Capture" },
-	{ value: "cognition-test", label: "Cognition Test" },
+	{ value: "confirmation-test", label: "Confirmation Test" },
 	{ value: "memory-test", label: "Memory Test" },
 	{ value: "drawing-test", label: "Drawing Test" },
 ] as const;
@@ -140,11 +140,11 @@ function PlaygroundSections() {
 						</TabsContent>
 
 						<TabsContent
-							value="cognition-test"
+							value="confirmation-test"
 							className={SECTION_TAB_CLASS}
 						>
 							<div className={SECTION_SCROLL_CLASS}>
-								<CognitionTestSection />
+								<ConfirmationTestSection />
 							</div>
 						</TabsContent>
 

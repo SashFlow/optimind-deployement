@@ -8,11 +8,18 @@ import {
 export const revalidate = 0;
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_MIME = new Set(["image/jpeg", "image/jpg", "image/png"]);
 
-function decodeDataUrl(dataUrl: string): Uint8Array {
+function decodeDataUrl(dataUrl: string): Buffer {
 	const match = /^data:([^;]+);base64,(.+)$/i.exec(dataUrl.trim());
-	if (!match?.[2]) {
+	if (!match?.[1] || !match[2]) {
 		throw new Error("Expected a base64 data URL image");
+	}
+	const mime = match[1].trim().toLowerCase();
+	if (!ALLOWED_MIME.has(mime)) {
+		throw new Error(
+			"Unsupported image format. Use JPEG or PNG (WebP is not supported by Rekognition).",
+		);
 	}
 	const buffer = Buffer.from(match[2], "base64");
 	if (!buffer.byteLength) {
@@ -21,7 +28,19 @@ function decodeDataUrl(dataUrl: string): Uint8Array {
 	if (buffer.byteLength > MAX_IMAGE_BYTES) {
 		throw new Error("Image exceeds 5MB limit");
 	}
-	return new Uint8Array(buffer);
+	// PNG signature or JPEG SOI — reject truncated / mislabeled payloads early
+	const isPng =
+		buffer[0] === 0x89 &&
+		buffer[1] === 0x50 &&
+		buffer[2] === 0x4e &&
+		buffer[3] === 0x47;
+	const isJpeg = buffer[0] === 0xff && buffer[1] === 0xd8;
+	if (!isPng && !isJpeg) {
+		throw new Error(
+			"Image bytes are not valid JPEG or PNG. Re-export the photo and try again.",
+		);
+	}
+	return buffer;
 }
 
 /**
@@ -86,9 +105,12 @@ export async function POST(request: Request) {
 		console.error("playground face-match failed", error);
 		const message =
 			error instanceof Error ? error.message : "Face match failed";
-		const status = /no faces|InvalidParameter|InvalidImage/i.test(message)
-			? 422
-			: 500;
+		const status =
+			/no face|unsupported image|not valid jpeg|empty image|exceeds 5mb|expected a base64/i.test(
+				message,
+			)
+				? 422
+				: 500;
 		return new NextResponse(message, { status });
 	}
 }

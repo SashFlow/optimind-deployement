@@ -37,14 +37,14 @@ Optional JSON payload:
 {
   "title": "Remember these images",
   "durationSeconds": 30,
-  "imageIds": ["apple", "key", "chair", "bird", "book", "clock"]
+  "imageIds": ["apple", "key", "chair"]
 }
 ```
 
 - `title` — heading above the grid (default `Remember these images`).
 - `durationSeconds` — how long to show the images (clamped 5–120, default 30).
-- `imageIds` — ids from the built-in catalog under `/cognition/memory/`.
-- `images` — optional full override: `[{ "id", "label", "url" }, …]`.
+- `imageIds` — ids from the built-in catalog under `/cognition/memory/` (max 3 shown).
+- `images` — optional full override: `[{ "id", "label", "url" }, …]` (also capped at 3).
 
 Response: `{ "started": true }`.
 
@@ -68,7 +68,7 @@ Registered only when `session_modalities.memory_test.enabled` is true.
     "durationSeconds": 30,
     "shownAt": 1710000000000,
     "completedAt": 1710000030000,
-    "images": [{ "id": "apple", "label": "Apple", "url": "/cognition/memory/apple.svg" }]
+    "images": [{ "id": "apple", "label": "Apple", "url": "/cognition/memory/apple.png" }]
   }
 }
 ```
@@ -104,7 +104,7 @@ async def memory_encoding(self, context: RunContext) -> None:
                 {
                     "title": "Remember these images",
                     "durationSeconds": 30,
-                    "imageIds": ["apple", "key", "chair", "bird", "book", "clock"],
+                    "imageIds": ["apple", "key", "chair"],
                 }
             ),
         )

@@ -22,15 +22,15 @@ I confirm that these answers are true and complete.`;
 
 const DEMO_CONFIRMATION_ACCEPT_LABEL = "I confirm these answers are correct.";
 
-type CognitionResult = {
+type ConfirmationResult = {
 	decision: "accepted" | "declined";
 	at: number;
 };
 
-export function CognitionTestSection() {
+export function ConfirmationTestSection() {
 	const [open, setOpen] = useState(false);
 	const [checked, setChecked] = useState(false);
-	const [result, setResult] = useState<CognitionResult | null>(null);
+	const [result, setResult] = useState<ConfirmationResult | null>(null);
 
 	return (
 		<>
@@ -38,7 +38,7 @@ export function CognitionTestSection() {
 				capture={
 					<>
 						<p className="text-sm text-muted-foreground">
-							Preview the confirmation / cognition dialog used in
+							Preview the confirmation dialog used in
 							live sessions. Nothing is sent to an agent.
 						</p>
 						<Button
