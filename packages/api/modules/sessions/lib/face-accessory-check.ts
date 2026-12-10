@@ -1,8 +1,8 @@
+import { DEFAULT_POST_PROCESSING_MODEL } from "@repo/utils";
 import {
 	generateJsonFromMedia,
 	hasGeminiApiKey,
 } from "./post-processing/gemini";
-import { DEFAULT_POST_PROCESSING_MODEL } from "./post-processing/prompts";
 
 /** Fast multimodal model for mid-session glasses / headphones checks. */
 export const FACE_ACCESSORY_CHECK_MODEL =

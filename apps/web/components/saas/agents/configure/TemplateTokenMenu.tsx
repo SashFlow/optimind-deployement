@@ -9,7 +9,7 @@ import {
 	CommandList,
 } from "@repo/ui/command";
 import { cn } from "@repo/ui/utils";
-import { KeyRoundIcon, VariableIcon } from "lucide-react";
+import { DatabaseIcon, KeyRoundIcon, VariableIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { VariableTokenBadge } from "@/components/saas/agents/configure/VariableTokenBadge";
@@ -17,9 +17,13 @@ import type { AgentVariableDefinition } from "@/lib/agent-config";
 
 export type TemplateToken = {
 	name: string;
-	kind: "variable" | "secret";
+	kind: "variable" | "secret" | "output";
 	variable_type?: AgentVariableDefinition["variable_type"];
 	required?: boolean;
+	/** Output tokens: what the output is, e.g. "image file". */
+	detail?: string;
+	/** Output tokens: the feature that produces it is switched off. */
+	unavailable?: boolean;
 };
 
 export function buildTemplateTokens(
@@ -75,8 +79,15 @@ function TokenRow({ token }: { token: TemplateToken }) {
 					title="Required"
 				/>
 			) : null}
+			{token.kind === "output" ? (
+				<span className="truncate text-[11px] text-muted-foreground">
+					{token.unavailable ? "not enabled" : token.detail}
+				</span>
+			) : null}
 			{token.kind === "secret" ? (
 				<KeyRoundIcon className="ml-auto size-3 shrink-0 text-muted-foreground" />
+			) : token.kind === "output" ? (
+				<DatabaseIcon className="ml-auto size-3 shrink-0 text-muted-foreground" />
 			) : (
 				<VariableIcon className="ml-auto size-3 shrink-0 text-muted-foreground" />
 			)}
@@ -167,6 +178,22 @@ export function TemplateTokenMenu({
 					/>
 					<CommandList style={{ maxHeight: MENU_MAX_HEIGHT }}>
 						<CommandEmpty>No matching variables.</CommandEmpty>
+						{filtered.some((t) => t.kind === "output") ? (
+							<CommandGroup heading="Session outputs">
+								{filtered
+									.filter((t) => t.kind === "output")
+									.map((token) => (
+										<CommandItem
+											key={`output-${token.name}`}
+											value={token.name}
+											onSelect={() => onSelect(token)}
+											className="py-2"
+										>
+											<TokenRow token={token} />
+										</CommandItem>
+									))}
+							</CommandGroup>
+						) : null}
 						{filtered.some((t) => t.kind === "variable") ? (
 							<CommandGroup heading="Variables">
 								{filtered

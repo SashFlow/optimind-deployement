@@ -1,5 +1,6 @@
 "use client";
 
+import type { PostProcessingResult } from "@repo/utils";
 import { orpc } from "@shared/lib/orpc-query-utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -10,6 +11,119 @@ import type {
 } from "@/components/saas/agents/AgentSessionDetail";
 import { useActiveOrganization } from "@/context/ActiveOrganizationProvider";
 import { type AgentSessionRow, computeAgentStats, mapSession } from "./types";
+
+/** Result shape of runs made before user-defined sections (typed, fixed analyses). */
+export type LegacyPostProcessingResult = {
+	status?: "pending" | "running" | "completed" | "failed" | "skipped";
+	startedAt?: string;
+	completedAt?: string;
+	error?: string;
+	model?: string;
+	face?: {
+		livenessPass: boolean;
+		confidence: number;
+		signals: string[];
+		summary: string;
+	};
+	idCard?: {
+		extracted: Record<string, string>;
+		confidence: number;
+		summary: string;
+	};
+	body?: {
+		vitals: {
+			heightCm: number | null;
+			weightKg: number | null;
+			bmi: number | null;
+			heartRateBpm: number | null;
+			respiratoryRate: number | null;
+			fitnessAssessment: string;
+		};
+		physicalCondition: {
+			impairments: string[];
+			mobilityLimitations: string[];
+			postureNotes: string;
+			assistiveDevices: string[];
+			otherFindings: string[];
+		};
+		underwriting: {
+			identityStatus: string;
+			livenessStatus: string;
+			riskIndicators: string[];
+			exceptionFlags: string[];
+			underwriterReviewRecommended: boolean;
+			summary: string;
+		};
+		videoUnavailable?: boolean;
+	};
+	mediaIntegrity?: {
+		audioIssues: Array<{
+			label: string;
+			detail: string;
+			startMs: number | null;
+			endMs: number | null;
+			severity: "info" | "warn" | "high";
+		}>;
+		videoIssues: Array<{
+			label: string;
+			detail: string;
+			startMs: number | null;
+			endMs: number | null;
+			severity: "info" | "warn" | "high";
+		}>;
+		multipleVoices: {
+			detected: boolean;
+			count: number | null;
+			events: Array<{
+				label: string;
+				detail: string;
+				startMs: number | null;
+				endMs: number | null;
+				severity: "info" | "warn" | "high";
+			}>;
+		};
+		multipleUsers: {
+			detected: boolean;
+			count: number | null;
+			events: Array<{
+				label: string;
+				detail: string;
+				startMs: number | null;
+				endMs: number | null;
+				severity: "info" | "warn" | "high";
+			}>;
+		};
+		deviceDetection: {
+			devices: string[];
+			events: Array<{
+				label: string;
+				detail: string;
+				startMs: number | null;
+				endMs: number | null;
+				severity: "info" | "warn" | "high";
+			}>;
+			summary: string;
+		};
+		mediaAvailable: {
+			userVideo: boolean;
+			userAudio: boolean;
+			agentAudio: boolean;
+		};
+		summary: string;
+		underwriterReviewRecommended: boolean;
+	};
+	disposition?: {
+		disposition: "positive" | "negative" | "call_drop" | "call_cancel";
+		category: string | null;
+		subcategory: string | null;
+		confidence: number;
+		summary: string;
+		reasons: string[];
+		mismatchFields: string[];
+	};
+	reportFileId?: string;
+	videoUnavailable?: boolean;
+};
 
 export type SessionDetail = {
 	id: string;
@@ -29,121 +143,7 @@ export type SessionDetail = {
 	egressJobs?: EgressJobRow[];
 	metadata?: {
 		collectedData?: Record<string, unknown>;
-		postProcessing?: {
-			status?: "pending" | "running" | "completed" | "failed" | "skipped";
-			startedAt?: string;
-			completedAt?: string;
-			error?: string;
-			model?: string;
-			face?: {
-				livenessPass: boolean;
-				confidence: number;
-				signals: string[];
-				summary: string;
-			};
-			idCard?: {
-				extracted: Record<string, string>;
-				confidence: number;
-				summary: string;
-			};
-			body?: {
-				vitals: {
-					heightCm: number | null;
-					weightKg: number | null;
-					bmi: number | null;
-					heartRateBpm: number | null;
-					respiratoryRate: number | null;
-					fitnessAssessment: string;
-				};
-				physicalCondition: {
-					impairments: string[];
-					mobilityLimitations: string[];
-					postureNotes: string;
-					assistiveDevices: string[];
-					otherFindings: string[];
-				};
-				underwriting: {
-					identityStatus: string;
-					livenessStatus: string;
-					riskIndicators: string[];
-					exceptionFlags: string[];
-					underwriterReviewRecommended: boolean;
-					summary: string;
-				};
-				videoUnavailable?: boolean;
-			};
-			mediaIntegrity?: {
-				audioIssues: Array<{
-					label: string;
-					detail: string;
-					startMs: number | null;
-					endMs: number | null;
-					severity: "info" | "warn" | "high";
-				}>;
-				videoIssues: Array<{
-					label: string;
-					detail: string;
-					startMs: number | null;
-					endMs: number | null;
-					severity: "info" | "warn" | "high";
-				}>;
-				multipleVoices: {
-					detected: boolean;
-					count: number | null;
-					events: Array<{
-						label: string;
-						detail: string;
-						startMs: number | null;
-						endMs: number | null;
-						severity: "info" | "warn" | "high";
-					}>;
-				};
-				multipleUsers: {
-					detected: boolean;
-					count: number | null;
-					events: Array<{
-						label: string;
-						detail: string;
-						startMs: number | null;
-						endMs: number | null;
-						severity: "info" | "warn" | "high";
-					}>;
-				};
-				deviceDetection: {
-					devices: string[];
-					events: Array<{
-						label: string;
-						detail: string;
-						startMs: number | null;
-						endMs: number | null;
-						severity: "info" | "warn" | "high";
-					}>;
-					summary: string;
-				};
-				mediaAvailable: {
-					userVideo: boolean;
-					userAudio: boolean;
-					agentAudio: boolean;
-				};
-				summary: string;
-				underwriterReviewRecommended: boolean;
-			};
-			disposition?: {
-				disposition:
-					| "positive"
-					| "negative"
-					| "call_drop"
-					| "call_cancel";
-				category: string | null;
-				subcategory: string | null;
-				confidence: number;
-				summary: string;
-				reasons: string[];
-				mismatchFields: string[];
-			};
-			reportFileId?: string;
-			videoUnavailable?: boolean;
-		};
+		postProcessing?: LegacyPostProcessingResult | PostProcessingResult;
 	} | null;
 	endUser?: {
 		id: string;

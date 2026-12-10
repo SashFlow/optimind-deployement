@@ -1,10 +1,6 @@
+import type { Block, LeafBlock, PostProcessingResult } from "@repo/utils";
 import PDFDocument from "pdfkit";
 import { REPORT_LOGO_PNG } from "./report-logo";
-import type {
-	CallDisposition,
-	PostProcessingResult,
-	TimedMediaFinding,
-} from "./types";
 
 /* -------------------------------------------------------------------------- */
 /*  Brand                                                                     */
@@ -45,10 +41,7 @@ const COL_GAP = 16;
 /*  Types                                                                     */
 /* -------------------------------------------------------------------------- */
 
-export type ReportImageKind = "face" | "id" | "body" | "other";
-
 export type ReportImage = {
-	kind: ReportImageKind;
 	label: string;
 	bytes: Buffer;
 	mimeType?: string;
@@ -124,13 +117,6 @@ function humanize(key: string) {
 	return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
-function pct(value: unknown) {
-	if (typeof value === "number" && value >= 0 && value <= 1) {
-		return `${Math.round(value * 100)}%`;
-	}
-	return asString(value);
-}
-
 function toDate(value?: Date | string | null) {
 	if (!value) {
 		return null;
@@ -185,28 +171,6 @@ function formatMediaClock(ms: number | null | undefined) {
 	return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-function formatTimedFinding(finding: TimedMediaFinding) {
-	const start = formatMediaClock(finding.startMs);
-	const end = formatMediaClock(finding.endMs);
-	const stamp =
-		start && end && start !== end
-			? `[${start}–${end}] `
-			: start
-				? `[${start}] `
-				: "";
-	const body = finding.detail
-		? `${finding.label}: ${finding.detail}`
-		: finding.label;
-	return `${stamp}${body}`;
-}
-
-function formatTimedFindings(findings: TimedMediaFinding[]) {
-	if (findings.length === 0) {
-		return "—";
-	}
-	return findings.map(formatTimedFinding).join("\n");
-}
-
 function toneFromText(text: unknown): Tone {
 	const t = String(text ?? "").toLowerCase();
 	if (/(verified|pass|complete|success|clear|approved)/.test(t)) {
@@ -219,35 +183,6 @@ function toneFromText(text: unknown): Tone {
 		return "warn";
 	}
 	return "neutral";
-}
-
-function dispositionLabel(disposition: CallDisposition): string {
-	switch (disposition) {
-		case "positive":
-			return "Positive";
-		case "negative":
-			return "Negative";
-		case "call_drop":
-			return "Call Drop";
-		case "call_cancel":
-			return "Call Cancel";
-		default:
-			return disposition;
-	}
-}
-
-function toneFromDisposition(disposition: CallDisposition): Tone {
-	switch (disposition) {
-		case "positive":
-			return "good";
-		case "negative":
-		case "call_cancel":
-			return "bad";
-		case "call_drop":
-			return "warn";
-		default:
-			return "neutral";
-	}
 }
 
 function toneColors(tone: Tone) {
@@ -468,7 +403,7 @@ function drawFooters(doc: Doc) {
 			.stroke();
 		doc.font("Helvetica").fontSize(7.5).fillColor(BRAND.muted);
 		doc.text(
-			`${BRAND.company}  ·  ${BRAND.website}  ·  AI estimates only. Not a clinical measurement.`,
+			`${BRAND.company}  ·  ${BRAND.website}  ·  AI-generated analysis. Review before relying on it.`,
 			PAGE_MARGIN,
 			y,
 			{ width: w - PAGE_MARGIN * 2 - 80, lineBreak: false },
@@ -671,48 +606,6 @@ function section(doc: Doc, opts: SectionOptions) {
 	doc.y = top + total + 14;
 }
 
-function summaryTiles(
-	doc: Doc,
-	tiles: Array<{ label: string; value: string; tone: Tone }>,
-) {
-	if (tiles.length === 0) {
-		return;
-	}
-	const W = contentWidth(doc);
-	const left = doc.page.margins.left;
-	const gap = 10;
-	const w = (W - gap * (tiles.length - 1)) / tiles.length;
-	const h = 54;
-	ensureSpace(doc, h + 14);
-	const top = doc.y;
-	tiles.forEach((tile, i) => {
-		const x = left + i * (w + gap);
-		const { fg } = toneColors(tile.tone);
-		doc.roundedRect(x, top, w, h, 8)
-			.lineWidth(0.75)
-			.fillAndStroke(BRAND.surface, BRAND.border);
-		doc.roundedRect(x + 12, top + 12, 18, 3, 1.5).fill(fg);
-		doc.font("Helvetica-Bold")
-			.fontSize(7.5)
-			.fillColor(BRAND.muted)
-			.text(tile.label.toUpperCase(), x + 12, top + 20, {
-				width: w - 24,
-				lineBreak: false,
-				characterSpacing: 0.6,
-			});
-		doc.font("Helvetica-Bold")
-			.fontSize(14)
-			.fillColor(fg)
-			.text(tile.value, x + 12, top + 32, {
-				width: w - 24,
-				lineBreak: false,
-			});
-	});
-	doc.fillColor(BRAND.text);
-	doc.x = left;
-	doc.y = top + h + 14;
-}
-
 function userResponsesSection(doc: Doc, entries: UserResponseEntry[]) {
 	const W = contentWidth(doc);
 	const left = doc.page.margins.left;
@@ -812,7 +705,11 @@ function userResponsesSection(doc: Doc, entries: UserResponseEntry[]) {
 	doc.y = y + 14;
 }
 
-function attachUserResponses(doc: Doc, entries: UserResponseEntry[]) {
+function attachUserResponses(
+	doc: Doc,
+	entries: UserResponseEntry[],
+	drawSection: boolean,
+) {
 	const payload = {
 		generatedAt: new Date().toISOString(),
 		count: entries.length,
@@ -831,7 +728,9 @@ function attachUserResponses(doc: Doc, entries: UserResponseEntry[]) {
 		description: "Session questions and answers",
 	});
 
-	userResponsesSection(doc, entries);
+	if (drawSection) {
+		userResponsesSection(doc, entries);
+	}
 }
 
 function formatBytes(bytes: number | null | undefined) {
@@ -897,7 +796,7 @@ function transcriptSection(doc: Doc, segments: ReportTranscriptSegment[]) {
 	);
 
 	ensureSpace(doc, 90);
-	let top = doc.y;
+	const top = doc.y;
 	doc.roundedRect(left, top + 2, 3.5, 14, 1.75).fill(BRAND.primary);
 	doc.font("Helvetica-Bold")
 		.fontSize(12)
@@ -971,8 +870,7 @@ function egressSection(doc: Doc, entries: ReportEgressEntry[]) {
 		section(doc, {
 			title: "Egress recordings",
 			rows: [{ label: "Recordings", value: "None available" }],
-			summary:
-				"No completed egress jobs were found for this session. Media integrity may be limited.",
+			summary: "No egress recordings were found for this session.",
 		});
 		return;
 	}
@@ -1012,6 +910,547 @@ function egressSection(doc: Doc, entries: ReportEgressEntry[]) {
 }
 
 /* -------------------------------------------------------------------------- */
+/*  Block renderer                                                            */
+/*  Draws the UI blocks returned by post-processing sections. Every block     */
+/*  draws at doc.y inside [ctx.x, ctx.x + ctx.width] and advances doc.y.      */
+/* -------------------------------------------------------------------------- */
+
+type RenderContext = {
+	images: ReadonlyMap<string, ReportImage>;
+	x: number;
+	width: number;
+	/** False inside columns (space is reserved up front) and when measuring. */
+	allowBreak: boolean;
+};
+
+const BLOCK_GAP = 10;
+const TABLE_PAD = 6;
+
+function reserve(doc: Doc, ctx: RenderContext, needed: number) {
+	if (ctx.allowBreak) {
+		ensureSpace(doc, needed);
+	}
+}
+
+function calloutColors(tone: Tone | undefined) {
+	return tone && tone !== "neutral"
+		? toneColors(tone)
+		: { fg: BRAND.primary, bg: BRAND.primarySoft };
+}
+
+function drawHeadingBlock(
+	doc: Doc,
+	text: string,
+	level: 1 | 2 | 3,
+	ctx: RenderContext,
+) {
+	const size = level === 1 ? 12 : level === 2 ? 11 : 9.5;
+	const inset = level === 1 ? 11 : 0;
+	const textW = ctx.width - inset;
+	doc.font("Helvetica-Bold").fontSize(size);
+	const h = doc.heightOfString(text, { width: textW });
+	// Keep a heading together with the start of what follows it.
+	reserve(doc, ctx, h + 40);
+	const y = doc.y;
+	if (level === 1) {
+		doc.roundedRect(ctx.x, y, 3.5, Math.max(14, h), 1.75).fill(
+			BRAND.primary,
+		);
+	}
+	doc.font("Helvetica-Bold")
+		.fontSize(size)
+		.fillColor(level === 3 ? BRAND.muted : BRAND.ink)
+		.text(text, ctx.x + inset, y + (level === 1 ? 1 : 0), { width: textW });
+	doc.y = y + h + 4;
+}
+
+function drawParagraphBlock(doc: Doc, text: string, ctx: RenderContext) {
+	doc.font("Helvetica").fontSize(10);
+	const h = doc.heightOfString(text, { width: ctx.width });
+	// Long paragraphs flow onto the next page; just avoid a lone first line.
+	reserve(doc, ctx, Math.min(h, 48));
+	doc.font("Helvetica")
+		.fontSize(10)
+		.fillColor(BRAND.text)
+		.text(text, ctx.x, doc.y, { width: ctx.width });
+}
+
+function drawCalloutBlock(
+	doc: Doc,
+	text: string,
+	tone: Tone | undefined,
+	ctx: RenderContext,
+) {
+	const { fg, bg } = calloutColors(tone);
+	doc.font("Helvetica").fontSize(9.5);
+	const h = doc.heightOfString(text, { width: ctx.width - 24 }) + 18;
+	reserve(doc, ctx, h);
+	const y = doc.y;
+	doc.roundedRect(ctx.x, y, ctx.width, h, 6).fill(bg);
+	doc.rect(ctx.x, y + 4, 3, h - 8).fill(fg);
+	doc.font("Helvetica")
+		.fontSize(9.5)
+		.fillColor(BRAND.ink)
+		.text(text, ctx.x + 14, y + 9, { width: ctx.width - 24 });
+	doc.y = y + h;
+}
+
+type Pair = { label: string; value: string; tone?: Tone };
+
+function pairLayout(doc: Doc, pair: Pair, width: number) {
+	const labelW = Math.min(150, Math.max(70, width * 0.34));
+	const valueW = width - labelW;
+	// Long values read badly as a pill; fall back to plain text.
+	const asPill = Boolean(pair.tone) && pair.value.length <= 36;
+	doc.font("Helvetica").fontSize(8.5);
+	const labelH = doc.heightOfString(pair.label, { width: labelW - 8 });
+	doc.font("Helvetica").fontSize(10);
+	const valueH = asPill
+		? 16
+		: doc.heightOfString(pair.value, { width: valueW });
+	return {
+		labelW,
+		valueW,
+		asPill,
+		height: Math.max(labelH, valueH, 12) + 10,
+	};
+}
+
+function drawPairs(doc: Doc, pairs: Pair[], ctx: RenderContext) {
+	pairs.forEach((pair, index) => {
+		const layout = pairLayout(doc, pair, ctx.width);
+		reserve(doc, ctx, layout.height);
+		const y = doc.y;
+		doc.font("Helvetica")
+			.fontSize(8.5)
+			.fillColor(BRAND.muted)
+			.text(pair.label, ctx.x, y + 6, { width: layout.labelW - 8 });
+		if (layout.asPill && pair.tone) {
+			pill(doc, pair.value, pair.tone, ctx.x + layout.labelW, y + 4);
+		} else {
+			doc.font("Helvetica")
+				.fontSize(10)
+				.fillColor(BRAND.text)
+				.text(pair.value, ctx.x + layout.labelW, y + 5, {
+					width: layout.valueW,
+				});
+		}
+		if (index < pairs.length - 1) {
+			doc.moveTo(ctx.x, y + layout.height)
+				.lineTo(ctx.x + ctx.width, y + layout.height)
+				.lineWidth(0.5)
+				.strokeColor(BRAND.border)
+				.stroke();
+		}
+		doc.y = y + layout.height;
+	});
+	doc.fillColor(BRAND.text);
+}
+
+function drawTableBlock(
+	doc: Doc,
+	block: Extract<LeafBlock, { type: "table" }>,
+	ctx: RenderContext,
+) {
+	const columnCount = block.headers.length;
+	if (columnCount === 0) {
+		return;
+	}
+	// Share width by content length so short columns stay narrow.
+	const weights = block.headers.map((header, column) => {
+		const longest = Math.max(
+			header.length,
+			...block.rows.map((row) => (row[column] ?? "").length),
+		);
+		return Math.min(40, Math.max(6, longest));
+	});
+	const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+	const widths = weights.map((weight) => (ctx.width * weight) / totalWeight);
+	const offsets = widths.map((_, column) =>
+		widths.slice(0, column).reduce((sum, w) => sum + w, 0),
+	);
+	const hasHeader = block.headers.some(Boolean);
+
+	const rowHeight = (row: string[]) => {
+		doc.font("Helvetica").fontSize(9);
+		return (
+			Math.max(
+				...widths.map((w, column) =>
+					doc.heightOfString(row[column] || "—", {
+						width: w - TABLE_PAD * 2,
+					}),
+				),
+			) + 10
+		);
+	};
+
+	const drawHeaderRow = () => {
+		const y = doc.y;
+		doc.roundedRect(ctx.x, y, ctx.width, 20, 4).fill(BRAND.ink);
+		doc.font("Helvetica-Bold").fontSize(8).fillColor("#FFFFFF");
+		block.headers.forEach((header, column) => {
+			doc.text(
+				header.toUpperCase(),
+				ctx.x + (offsets[column] ?? 0) + TABLE_PAD,
+				y + 6.5,
+				{
+					width: (widths[column] ?? 0) - TABLE_PAD * 2,
+					lineBreak: false,
+					ellipsis: true,
+				},
+			);
+		});
+		doc.y = y + 20;
+	};
+
+	const firstRow = block.rows[0];
+	if (hasHeader) {
+		reserve(doc, ctx, 20 + (firstRow ? rowHeight(firstRow) : 24));
+		drawHeaderRow();
+	}
+
+	if (block.rows.length === 0) {
+		doc.font("Helvetica-Oblique")
+			.fontSize(9)
+			.fillColor(BRAND.muted)
+			.text("No rows", ctx.x + TABLE_PAD, doc.y + 6, {
+				width: ctx.width - TABLE_PAD * 2,
+			});
+		doc.y += 6;
+		return;
+	}
+
+	block.rows.forEach((row, index) => {
+		const h = rowHeight(row);
+		if (
+			ctx.allowBreak &&
+			doc.y + h > doc.page.height - doc.page.margins.bottom
+		) {
+			doc.addPage();
+			if (hasHeader) {
+				drawHeaderRow();
+			}
+		}
+		const y = doc.y;
+		doc.rect(ctx.x, y, ctx.width, h).fill(
+			index % 2 === 0 ? "#FFFFFF" : BRAND.surface,
+		);
+		doc.moveTo(ctx.x, y + h)
+			.lineTo(ctx.x + ctx.width, y + h)
+			.lineWidth(0.5)
+			.strokeColor(BRAND.border)
+			.stroke();
+		doc.font("Helvetica").fontSize(9).fillColor(BRAND.text);
+		row.forEach((cell, column) => {
+			doc.text(
+				cell || "—",
+				ctx.x + (offsets[column] ?? 0) + TABLE_PAD,
+				y + 5,
+				{ width: (widths[column] ?? 0) - TABLE_PAD * 2 },
+			);
+		});
+		doc.y = y + h;
+	});
+}
+
+function drawListBlock(
+	doc: Doc,
+	items: string[],
+	ordered: boolean,
+	ctx: RenderContext,
+) {
+	const indent = ordered ? 20 : 12;
+	items.forEach((item, index) => {
+		doc.font("Helvetica").fontSize(10);
+		const h = doc.heightOfString(item, { width: ctx.width - indent }) + 4;
+		reserve(doc, ctx, h);
+		const y = doc.y;
+		doc.font("Helvetica")
+			.fontSize(10)
+			.fillColor(BRAND.muted)
+			.text(ordered ? `${index + 1}.` : "•", ctx.x, y, {
+				lineBreak: false,
+			});
+		doc.font("Helvetica")
+			.fontSize(10)
+			.fillColor(BRAND.text)
+			.text(item, ctx.x + indent, y, { width: ctx.width - indent });
+		doc.y = y + h;
+	});
+}
+
+function drawStatsBlock(doc: Doc, stats: Pair[], ctx: RenderContext) {
+	const gap = 10;
+	const tileH = 54;
+	const perRow = Math.max(
+		1,
+		Math.min(stats.length, Math.floor((ctx.width + gap) / 100)),
+	);
+	for (let start = 0; start < stats.length; start += perRow) {
+		const rowTiles = stats.slice(start, start + perRow);
+		const w = (ctx.width - gap * (perRow - 1)) / perRow;
+		reserve(doc, ctx, tileH);
+		const top = doc.y;
+		rowTiles.forEach((tile, i) => {
+			const x = ctx.x + i * (w + gap);
+			const { fg } = toneColors(tile.tone ?? "neutral");
+			doc.roundedRect(x, top, w, tileH, 8)
+				.lineWidth(0.75)
+				.fillAndStroke(BRAND.surface, BRAND.border);
+			doc.roundedRect(x + 12, top + 12, 18, 3, 1.5).fill(fg);
+			doc.font("Helvetica-Bold")
+				.fontSize(7.5)
+				.fillColor(BRAND.muted)
+				.text(tile.label.toUpperCase(), x + 12, top + 20, {
+					width: w - 24,
+					lineBreak: false,
+					ellipsis: true,
+					characterSpacing: 0.6,
+				});
+			doc.font("Helvetica-Bold")
+				.fontSize(13)
+				.fillColor(fg)
+				.text(tile.value, x + 12, top + 32, {
+					width: w - 24,
+					lineBreak: false,
+					ellipsis: true,
+				});
+		});
+		doc.y = top + tileH + (start + perRow < stats.length ? gap : 0);
+	}
+	doc.fillColor(BRAND.text);
+}
+
+function drawNote(doc: Doc, text: string, ctx: RenderContext) {
+	doc.font("Helvetica-Oblique").fontSize(8.5);
+	const h = doc.heightOfString(text, { width: ctx.width });
+	reserve(doc, ctx, h);
+	const y = doc.y;
+	doc.font("Helvetica-Oblique")
+		.fontSize(8.5)
+		.fillColor(BRAND.muted)
+		.text(text, ctx.x, y, { width: ctx.width });
+	doc.y = y + h;
+}
+
+function drawImageBlock(
+	doc: Doc,
+	block: Extract<LeafBlock, { type: "image" }>,
+	ctx: RenderContext,
+) {
+	const image = ctx.images.get(block.ref);
+	const [plan] = image
+		? planImages(doc, [image], ctx.width, ctx.allowBreak ? 240 : 180)
+		: [];
+	if (!image || !plan) {
+		drawNote(doc, `(Image not available: ${block.ref})`, ctx);
+		return;
+	}
+	const h = plan.captionH + plan.height;
+	reserve(doc, ctx, h);
+	const y = doc.y;
+	doc.font("Helvetica-Oblique")
+		.fontSize(8)
+		.fillColor(BRAND.muted)
+		.text(block.caption || image.label, ctx.x, y, {
+			width: ctx.width,
+			lineBreak: false,
+			ellipsis: true,
+		});
+	const iy = y + plan.captionH;
+	try {
+		doc.image(image.bytes, ctx.x, iy, {
+			width: plan.width,
+			height: plan.height,
+		});
+		doc.roundedRect(ctx.x, iy, plan.width, plan.height, 4)
+			.lineWidth(0.75)
+			.strokeColor(BRAND.border)
+			.stroke();
+	} catch {
+		doc.font("Helvetica")
+			.fontSize(8)
+			.fillColor(BRAND.bad)
+			.text(`(Could not embed image: ${block.ref})`, ctx.x, iy);
+	}
+	doc.y = y + h;
+}
+
+function drawDividerBlock(doc: Doc, ctx: RenderContext) {
+	reserve(doc, ctx, 9);
+	const y = doc.y + 4;
+	doc.moveTo(ctx.x, y)
+		.lineTo(ctx.x + ctx.width, y)
+		.lineWidth(0.5)
+		.strokeColor(BRAND.border)
+		.stroke();
+	doc.y = y + 5;
+}
+
+/**
+ * Height of a run of blocks at a given width, found by drawing them into a
+ * throwaway document with one very tall page. Reusing the draw code keeps
+ * measurement and rendering from drifting apart.
+ */
+function measureBlocks(
+	blocks: Block[],
+	width: number,
+	images: ReadonlyMap<string, ReportImage>,
+) {
+	const scratch = new PDFDocument({
+		size: [Math.max(width, 10), 14_000],
+		margin: 0,
+	});
+	scratch.on("data", () => {});
+	scratch.y = 0;
+	drawBlocks(scratch, blocks, { images, x: 0, width, allowBreak: false });
+	const height = scratch.y;
+	scratch.end();
+	return height;
+}
+
+function drawColumnsBlock(doc: Doc, columns: Block[][], ctx: RenderContext) {
+	const count = columns.length;
+	const colW = (ctx.width - COL_GAP * (count - 1)) / count;
+	// Nested or very narrow layouts read better stacked.
+	if (!ctx.allowBreak || colW < 110) {
+		columns.forEach((column, index) => {
+			drawBlocks(doc, column, ctx);
+			if (index < count - 1) {
+				doc.y += BLOCK_GAP;
+			}
+		});
+		return;
+	}
+	const maxH = Math.max(
+		...columns.map((column) => measureBlocks(column, colW, ctx.images)),
+	);
+	const pageH =
+		doc.page.height - doc.page.margins.top - doc.page.margins.bottom;
+	if (maxH > pageH) {
+		// Cannot fit side by side on one page: stack so content can paginate.
+		columns.forEach((column, index) => {
+			drawBlocks(doc, column, ctx);
+			if (index < count - 1) {
+				doc.y += BLOCK_GAP;
+			}
+		});
+		return;
+	}
+	ensureSpace(doc, maxH);
+	const top = doc.y;
+	columns.forEach((column, index) => {
+		doc.y = top;
+		drawBlocks(doc, column, {
+			...ctx,
+			x: ctx.x + index * (colW + COL_GAP),
+			width: colW,
+			allowBreak: false,
+		});
+	});
+	doc.y = top + maxH;
+}
+
+function drawBlock(doc: Doc, block: Block, ctx: RenderContext) {
+	switch (block.type) {
+		case "heading":
+			drawHeadingBlock(doc, block.text, block.level ?? 2, ctx);
+			break;
+		case "paragraph":
+			drawParagraphBlock(doc, block.text, ctx);
+			break;
+		case "callout":
+			drawCalloutBlock(doc, block.text, block.tone, ctx);
+			break;
+		case "badge":
+			reserve(doc, ctx, 16);
+			pill(doc, block.text, block.tone ?? "neutral", ctx.x, doc.y);
+			doc.y += 16;
+			break;
+		case "key_value":
+			if (block.two_column && block.pairs.length > 1) {
+				const half = Math.ceil(block.pairs.length / 2);
+				drawColumnsBlock(
+					doc,
+					[
+						[
+							{
+								type: "key_value",
+								pairs: block.pairs.slice(0, half),
+							},
+						],
+						[{ type: "key_value", pairs: block.pairs.slice(half) }],
+					],
+					ctx,
+				);
+			} else {
+				drawPairs(doc, block.pairs, ctx);
+			}
+			break;
+		case "table":
+			drawTableBlock(doc, block, ctx);
+			break;
+		case "list":
+			drawListBlock(doc, block.items, block.ordered === true, ctx);
+			break;
+		case "stats":
+			drawStatsBlock(doc, block.stats, ctx);
+			break;
+		case "image":
+			drawImageBlock(doc, block, ctx);
+			break;
+		case "divider":
+			drawDividerBlock(doc, ctx);
+			break;
+		case "columns":
+			drawColumnsBlock(doc, block.columns, ctx);
+			break;
+	}
+}
+
+function drawBlocks(doc: Doc, blocks: Block[], ctx: RenderContext) {
+	blocks.forEach((block, index) => {
+		drawBlock(doc, block, ctx);
+		if (index < blocks.length - 1) {
+			doc.y += BLOCK_GAP;
+		}
+	});
+	doc.x = ctx.x;
+}
+
+function drawSectionTitle(
+	doc: Doc,
+	title: string,
+	tag?: { text: string; tone: Tone },
+) {
+	const W = contentWidth(doc);
+	const left = doc.page.margins.left;
+	ensureSpace(doc, 80);
+	const y = doc.y;
+	doc.roundedRect(left, y + 1, 3.5, 15, 1.75).fill(BRAND.primary);
+	doc.font("Helvetica-Bold")
+		.fontSize(13)
+		.fillColor(BRAND.ink)
+		.text(title, left + 11, y + 2, {
+			width: W - 11 - (tag ? 90 : 0),
+			lineBreak: false,
+			ellipsis: true,
+		});
+	if (tag) {
+		doc.font("Helvetica-Bold").fontSize(8);
+		const tagW = doc.widthOfString(tag.text) + 16;
+		pill(doc, tag.text, tag.tone, left + W - tagW, y + 1);
+	}
+	doc.moveTo(left, y + 23)
+		.lineTo(left + W, y + 23)
+		.lineWidth(0.5)
+		.strokeColor(BRAND.border)
+		.stroke();
+	doc.x = left;
+	doc.y = y + 32;
+}
+
+/* -------------------------------------------------------------------------- */
 /*  Public API                                                                */
 /* -------------------------------------------------------------------------- */
 
@@ -1022,7 +1461,14 @@ export async function buildPostProcessingPdf(args: {
 	startedAt?: Date | string | null;
 	endedAt?: Date | string | null;
 	result: PostProcessingResult;
-	images?: ReportImage[];
+	/** Image variables by name (e.g. "face_image"), for image blocks. */
+	images?: ReadonlyMap<string, ReportImage>;
+	/** Reference sections appended after the analysis. All on by default. */
+	appendices?: {
+		transcript: boolean;
+		recordings: boolean;
+		user_responses: boolean;
+	};
 	userResponses?: UserResponseEntry[];
 	transcriptSegments?: ReportTranscriptSegment[];
 	egressEntries?: ReportEgressEntry[];
@@ -1059,18 +1505,15 @@ export async function buildPostProcessingPdf(args: {
 	doc.on("pageAdded", () => drawHeader(doc, chrome));
 	drawHeader(doc, chrome);
 
-	const images = args.images ?? [];
+	const images = args.images ?? new Map<string, ReportImage>();
+	const appendices = args.appendices ?? {
+		transcript: true,
+		recordings: true,
+		user_responses: true,
+	};
 	const userResponses = args.userResponses ?? [];
 	const transcriptSegments = args.transcriptSegments ?? [];
 	const egressEntries = args.egressEntries ?? [];
-	const placed = new Set<ReportImage>();
-	const takeImages = (kind: ReportImageKind) => {
-		const picked = images.filter((i) => i.kind === kind && !placed.has(i));
-		for (const p of picked) {
-			placed.add(p);
-		}
-		return picked;
-	};
 
 	const left = PAGE_MARGIN;
 	const W = contentWidth(doc);
@@ -1100,7 +1543,7 @@ export async function buildPostProcessingPdf(args: {
 		.fontSize(8.5)
 		.fillColor(BRAND.warn)
 		.text(
-			"AI estimates only. Vitals and physical findings are not clinical measurements.",
+			"AI-generated analysis. Estimates are not measurements; review before relying on them.",
 			left + 14,
 			y + 9,
 			{ width: W - 24, lineBreak: false },
@@ -1108,100 +1551,14 @@ export async function buildPostProcessingPdf(args: {
 	doc.y = y + 26 + 14;
 	doc.x = left;
 
-	/* Summary tiles --------------------------------------------------------- */
-	const { face, idCard, body, disposition } = args.result;
-	const tiles: Array<{ label: string; value: string; tone: Tone }> = [];
-	if (disposition) {
-		tiles.push({
-			label: "Disposition",
-			value: dispositionLabel(disposition.disposition),
-			tone: toneFromDisposition(disposition.disposition),
-		});
-	}
-	if (body) {
-		tiles.push({
-			label: "Identity",
-			value: asString(body.underwriting.identityStatus),
-			tone: toneFromText(body.underwriting.identityStatus),
-		});
-	}
-	if (face) {
-		tiles.push({
-			label: "Liveness",
-			value: face.livenessPass ? "Pass" : "Fail",
-			tone: face.livenessPass ? "good" : "bad",
-		});
-	}
-	if (idCard) {
-		tiles.push({
-			label: "ID confidence",
-			value: pct(idCard.confidence),
-			tone: "neutral",
-		});
-	}
-	if (body) {
-		tiles.push({
-			label: "Underwriter review",
-			value: body.underwriting.underwriterReviewRecommended
-				? "Recommended"
-				: "Not required",
-			tone: body.underwriting.underwriterReviewRecommended
-				? "warn"
-				: "good",
-		});
-	}
-	summaryTiles(doc, tiles);
-
-	/* Disposition ----------------------------------------------------------- */
-	if (disposition) {
-		const dispositionRows: Row[] = [
-			{
-				label: "Category",
-				value: disposition.category ?? "—",
-			},
-			{
-				label: "Subcategory",
-				value: disposition.subcategory ?? "—",
-			},
-			{
-				label: "Confidence",
-				value: pct(disposition.confidence),
-			},
-			{
-				label: "Reasons",
-				value:
-					disposition.reasons.length > 0
-						? disposition.reasons.map((r) => `• ${r}`).join("\n")
-						: "—",
-			},
-		];
-		if (disposition.disposition === "negative") {
-			dispositionRows.push({
-				label: "Mismatch fields",
-				chips: disposition.mismatchFields,
-				chipTone: "bad",
-				value: "—",
-			});
-		}
-		section(doc, {
-			title: "Disposition",
-			tag: {
-				text: dispositionLabel(disposition.disposition).toUpperCase(),
-				tone: toneFromDisposition(disposition.disposition),
-			},
-			rows: dispositionRows,
-			summary: disposition.summary,
-		});
-	}
-
 	/* Session --------------------------------------------------------------- */
 	section(doc, {
 		title: "Session",
 		columns: 2,
 		rows: [
 			{ label: "Session ID", value: args.sessionId },
-			{ label: "Agent", value: args.agentName ?? "—" },
-			{ label: "End user", value: args.endUserName ?? "—" },
+			{ label: "Agent", value: args.agentName },
+			{ label: "End user", value: args.endUserName },
 			{ label: "Started", value: formatDateTime(args.startedAt) },
 			{ label: "Ended", value: formatDateTime(args.endedAt) },
 			{
@@ -1211,244 +1568,48 @@ export async function buildPostProcessingPdf(args: {
 		],
 	});
 
-	/* Face liveness --------------------------------------------------------- */
-	if (face) {
-		section(doc, {
-			title: "Face liveness",
-			tag: {
-				text: face.livenessPass ? "PASS" : "FAIL",
-				tone: face.livenessPass ? "good" : "bad",
-			},
-			rows: [
-				{ label: "Confidence", value: pct(face.confidence) },
-				{
-					label: "Signals",
-					chips: face.signals,
-					chipTone: "neutral",
-					value: "—",
-				},
-			],
-			summary: face.summary,
-			images: takeImages("face"),
-		});
-	}
-
-	/* ID card --------------------------------------------------------------- */
-	if (idCard) {
-		section(doc, {
-			title: "ID card extraction",
-			rows: [
-				{ label: "Confidence", value: pct(idCard.confidence) },
-				...Object.entries(idCard.extracted).map(
-					([key, value]): Row => ({
-						label: humanize(key),
-						value: value as unknown,
-					}),
-				),
-			],
-			summary: idCard.summary,
-			images: takeImages("id"),
-		});
-	}
-
-	/* Body ------------------------------------------------------------------ */
-	if (body) {
-		const { vitals, physicalCondition, underwriting } = body;
-		const joined = (items: string[]) => items.join("; ") || "—";
-
-		section(doc, {
-			title: "Body — vitals",
-			tag: { text: "ESTIMATE", tone: "warn" },
-			columns: 2,
-			rows: [
-				{ label: "Height (cm)", value: vitals.heightCm },
-				{ label: "Weight (kg)", value: vitals.weightKg },
-				{ label: "BMI", value: vitals.bmi },
-				{ label: "Heart rate", value: vitals.heartRateBpm },
-				{ label: "Resp. rate", value: vitals.respiratoryRate },
-				{
-					label: "Video used",
-					value: body.videoUnavailable ? "No" : "Yes",
-				},
-			],
-			summary: vitals.fitnessAssessment
-				? `Fitness assessment: ${vitals.fitnessAssessment}`
-				: undefined,
-		});
-
-		section(doc, {
-			title: "Body — physical condition",
-			rows: [
-				{
-					label: "Impairments",
-					value: joined(physicalCondition.impairments),
-				},
-				{
-					label: "Mobility limits",
-					value: joined(physicalCondition.mobilityLimitations),
-				},
-				{
-					label: "Posture notes",
-					value: physicalCondition.postureNotes,
-				},
-				{
-					label: "Assistive devices",
-					value: joined(physicalCondition.assistiveDevices),
-				},
-				{
-					label: "Other findings",
-					value: joined(physicalCondition.otherFindings),
-				},
-			],
-		});
-
-		const flagRow = (label: string, items: string[], tone: Tone): Row =>
-			items.length > 0
-				? { label, chips: items, chipTone: tone }
-				: { label, value: "—" };
-
-		section(doc, {
-			title: "Body — underwriting",
-			rows: [
-				{
-					label: "Identity",
-					value: asString(underwriting.identityStatus),
-					tone: toneFromText(underwriting.identityStatus),
-				},
-				{
-					label: "Liveness",
-					value: asString(underwriting.livenessStatus),
-					tone: toneFromText(underwriting.livenessStatus),
-				},
-				flagRow("Risk indicators", underwriting.riskIndicators, "bad"),
-				flagRow("Exception flags", underwriting.exceptionFlags, "warn"),
-				{
-					label: "Review",
-					value: underwriting.underwriterReviewRecommended
-						? "Recommended"
-						: "Not required",
-					tone: underwriting.underwriterReviewRecommended
-						? "warn"
-						: "good",
-				},
-			],
-			summary: underwriting.summary,
-			images: takeImages("body"),
-		});
-	}
-
-	/* Media integrity ------------------------------------------------------- */
-	const mediaIntegrity = args.result.mediaIntegrity;
-	if (mediaIntegrity) {
-		const available = [
-			mediaIntegrity.mediaAvailable.userVideo ? "user video" : null,
-			mediaIntegrity.mediaAvailable.userAudio ? "user audio" : null,
-			mediaIntegrity.mediaAvailable.agentAudio ? "agent audio" : null,
-		]
-			.filter(Boolean)
-			.join(", ");
-
-		section(doc, {
-			title: "Media integrity",
-			tag: {
-				text: mediaIntegrity.underwriterReviewRecommended
-					? "REVIEW"
-					: "OK",
-				tone: mediaIntegrity.underwriterReviewRecommended
-					? "warn"
-					: "good",
-			},
-			rows: [
-				{ label: "Media used", value: available || "None" },
-				{
-					label: "Audio issues",
-					value: formatTimedFindings(mediaIntegrity.audioIssues),
-				},
-				{
-					label: "Video issues",
-					value: formatTimedFindings(mediaIntegrity.videoIssues),
-				},
-				{
-					label: "Multiple voices",
-					value: mediaIntegrity.multipleVoices.detected
-						? `Yes${
-								mediaIntegrity.multipleVoices.count != null
-									? ` (${mediaIntegrity.multipleVoices.count})`
-									: ""
-							}\n${formatTimedFindings(
-								mediaIntegrity.multipleVoices.events,
-							)}`
-						: "No",
-					tone: mediaIntegrity.multipleVoices.detected
-						? "warn"
-						: "good",
-				},
-				{
-					label: "Multiple users",
-					value: mediaIntegrity.multipleUsers.detected
-						? `Yes${
-								mediaIntegrity.multipleUsers.count != null
-									? ` (${mediaIntegrity.multipleUsers.count})`
-									: ""
-							}\n${formatTimedFindings(
-								mediaIntegrity.multipleUsers.events,
-							)}`
-						: "No",
-					tone: mediaIntegrity.multipleUsers.detected
-						? "warn"
-						: "good",
-				},
-				{
-					label: "Devices",
-					chips:
-						mediaIntegrity.deviceDetection.devices.length > 0
-							? mediaIntegrity.deviceDetection.devices
-							: undefined,
-					value:
-						mediaIntegrity.deviceDetection.devices.length > 0
-							? undefined
-							: "—",
-					chipTone: "neutral",
-				},
-				{
-					label: "Device events",
-					value: formatTimedFindings(
-						mediaIntegrity.deviceDetection.events,
-					),
-				},
-				{
-					label: "Device notes",
-					value: mediaIntegrity.deviceDetection.summary || "—",
-				},
-				{
-					label: "Review",
-					value: mediaIntegrity.underwriterReviewRecommended
-						? "Recommended"
-						: "Not required",
-					tone: mediaIntegrity.underwriterReviewRecommended
-						? "warn"
-						: "good",
-				},
-			],
-			summary: mediaIntegrity.summary,
-		});
-	}
-
-	/* Leftover images ------------------------------------------------------- */
-	const leftover = images.filter((image) => !placed.has(image));
-	if (leftover.length > 0) {
-		for (const image of leftover) {
-			placed.add(image);
+	/* Analysis sections ----------------------------------------------------- */
+	const ctx: RenderContext = { images, x: left, width: W, allowBreak: true };
+	for (const item of args.result.sections) {
+		doc.y += 4;
+		drawSectionTitle(
+			doc,
+			item.title,
+			item.status === "failed"
+				? { text: "FAILED", tone: "bad" }
+				: item.status === "skipped"
+					? { text: "SKIPPED", tone: "warn" }
+					: undefined,
+		);
+		if (item.status === "completed") {
+			drawBlocks(doc, item.blocks, ctx);
+			if (item.missingVariables.length > 0) {
+				doc.y += BLOCK_GAP;
+				drawNote(
+					doc,
+					`Not available for this session: ${item.missingVariables.join(", ")}`,
+					ctx,
+				);
+			}
+		} else {
+			drawCalloutBlock(
+				doc,
+				item.error ||
+					(item.status === "failed"
+						? "This section could not be generated."
+						: "This section was skipped."),
+				item.status === "failed" ? "bad" : "warn",
+				ctx,
+			);
 		}
-		section(doc, {
-			title: "Capture images",
-			rows: [],
-			images: leftover,
-		});
+		doc.x = left;
+		doc.y += 18;
 	}
 
-	/* Egress recordings ----------------------------------------------------- */
-	egressSection(doc, egressEntries);
+	/* Appendices ------------------------------------------------------------ */
+	if (appendices.recordings) {
+		egressSection(doc, egressEntries);
+	}
 	attachJsonFile(doc, "session-egress.json", "Egress recording catalog", {
 		generatedAt: new Date().toISOString(),
 		sessionId: args.sessionId,
@@ -1456,8 +1617,9 @@ export async function buildPostProcessingPdf(args: {
 		recordings: egressEntries,
 	});
 
-	/* Transcript ------------------------------------------------------------ */
-	transcriptSection(doc, transcriptSegments);
+	if (appendices.transcript) {
+		transcriptSection(doc, transcriptSegments);
+	}
 	attachJsonFile(
 		doc,
 		"session-transcript.json",
@@ -1470,8 +1632,7 @@ export async function buildPostProcessingPdf(args: {
 		},
 	);
 
-	/* User responses + attachment ------------------------------------------ */
-	attachUserResponses(doc, userResponses);
+	attachUserResponses(doc, userResponses, appendices.user_responses);
 
 	/* Errors ---------------------------------------------------------------- */
 	if (args.result.error) {

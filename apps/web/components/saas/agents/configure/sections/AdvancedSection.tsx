@@ -1,8 +1,6 @@
 "use client";
 
 import { Button } from "@repo/ui/button";
-import { Label } from "@repo/ui/label";
-import { Textarea } from "@repo/ui/textarea";
 import { PlusIcon } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import { ConfigureSectionToggle } from "@/components/saas/agents/configure/ConfigureSectionToggle";
@@ -11,6 +9,7 @@ import {
 	type DataCollectionFieldsEditorHandle,
 } from "@/components/saas/agents/configure/DataCollectionFieldsEditor";
 import { McpServersEditor } from "@/components/saas/agents/configure/McpServersEditor";
+import { PostProcessingSectionsEditor } from "@/components/saas/agents/configure/PostProcessingSectionsEditor";
 import {
 	VariablesEditor,
 	type VariablesEditorHandle,
@@ -160,7 +159,7 @@ export function AdvancedSection({
 			<div className="px-4 py-4 md:px-5">
 				<ConfigureSectionToggle
 					title="Post Processing"
-					description="After a call ends, run Gemini multimodal analysis on face, ID, body captures, session audio/video integrity, and call disposition (Positive / Negative / Call Drop / Call Cancel)."
+					description="After a call ends, analyse the session's outputs (transcript, recordings, captures) in sections you define. Each section becomes part of the session report."
 					checked={
 						config.session_modalities.post_processing.enabled ===
 						true
@@ -182,182 +181,26 @@ export function AdvancedSection({
 						<p className="text-xs text-muted-foreground">
 							Uses model{" "}
 							<code className="rounded bg-muted px-1 py-0.5 text-[11px]">
-								{config.session_modalities.post_processing
-									.model || "gemini-3.1-flash-lite"}
+								{
+									config.session_modalities.post_processing
+										.model
+								}
 							</code>
 							. Results appear on the session dashboard with a
 							downloadable PDF report.
 						</p>
-						<div className="space-y-2">
-							<Label
-								htmlFor="post-processing-face-liveness"
-								className="text-sm font-medium"
-							>
-								Face liveness prompt
-							</Label>
-							<Textarea
-								id="post-processing-face-liveness"
-								className="min-h-28 bg-background font-mono text-xs"
-								value={
-									config.session_modalities.post_processing
-										.prompts.face_liveness
-								}
-								onChange={(event) =>
-									onConfigChange({
-										session_modalities: {
-											...config.session_modalities,
-											post_processing: {
-												...config.session_modalities
-													.post_processing,
-												prompts: {
-													...config.session_modalities
-														.post_processing
-														.prompts,
-													face_liveness:
-														event.target.value,
-												},
-											},
-										},
-									})
-								}
-							/>
-						</div>
-						<div className="space-y-2">
-							<Label
-								htmlFor="post-processing-id-extraction"
-								className="text-sm font-medium"
-							>
-								ID extraction prompt
-							</Label>
-							<Textarea
-								id="post-processing-id-extraction"
-								className="min-h-28 bg-background font-mono text-xs"
-								value={
-									config.session_modalities.post_processing
-										.prompts.id_extraction
-								}
-								onChange={(event) =>
-									onConfigChange({
-										session_modalities: {
-											...config.session_modalities,
-											post_processing: {
-												...config.session_modalities
-													.post_processing,
-												prompts: {
-													...config.session_modalities
-														.post_processing
-														.prompts,
-													id_extraction:
-														event.target.value,
-												},
-											},
-										},
-									})
-								}
-							/>
-						</div>
-						<div className="space-y-2">
-							<Label
-								htmlFor="post-processing-body-assessment"
-								className="text-sm font-medium"
-							>
-								Body assessment prompt
-							</Label>
-							<Textarea
-								id="post-processing-body-assessment"
-								className="min-h-28 bg-background font-mono text-xs"
-								value={
-									config.session_modalities.post_processing
-										.prompts.body_assessment
-								}
-								onChange={(event) =>
-									onConfigChange({
-										session_modalities: {
-											...config.session_modalities,
-											post_processing: {
-												...config.session_modalities
-													.post_processing,
-												prompts: {
-													...config.session_modalities
-														.post_processing
-														.prompts,
-													body_assessment:
-														event.target.value,
-												},
-											},
-										},
-									})
-								}
-							/>
-						</div>
-						<div className="space-y-2">
-							<Label
-								htmlFor="post-processing-media-integrity"
-								className="text-sm font-medium"
-							>
-								Media integrity prompt
-							</Label>
-							<Textarea
-								id="post-processing-media-integrity"
-								className="min-h-28 bg-background font-mono text-xs"
-								value={
-									config.session_modalities.post_processing
-										.prompts.media_integrity
-								}
-								onChange={(event) =>
-									onConfigChange({
-										session_modalities: {
-											...config.session_modalities,
-											post_processing: {
-												...config.session_modalities
-													.post_processing,
-												prompts: {
-													...config.session_modalities
-														.post_processing
-														.prompts,
-													media_integrity:
-														event.target.value,
-												},
-											},
-										},
-									})
-								}
-							/>
-						</div>
-						<div className="space-y-2">
-							<Label
-								htmlFor="post-processing-disposition"
-								className="text-sm font-medium"
-							>
-								Disposition prompt
-							</Label>
-							<Textarea
-								id="post-processing-disposition"
-								className="min-h-28 bg-background font-mono text-xs"
-								value={
-									config.session_modalities.post_processing
-										.prompts.disposition
-								}
-								onChange={(event) =>
-									onConfigChange({
-										session_modalities: {
-											...config.session_modalities,
-											post_processing: {
-												...config.session_modalities
-													.post_processing,
-												prompts: {
-													...config.session_modalities
-														.post_processing
-														.prompts,
-													disposition:
-														event.target.value,
-												},
-											},
-										},
-									})
-								}
-							/>
-						</div>
+						<PostProcessingSectionsEditor
+							value={config.session_modalities.post_processing}
+							onChange={(post_processing) =>
+								onConfigChange({
+									session_modalities: {
+										...config.session_modalities,
+										post_processing,
+									},
+								})
+							}
+							agentConfig={config}
+						/>
 					</div>
 				</ConfigureSectionToggle>
 			</div>

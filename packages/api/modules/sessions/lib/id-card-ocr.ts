@@ -1,11 +1,11 @@
 import { db, getAgentSessionById } from "@repo/database";
 import { logger } from "@repo/logs";
+import { DEFAULT_POST_PROCESSING_MODEL } from "@repo/utils";
 import { downloadEndUserFile } from "./post-processing/download";
 import {
 	generateJsonFromMedia,
 	hasGeminiApiKey,
 } from "./post-processing/gemini";
-import { DEFAULT_POST_PROCESSING_MODEL } from "./post-processing/prompts";
 
 type SessionFileLike = {
 	id: string;

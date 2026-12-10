@@ -1,0 +1,309 @@
+/**
+ * Lightweight unit-style checks for section-based post-processing (no DB, no
+ * network). Run with:
+ *   npx tsx packages/api/modules/sessions/lib/post-processing/post-processing.test.ts [out.pdf]
+ * When a path is given, the smoke-test PDF is written there for inspection.
+ */
+import { writeFileSync } from "node:fs";
+import {
+	type Block,
+	extractVariableNames,
+	getFeatureOutputs,
+	normalizeBlocks,
+	POST_PROCESSING_PRESETS,
+	type PostProcessingResult,
+	replaceVariableTokens,
+	resolvePostProcessingConfig,
+} from "@repo/utils";
+import { LEGACY_DEFAULT_PROMPTS } from "@repo/utils/lib/post-processing/legacy";
+import { buildPostProcessingPdf } from "./report-pdf";
+
+function assert(cond: unknown, msg: string) {
+	if (!cond) {
+		throw new Error(msg);
+	}
+}
+
+/* Variables ---------------------------------------------------------------- */
+
+assert(
+	extractVariableNames(
+		"a {{face_image}} b {{transcript}} {{face_image}} {x}",
+	).join(",") === "face_image,transcript",
+	"extractVariableNames returns unique names in order",
+);
+assert(
+	replaceVariableTokens("{{a}} and {{b}}", (name) =>
+		name === "a" ? "A" : null,
+	) === "A and {{b}}",
+	"unknown tokens are left untouched",
+);
+assert(
+	getFeatureOutputs("proctoring").variables.length === 0,
+	"proctoring has no output",
+);
+assert(
+	getFeatureOutputs("face_verification").variables[0]?.name === "face_image",
+	"face verification exposes face_image",
+);
+for (const preset of POST_PROCESSING_PRESETS) {
+	const used = extractVariableNames(preset.instructions);
+	assert(
+		preset.inputs.every((name) => used.includes(name)),
+		`preset ${preset.id} references all of its inputs`,
+	);
+}
+
+/* Config ------------------------------------------------------------------- */
+
+const legacy = resolvePostProcessingConfig({
+	enabled: true,
+	prompts: {
+		...LEGACY_DEFAULT_PROMPTS,
+		face_liveness: "My custom face prompt",
+	},
+});
+assert(legacy.enabled, "legacy config stays enabled");
+assert(legacy.sections.length === 5, "legacy config maps to five presets");
+assert(
+	legacy.sections[0]?.instructions ===
+		"Inputs: {{face_image}}\n\nMy custom face prompt",
+	"customised legacy prompt is kept with its inputs",
+);
+assert(
+	legacy.sections[1]?.instructions ===
+		POST_PROCESSING_PRESETS[1]?.instructions,
+	"untouched legacy prompt becomes the preset",
+);
+
+const custom = resolvePostProcessingConfig({
+	enabled: true,
+	model: " my-model ",
+	sections: [
+		{ id: "a", title: "A", instructions: "x" },
+		{ id: "a", title: "B", instructions: "y", enabled: false },
+		{ title: "No id" },
+	],
+	appendices: { transcript: false },
+});
+assert(custom.model === "my-model", "model is trimmed");
+assert(
+	custom.sections.map((section) => section.id).join(",") === "a,a_2,no_id",
+	"section ids are made unique",
+);
+assert(custom.sections[1]?.enabled === false, "enabled flag is kept");
+assert(
+	custom.appendices.transcript === false && custom.appendices.recordings,
+	"appendices default to on",
+);
+assert(
+	resolvePostProcessingConfig({ enabled: true, sections: [] }).sections
+		.length === 0,
+	"an explicitly empty section list stays empty",
+);
+
+/* Blocks ------------------------------------------------------------------- */
+
+const normalized = normalizeBlocks(
+	{
+		blocks: [
+			{ type: "heading", text: "Hello", level: 9 },
+			{ type: "unknown", text: "dropped" },
+			{ type: "paragraph", text: "" },
+			{
+				type: "key_value",
+				pairs: [{ label: "A", value: 0.5, tone: "x" }],
+			},
+			{
+				type: "table",
+				headers: ["H1", "H2"],
+				rows: [["only one"], "bad"],
+			},
+			{ type: "image", ref: "face_image" },
+			{ type: "image", ref: "not_attached" },
+			{
+				type: "columns",
+				columns: [[{ type: "badge", text: "OK", tone: "good" }]],
+			},
+		],
+	},
+	{ imageRefs: new Map([["face_image", "file_1"]]) },
+);
+assert(
+	normalized.map((block) => block.type).join(",") ===
+		"heading,key_value,table,image,badge",
+	`unexpected normalized blocks: ${normalized.map((block) => block.type).join(",")}`,
+);
+const table = normalized[2];
+assert(
+	table?.type === "table" && table.rows[0]?.length === 2,
+	"table rows are padded to the header width",
+);
+const image = normalized[3];
+assert(
+	image?.type === "image" && image.fileId === "file_1",
+	"image blocks get their file id",
+);
+assert(normalizeBlocks("nonsense").length === 0, "garbage yields no blocks");
+assert(
+	normalizeBlocks(Array.from({ length: 200 }, () => ({ type: "divider" })))
+		.length === 40,
+	"block count is capped",
+);
+
+/* PDF smoke test ----------------------------------------------------------- */
+
+// 1x1 PNG
+const PIXEL = Buffer.from(
+	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+	"base64",
+);
+
+const everyBlock: Block[] = [
+	{ type: "badge", text: "PASS", tone: "good" },
+	{
+		type: "stats",
+		stats: [
+			{ label: "Height", value: "172 cm" },
+			{ label: "Weight", value: "70 kg", tone: "good" },
+			{ label: "BMI", value: "23.7", tone: "warn" },
+		],
+	},
+	{ type: "heading", text: "Level one heading", level: 1 },
+	{ type: "heading", text: "Level two heading", level: 2 },
+	{ type: "heading", text: "Level three heading", level: 3 },
+	{ type: "paragraph", text: "A paragraph of text. ".repeat(40) },
+	{ type: "callout", text: "A neutral callout." },
+	{ type: "callout", text: "A warning callout.", tone: "warn" },
+	{
+		type: "key_value",
+		two_column: true,
+		pairs: [
+			{ label: "Full name", value: "Asha Rao" },
+			{
+				label: "Underwriter review recommended",
+				value: "Yes",
+				tone: "bad",
+			},
+			{ label: "Address", value: "12 Long Street, ".repeat(8) },
+			{ label: "Sex", value: "F" },
+			{ label: "Nationality", value: "Indian" },
+		],
+	},
+	{ type: "divider" },
+	{ type: "list", items: ["First", "Second ".repeat(40), "Third"] },
+	{ type: "list", ordered: true, items: ["One", "Two", "Three"] },
+	{ type: "image", ref: "face_image", caption: "Face capture" },
+	{ type: "image", ref: "missing_image" },
+	{
+		type: "columns",
+		columns: [
+			[
+				{ type: "heading", text: "Left", level: 3 },
+				{ type: "paragraph", text: "Left column text. ".repeat(10) },
+			],
+			[
+				{ type: "heading", text: "Right", level: 3 },
+				{ type: "list", items: ["a", "b", "c"] },
+				{ type: "image", ref: "face_image" },
+			],
+		],
+	},
+	{
+		type: "table",
+		headers: ["Time", "Type", "Severity", "Detail"],
+		rows: Array.from({ length: 90 }, (_, index) => [
+			`${Math.floor(index / 6)}:${String((index * 10) % 60).padStart(2, "0")}`,
+			index % 2 === 0 ? "audio" : "video",
+			index % 5 === 0 ? "high" : "info",
+			`Finding number ${index} `.repeat((index % 4) + 1),
+		]),
+	},
+];
+
+const result: PostProcessingResult = {
+	version: 2,
+	status: "completed",
+	model: "test-model",
+	sections: [
+		{
+			id: "all",
+			title: "Every block type",
+			status: "completed",
+			blocks: everyBlock,
+			missingVariables: ["body_image"],
+		},
+		{
+			id: "skipped",
+			title: "Skipped section",
+			status: "skipped",
+			error: "Not available for this session: recording.",
+			blocks: [],
+			missingVariables: ["recording"],
+		},
+		{
+			id: "failed",
+			title: "Failed section",
+			status: "failed",
+			error: "Model error",
+			blocks: [],
+			missingVariables: [],
+		},
+	],
+};
+
+async function pdfSmokeTest() {
+	const pdf = await buildPostProcessingPdf({
+		sessionId: "session_test",
+		agentName: "Test agent",
+		endUserName: "Asha Rao",
+		startedAt: new Date("2026-01-01T10:00:00Z"),
+		endedAt: new Date("2026-01-01T10:05:30Z"),
+		result,
+		images: new Map([
+			["face_image", { label: "Face image", bytes: PIXEL }],
+		]),
+		userResponses: [{ question: "Is this you?", answer: "Yes" }],
+		transcriptSegments: [
+			{ role: "ASSISTANT", text: "Hello", startMs: 0, sequence: 0 },
+			{ role: "USER", text: "Hi", startMs: 2000, sequence: 1 },
+		],
+		egressEntries: [],
+	});
+	assert(pdf.subarray(0, 5).toString() === "%PDF-", "output is a PDF");
+	const pageCount = (pdf.toString("latin1").match(/\/Type \/Page\b/g) ?? [])
+		.length;
+	assert(
+		pageCount >= 3,
+		`long table should paginate (got ${pageCount} pages)`,
+	);
+
+	const noAppendices = await buildPostProcessingPdf({
+		sessionId: "session_test",
+		result: { ...result, sections: result.sections.slice(1) },
+		appendices: {
+			transcript: false,
+			recordings: false,
+			user_responses: false,
+		},
+	});
+	assert(
+		noAppendices.byteLength < pdf.byteLength,
+		"report without appendices is smaller",
+	);
+
+	const outPath = process.argv[2];
+	if (outPath) {
+		writeFileSync(outPath, pdf);
+		console.log(`wrote ${outPath} (${pageCount} pages)`);
+	}
+}
+
+pdfSmokeTest()
+	.then(() => {
+		console.log("post-processing.test.ts: all checks passed");
+	})
+	.catch((error) => {
+		console.error(error);
+		process.exit(1);
+	});

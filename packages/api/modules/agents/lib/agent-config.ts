@@ -288,11 +288,43 @@ export const agentConfigSchema = z
 							.string()
 							.optional()
 							.default("gemini-3.1-flash-lite"),
+						/** User-defined report sections; each returns UI blocks. */
+						sections: z
+							.array(
+								z.object({
+									id: z.string().min(1).max(80),
+									title: z.string().max(200),
+									instructions: z.string().max(20_000),
+									enabled: z
+										.boolean()
+										.optional()
+										.default(true),
+								}),
+							)
+							.max(20)
+							.optional(),
+						appendices: z
+							.object({
+								transcript: z
+									.boolean()
+									.optional()
+									.default(true),
+								recordings: z
+									.boolean()
+									.optional()
+									.default(true),
+								user_responses: z
+									.boolean()
+									.optional()
+									.default(true),
+							})
+							.optional(),
+						/** Legacy (pre-sections) prompts; mapped to presets on read. */
 						prompts: z
 							.object({
-								face_liveness: z.string(),
-								id_extraction: z.string(),
-								body_assessment: z.string(),
+								face_liveness: z.string().optional(),
+								id_extraction: z.string().optional(),
+								body_assessment: z.string().optional(),
 								media_integrity: z.string().optional(),
 								disposition: z.string().optional(),
 							})

@@ -12,9 +12,11 @@ import {
 } from "@repo/ui/select";
 import { Switch } from "@repo/ui/switch";
 import { Textarea } from "@repo/ui/textarea";
+import type { OutputFeatureKey } from "@repo/utils";
 import { BellOffIcon, ClockIcon, TriangleAlertIcon } from "lucide-react";
 import * as React from "react";
 import { ConfigureRadioCard } from "@/components/saas/agents/configure/ConfigureRadioCard";
+import { FeatureOutputHint } from "@/components/saas/agents/configure/FeatureOutputHint";
 import { LocaleCombobox } from "@/components/saas/agents/configure/LocaleCombobox";
 import type { AgentConfigDocument } from "@/lib/agent-config";
 import {
@@ -67,10 +69,13 @@ function ToggleField({
 	description,
 	checked,
 	onCheckedChange,
+	output,
 	children,
 }: {
 	label: string;
 	description?: string;
+	/** Shows what this feature saves for post-processing to reference. */
+	output?: OutputFeatureKey;
 	checked: boolean;
 	onCheckedChange: (checked: boolean) => void;
 	children?: React.ReactNode;
@@ -85,6 +90,7 @@ function ToggleField({
 							{description}
 						</p>
 					) : null}
+					{output ? <FeatureOutputHint feature={output} /> : null}
 				</div>
 				<Switch
 					checked={checked}
@@ -294,6 +300,7 @@ export function CallSessionSection({
 				<div className="rounded-lg border bg-background/60 px-3">
 					<ToggleField
 						label="Memory"
+						output="memory"
 						description="Remember facts about each end user across sessions and inject them into the agent prompt."
 						checked={config.session_modalities.memory !== false}
 						onCheckedChange={(memory) =>
@@ -307,6 +314,7 @@ export function CallSessionSection({
 					/>
 					<ToggleField
 						label="Proctoring"
+						output="proctoring"
 						description="Enable continuous camera proctoring for this agent’s sessions. Requires the camera on web sessions."
 						checked={config.session_modalities.proctoring.enabled}
 						onCheckedChange={(enabled) =>
@@ -329,6 +337,7 @@ export function CallSessionSection({
 						<div className="space-y-0">
 							<ToggleField
 								label="Proactive response"
+								output="proactive_response"
 								description="Allow proactive interventions during proctored sessions."
 								checked={
 									config.session_modalities.proctoring
@@ -351,6 +360,7 @@ export function CallSessionSection({
 					</ToggleField>
 					<ToggleField
 						label="ID verification"
+						output="id_verification"
 						description="Allow the agent to request ID card capture during the session (via a tool call). Independent of proctoring."
 						checked={
 							config.session_modalities.proctoring.id_verification
@@ -369,6 +379,7 @@ export function CallSessionSection({
 					/>
 					<ToggleField
 						label="Face verification"
+						output="face_verification"
 						description="Allow the agent to request face capture during the session (via a tool call). Independent of proctoring."
 						checked={
 							config.session_modalities.proctoring
@@ -388,6 +399,7 @@ export function CallSessionSection({
 					/>
 					<ToggleField
 						label="Body verification"
+						output="body_verification"
 						description="Allow the agent to request body capture during the session (via a tool call). Sends framing tips to the agent while scanning. Independent of proctoring."
 						checked={
 							config.session_modalities.proctoring
@@ -452,6 +464,7 @@ export function CallSessionSection({
 					</ToggleField>
 					<ToggleField
 						label="OTP input"
+						output="otp_input"
 						description="Allow the agent to open an OTP entry popover during the session (via a tool call)."
 						checked={
 							config.session_modalities.otp_input?.enabled ===
@@ -470,6 +483,7 @@ export function CallSessionSection({
 					/>
 					<ToggleField
 						label="Confirmation input"
+						output="confirmation_input"
 						description="Allow the agent to open a checkbox confirmation (“I accept”) for answers or declarations via a tool call."
 						checked={
 							config.session_modalities.confirmation_input
@@ -495,6 +509,7 @@ export function CallSessionSection({
 							lobby before the call starts. Coordinates are sent
 							once with session metadata.
 						</p>
+						<FeatureOutputHint feature="location_tracking" />
 						<Select
 							value={
 								config.session_modalities.location_tracking ??
@@ -670,6 +685,7 @@ export function CallSessionSection({
 				<div className="rounded-lg border bg-background/60 px-3">
 					<ToggleField
 						label="Enable recording"
+						output="recording"
 						description="Starts LiveKit egress when the session runs. Requires recordings storage to be configured."
 						checked={config.recording_enabled}
 						onCheckedChange={(recording_enabled) =>

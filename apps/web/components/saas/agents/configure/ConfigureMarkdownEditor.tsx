@@ -36,6 +36,8 @@ type ConfigureMarkdownEditorProps = {
 	minHeight?: string;
 	variables?: AgentVariableDefinition[];
 	environmentVariables?: Record<string, string>;
+	/** Extra tokens offered in the insert menu, listed before variables. */
+	extraTokens?: TemplateToken[];
 };
 
 function parseHeightPx(value: string): number {
@@ -76,6 +78,7 @@ export function ConfigureMarkdownEditor({
 	minHeight = "120px",
 	variables = [],
 	environmentVariables = {},
+	extraTokens,
 }: ConfigureMarkdownEditorProps) {
 	const editorRef = useRef<ReactCodeMirrorRef>(null);
 	const [menuOpen, setMenuOpen] = useState(false);
@@ -89,8 +92,11 @@ export function ConfigureMarkdownEditor({
 	const isAtMaxHeight = editorHeightPx >= MAX_EDITOR_HEIGHT_PX;
 
 	const tokens = useMemo(
-		() => buildTemplateTokens(variables, environmentVariables),
-		[variables, environmentVariables],
+		() => [
+			...(extraTokens ?? []),
+			...buildTemplateTokens(variables, environmentVariables),
+		],
+		[extraTokens, variables, environmentVariables],
 	);
 
 	const secretNames = useMemo(

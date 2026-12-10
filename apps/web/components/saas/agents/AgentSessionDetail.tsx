@@ -9,6 +9,7 @@ import {
 	DialogTitle,
 } from "@repo/ui/dialog";
 import { cn } from "@repo/ui/utils";
+import { isSectionedPostProcessingResult } from "@repo/utils";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
 	BracesIcon,
@@ -41,6 +42,7 @@ import {
 	useAgentSessionsQuery,
 	useRerunPostProcessingMutation,
 } from "./lib/hooks";
+import { PostProcessingBlocks } from "./PostProcessingBlocks";
 import { AssistantTranscriptThread } from "./transcript/AssistantTranscriptThread";
 import { sessionSegmentsToThreadMessages } from "./transcript/mapTranscriptMessages";
 
@@ -1103,14 +1105,17 @@ export function SessionPostProcessingPanel({
 }: {
 	session: SessionDetail;
 }) {
-	const result = session.metadata?.postProcessing;
+	const stored = session.metadata?.postProcessing;
+	// Runs made with user-defined sections; older runs keep the typed layout.
+	const sectioned = isSectionedPostProcessingResult(stored) ? stored : null;
+	const result = isSectionedPostProcessingResult(stored) ? undefined : stored;
 	const rerunMutation = useRerunPostProcessingMutation();
 	const isRunning =
-		result?.status === "running" ||
-		result?.status === "pending" ||
+		stored?.status === "running" ||
+		stored?.status === "pending" ||
 		rerunMutation.isPending;
-	const reportFile = result?.reportFileId
-		? session.files?.find((file) => file.id === result.reportFileId)
+	const reportFile = stored?.reportFileId
+		? session.files?.find((file) => file.id === stored.reportFileId)
 		: session.files?.find(
 				(file) => file.name === "post-processing-report.pdf",
 			);
@@ -1201,6 +1206,112 @@ export function SessionPostProcessingPanel({
 		</>
 	);
 
+	const reportButton = reportFile?.downloadUrl ? (
+		<Button type="button" variant="outline" size="sm" asChild>
+			<a
+				href={reportFile.downloadUrl}
+				download={reportFile.name}
+				target="_blank"
+				rel="noreferrer"
+			>
+				<DownloadIcon className="size-3 mr-1" />
+				PDF
+			</a>
+		</Button>
+	) : null;
+
+	if (sectioned) {
+		return (
+			<div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 md:p-6">
+				<Card className="shadow-xs">
+					<CardHeader className="flex-row items-center justify-between space-y-0">
+						<div>
+							<CardTitle className="text-base font-bold leading-none">
+								Post Processing
+							</CardTitle>
+							<p className="mt-1 text-xs text-muted-foreground">
+								AI-generated analysis. Review before relying on
+								it.
+							</p>
+						</div>
+						<div className="flex items-center gap-2">
+							<PostProcessingStatusBadge
+								status={sectioned.status}
+							/>
+							{regenerateButton}
+							{reportButton}
+						</div>
+					</CardHeader>
+					{sectioned.error ? (
+						<CardContent
+							className={cn(
+								"text-sm",
+								sectioned.status === "failed"
+									? "text-destructive"
+									: "text-muted-foreground",
+							)}
+						>
+							{sectioned.error}
+						</CardContent>
+					) : null}
+				</Card>
+
+				{sectioned.sections.map((section) => (
+					<Card key={section.id} className="shadow-xs">
+						<CardHeader className="flex-row items-center justify-between space-y-0">
+							<CardTitle className="text-base font-bold leading-none">
+								{section.title}
+							</CardTitle>
+							{section.status === "completed" ? null : (
+								<PostProcessingStatusBadge
+									status={section.status}
+								/>
+							)}
+						</CardHeader>
+						<CardContent className="space-y-3">
+							{section.status === "completed" ? (
+								<PostProcessingBlocks
+									blocks={section.blocks}
+									renderImage={(fileId) => {
+										const file = session.files?.find(
+											(item) => item.id === fileId,
+										);
+										return file ? (
+											<SessionFilePreview file={file} />
+										) : null;
+									}}
+								/>
+							) : (
+								<p
+									className={cn(
+										"text-sm",
+										section.status === "failed"
+											? "text-destructive"
+											: "text-muted-foreground",
+									)}
+								>
+									{section.error ??
+										(section.status === "failed"
+											? "This section could not be generated."
+											: "This section was skipped.")}
+								</p>
+							)}
+							{section.status === "completed" &&
+							section.missingVariables.length > 0 ? (
+								<p className="text-xs text-muted-foreground">
+									Not available for this session:{" "}
+									{section.missingVariables.join(", ")}
+								</p>
+							) : null}
+						</CardContent>
+					</Card>
+				))}
+
+				{sessionArtifacts}
+			</div>
+		);
+	}
+
 	if (!result) {
 		return (
 			<div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 md:p-6">
@@ -1211,15 +1322,16 @@ export function SessionPostProcessingPanel({
 								Post Processing
 							</CardTitle>
 							<p className="mt-1 text-xs text-muted-foreground">
-								No results yet. Regenerate after captures and
-								recordings are available.
+								No results yet. Regenerate once the session has
+								ended.
 							</p>
 						</div>
 						{regenerateButton}
 					</CardHeader>
 					<CardContent className="text-sm text-muted-foreground">
-						Enable Post Processing in Advanced agent settings to
-						analyze face, ID, and body captures after the call.
+						Enable Post Processing in Advanced agent settings and
+						add sections to analyse this agent's sessions after the
+						call.
 					</CardContent>
 				</Card>
 				{sessionArtifacts}
@@ -1246,24 +1358,7 @@ export function SessionPostProcessingPanel({
 					<div className="flex items-center gap-2">
 						<PostProcessingStatusBadge status={result.status} />
 						{regenerateButton}
-						{reportFile?.downloadUrl ? (
-							<Button
-								type="button"
-								variant="outline"
-								size="sm"
-								asChild
-							>
-								<a
-									href={reportFile.downloadUrl}
-									download={reportFile.name}
-									target="_blank"
-									rel="noreferrer"
-								>
-									<DownloadIcon className="size-3 mr-1" />
-									PDF
-								</a>
-							</Button>
-						) : null}
+						{reportButton}
 					</div>
 				</CardHeader>
 				{result.error ? (

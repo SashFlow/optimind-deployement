@@ -1,0 +1,132 @@
+import type { LegacyPromptKey } from "./legacy";
+
+export type PostProcessingPreset = {
+	/** Matches the legacy prompt key so old configs map onto presets. */
+	id: LegacyPromptKey;
+	title: string;
+	/** Variables the preset reads; used to wrap customised legacy prompts. */
+	inputs: string[];
+	instructions: string;
+};
+
+/**
+ * The former built-in analyses, expressed as ordinary sections. New agents
+ * start with these; users can edit, reorder or delete them.
+ */
+export const POST_PROCESSING_PRESETS: readonly PostProcessingPreset[] = [
+	{
+		id: "face_liveness",
+		title: "Face liveness",
+		inputs: ["face_image"],
+		instructions: `Evaluate the face capture {{face_image}} for liveness (anti-spoofing) for identity verification.
+Prefer a fail when evidence is weak or the face looks like a photo, a screen or a mask.
+
+Produce:
+- a badge: "PASS" (tone good) or "FAIL" (tone bad)
+- a key_value with "Confidence" as a percentage
+- a list of short signals you observed (e.g. "natural skin texture", "possible screen glare", "flat print-like appearance")
+- a callout with one short sentence for an underwriter
+- an image block with ref "face_image"`,
+	},
+	{
+		id: "id_extraction",
+		title: "ID card extraction",
+		inputs: ["id_card_image", "id_card_full_image"],
+		instructions: `Extract identity document fields from the ID card. Use the cropped card {{id_card_image}} when it is available, otherwise the full frame {{id_card_full_image}}.
+
+Produce:
+- a key_value (two_column) with: Full name, Document number, Date of birth, Expiry date, Nationality, Document type, Address, Sex. Use "—" for fields you cannot read.
+- a key_value with "OCR confidence" as a percentage
+- a callout with one short sentence about document readability and type
+- an image block for the card image you used`,
+	},
+	{
+		id: "body_assessment",
+		title: "Body assessment",
+		inputs: ["body_image", "recording"],
+		instructions: `You are assisting insurance underwriting with a best-effort VISUAL ESTIMATE from the full-body capture {{body_image}} and, when available, the session recording {{recording}}.
+These values are approximate AI guesses for triage only — NOT clinical measurements, NOT a diagnosis, and NOT medical advice.
+Always give a single best number for every vital, even when uncertain.
+
+Estimation rules:
+- Height (cm): adult visual estimate, typically 140–200. Use body proportions against the surroundings when possible.
+- Weight (kg): adult visual estimate, typically 40–150.
+- BMI: weight / (height in metres)^2, rounded to 1 decimal.
+- Heart rate (bpm): if video shows face or chest motion, estimate a resting-like value (typically 55–100); otherwise give a plausible resting estimate and flag the uncertainty.
+- Respiratory rate (breaths/min): typically 12–22; estimate from visible chest or shoulder motion when video is present.
+- Note visible impairments, amputations, mobility aids, posture abnormalities, swelling and asymmetry.
+
+Produce:
+- a badge "ESTIMATE" (tone warn)
+- a stats block with Height, Weight, BMI, Heart rate, Respiratory rate
+- a key_value "Physical condition": Fitness, Impairments, Mobility limitations, Posture, Assistive devices, Other findings
+- a key_value "Underwriting": Identity status, Liveness status, Risk indicators, Exception flags (include "vitals_low_confidence" when unsure, and "video_unavailable" when the recording is not available), Underwriter review recommended (Yes/No, with tone)
+- a callout summarising the assessment
+- an image block with ref "body_image"`,
+	},
+	{
+		id: "media_integrity",
+		title: "Media integrity",
+		inputs: ["recording", "user_audio", "agent_audio"],
+		instructions: `Review the session media for underwriting integrity and quality: session video {{recording}}, user audio {{user_audio}} and agent audio {{agent_audio}}.
+
+Look for:
+- Audio issues: noise, clipping, dropouts, echo, muted stretches, overlapping speech, telephony artifacts.
+- Video issues: freezes, black frames, extreme blur, covered camera, low light, bad framing, screen-replay cues.
+- Multiple voices: more than one distinct human speaking on the user side (ignore the agent's voice).
+- Multiple people: more than one person visible or clearly participating.
+- Devices: phones, tablets, laptops, headphones, earbuds, second screens, printed photos, virtual backgrounds.
+
+Produce:
+- a badge: "REVIEW" (tone warn or bad) when integrity risk is material, otherwise "OK" (tone good)
+- a key_value with: Multiple voices (Yes/No and count), Multiple people (Yes/No and count), Devices detected
+- a table of timed findings with headers Time, Type, Severity, Detail. Time is mm:ss from the start of the media (or "—" when unknown); Severity is info, warn or high. Omit the table when there is nothing notable.
+- a callout with a short overall summary`,
+	},
+	{
+		id: "disposition",
+		title: "Disposition",
+		inputs: [
+			"session_info",
+			"user_responses",
+			"transcript",
+			"previous_sections",
+		],
+		instructions: `Classify the outcome of this insurance video verification / awareness journey.
+
+Session: {{session_info}}
+
+User responses: {{user_responses}}
+
+Transcript:
+{{transcript}}
+
+Earlier analysis in this report: {{previous_sections}}
+
+There is NO external proposal database — infer mismatches only from what the customer said versus what the agent stated or what the responses imply.
+
+Dispositions:
+- Positive: the customer completes the verification and awareness journey with no material mismatch or cancel/fraud signals.
+- Negative: the journey completed, but customer responses conflict with details stated in the conversation (premium, policy term, PPT, annuity start/portion, benefits).
+- Call Drop: the journey was NOT completed due to customer, connectivity, technical, authentication or interaction interruptions.
+- Call Cancel: fraud, misconduct or unauthorised assistance.
+
+Category allow-list (pick one that matches the disposition):
+- Positive: "Verification Completed"
+- Negative: "Premium Amount Mismatch" | "Policy Term Mismatch" | "Premium Payment Term (PPT) Mismatch" | "Annuity Start Date Mismatch" | "Annuity Portion / Allocation Mismatch" | "Benefit Mismatch" | "Other Mismatch"
+- Call Drop: "Connectivity & Technical Issues" | "Customer Unavailable / Inactive" | "Verification & Authentication Issues" | "Customer Decision / Intent" | "Language-Related Issues"
+- Call Cancel: "Third-Party Interference" | "Customer Impersonation" | "Fraudulent Activity" | "Lip-Sync / Proxy Verification" | "Market Conduct Violation" | "Unauthorized Assistance"
+
+Priority:
+1. Prefer Call Cancel when fraud, proxy, third-party, impersonation or unauthorised-assistance signals dominate (including strong multi-person or device cues from earlier analysis).
+2. Prefer Call Drop when the journey is incomplete or the end reason suggests a drop, timeout, departure or error, and there is no clear cancel case.
+3. Prefer Negative when the customer completed verification but stated values conflict with what they were told.
+4. Prefer Positive only when verification completes without material mismatch or cancel/drop signals.
+
+Produce:
+- a badge with the disposition (tone good for Positive, bad for Negative and Call Cancel, warn for Call Drop)
+- a key_value with Category, Subcategory, Confidence (percentage) and, for Negative only, Mismatch fields
+- a list of short, concrete reasons drawn from the transcript, responses and earlier analysis
+- a callout with one short underwriter-facing sentence`,
+	},
+];

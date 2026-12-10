@@ -1,0 +1,394 @@
+"use client";
+
+import { Button } from "@repo/ui/button";
+import { Input } from "@repo/ui/input";
+import { Switch } from "@repo/ui/switch";
+import { cn } from "@repo/ui/utils";
+import {
+	BLOCK_TYPE_DOCS,
+	extractVariableNames,
+	getOutputVariable,
+	isOutputFeatureEnabled,
+	MAX_POST_PROCESSING_SECTIONS,
+	OUTPUT_FEATURE_LABELS,
+	OUTPUT_KIND_LABELS,
+	OUTPUT_VARIABLES,
+	POST_PROCESSING_PRESETS,
+	type PostProcessingConfig,
+	type PostProcessingSection,
+	sectionFromPreset,
+	uniqueSectionId,
+} from "@repo/utils";
+import {
+	ArrowDownIcon,
+	ArrowUpIcon,
+	PlusIcon,
+	Trash2Icon,
+	TriangleAlertIcon,
+} from "lucide-react";
+import { useMemo } from "react";
+import { ConfigureMarkdownEditor } from "@/components/saas/agents/configure/ConfigureMarkdownEditor";
+import type { TemplateToken } from "@/components/saas/agents/configure/TemplateTokenMenu";
+import { VariableTokenBadge } from "@/components/saas/agents/configure/VariableTokenBadge";
+import type { AgentConfigDocument } from "@/lib/agent-config";
+
+type PostProcessingSectionsEditorProps = {
+	value: PostProcessingConfig;
+	onChange: (value: PostProcessingConfig) => void;
+	/** Used to tell which outputs this agent actually produces. */
+	agentConfig: AgentConfigDocument;
+};
+
+const APPENDIX_OPTIONS: {
+	key: keyof PostProcessingConfig["appendices"];
+	label: string;
+}[] = [
+	{ key: "recordings", label: "Recordings list" },
+	{ key: "transcript", label: "Full transcript" },
+	{ key: "user_responses", label: "User responses" },
+];
+
+export function PostProcessingSectionsEditor({
+	value,
+	onChange,
+	agentConfig,
+}: PostProcessingSectionsEditorProps) {
+	const sections = value.sections;
+	const atLimit = sections.length >= MAX_POST_PROCESSING_SECTIONS;
+
+	const outputs = useMemo(
+		() =>
+			OUTPUT_VARIABLES.map((variable) => ({
+				variable,
+				enabled: isOutputFeatureEnabled(variable.feature, agentConfig),
+			})),
+		[agentConfig],
+	);
+
+	const outputTokens = useMemo<TemplateToken[]>(
+		() =>
+			outputs.map(({ variable, enabled }) => ({
+				name: variable.name,
+				kind: "output",
+				detail: OUTPUT_KIND_LABELS[variable.kind],
+				unavailable: !enabled,
+			})),
+		[outputs],
+	);
+
+	function setSections(next: PostProcessingSection[]) {
+		onChange({ ...value, sections: next });
+	}
+
+	function updateSection(
+		index: number,
+		patch: Partial<PostProcessingSection>,
+	) {
+		setSections(
+			sections.map((section, i) =>
+				i === index ? { ...section, ...patch } : section,
+			),
+		);
+	}
+
+	function addSection(template?: PostProcessingSection) {
+		if (atLimit) {
+			return;
+		}
+		const taken = new Set(sections.map((section) => section.id));
+		const base = template ?? {
+			id: "section",
+			title: "",
+			instructions: "",
+			enabled: true,
+		};
+		setSections([
+			...sections,
+			{ ...base, id: uniqueSectionId(base.id, taken) },
+		]);
+	}
+
+	function moveSection(index: number, delta: -1 | 1) {
+		const target = index + delta;
+		if (target < 0 || target >= sections.length) {
+			return;
+		}
+		const next = [...sections];
+		const [moved] = next.splice(index, 1);
+		if (moved) {
+			next.splice(target, 0, moved);
+			setSections(next);
+		}
+	}
+
+	return (
+		<div className="space-y-4">
+			{sections.length === 0 ? (
+				<div className="flex flex-col items-center justify-center rounded-lg border border-dashed bg-background px-4 py-6 text-center">
+					<p className="text-sm font-medium">No sections yet</p>
+					<p className="mt-1 text-xs text-muted-foreground">
+						Add a section and describe what to analyse. Each section
+						becomes a part of the report.
+					</p>
+				</div>
+			) : (
+				<div className="space-y-3">
+					{sections.map((section, index) => {
+						const referenced = extractVariableNames(
+							section.instructions,
+						)
+							.map((name) => getOutputVariable(name))
+							.filter((variable) => variable !== undefined);
+						const disabledFeatures = Array.from(
+							new Set(
+								referenced
+									.filter(
+										(variable) =>
+											!isOutputFeatureEnabled(
+												variable.feature,
+												agentConfig,
+											),
+									)
+									.map(
+										(variable) =>
+											OUTPUT_FEATURE_LABELS[
+												variable.feature
+											],
+									),
+							),
+						);
+						return (
+							<div
+								key={section.id}
+								className={cn(
+									"space-y-2 rounded-lg border bg-background p-3",
+									!section.enabled && "opacity-70",
+								)}
+							>
+								<div className="flex items-center gap-2">
+									<span className="w-5 shrink-0 text-center text-xs tabular-nums text-muted-foreground">
+										{index + 1}
+									</span>
+									<Input
+										value={section.title}
+										onChange={(event) =>
+											updateSection(index, {
+												title: event.target.value,
+											})
+										}
+										placeholder="Section title"
+										className="h-8 flex-1 bg-background text-sm font-medium"
+										aria-label="Section title"
+									/>
+									<Switch
+										checked={section.enabled}
+										onCheckedChange={(enabled) =>
+											updateSection(index, { enabled })
+										}
+										aria-label="Include section"
+									/>
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon"
+										disabled={index === 0}
+										onClick={() => moveSection(index, -1)}
+										aria-label="Move section up"
+										className="text-muted-foreground"
+									>
+										<ArrowUpIcon />
+									</Button>
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon"
+										disabled={index === sections.length - 1}
+										onClick={() => moveSection(index, 1)}
+										aria-label="Move section down"
+										className="text-muted-foreground"
+									>
+										<ArrowDownIcon />
+									</Button>
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon"
+										onClick={() =>
+											setSections(
+												sections.filter(
+													(_, i) => i !== index,
+												),
+											)
+										}
+										aria-label="Remove section"
+										className="text-muted-foreground"
+									>
+										<Trash2Icon />
+									</Button>
+								</div>
+								<ConfigureMarkdownEditor
+									value={section.instructions}
+									onChange={(instructions) =>
+										updateSection(index, { instructions })
+									}
+									placeholder="What should this section analyse, and what should it show? Type / to insert a session output."
+									minHeight="96px"
+									extraTokens={outputTokens}
+								/>
+								{referenced.length > 0 ? (
+									<div className="flex flex-wrap items-center gap-1.5">
+										<span className="text-[11px] text-muted-foreground">
+											Reads:
+										</span>
+										{referenced.map((variable) => (
+											<VariableTokenBadge
+												key={variable.name}
+												name={variable.name}
+												kind="output"
+											/>
+										))}
+									</div>
+								) : (
+									<p className="text-[11px] text-muted-foreground">
+										This section does not read any session
+										output yet.
+									</p>
+								)}
+								{disabledFeatures.length > 0 ? (
+									<p className="flex items-start gap-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+										<TriangleAlertIcon className="mt-0.5 size-3 shrink-0" />
+										<span>
+											{disabledFeatures.join(", ")}{" "}
+											{disabledFeatures.length === 1
+												? "is"
+												: "are"}{" "}
+											not enabled for this agent, so{" "}
+											{disabledFeatures.length === 1
+												? "its output"
+												: "their outputs"}{" "}
+											will be unavailable.
+										</span>
+									</p>
+								) : null}
+							</div>
+						);
+					})}
+				</div>
+			)}
+
+			<div className="flex flex-wrap items-center gap-2">
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					disabled={atLimit}
+					onClick={() => addSection()}
+				>
+					<PlusIcon />
+					Add section
+				</Button>
+				<span className="text-xs text-muted-foreground">
+					or start from a preset:
+				</span>
+				{POST_PROCESSING_PRESETS.map((preset) => (
+					<Button
+						key={preset.id}
+						type="button"
+						variant="ghost"
+						size="sm"
+						disabled={atLimit}
+						className="h-7 px-2 text-xs"
+						onClick={() => addSection(sectionFromPreset(preset))}
+					>
+						{preset.title}
+					</Button>
+				))}
+			</div>
+
+			<div className="space-y-2 rounded-lg border bg-muted/20 p-3">
+				<p className="text-xs font-medium">Session outputs</p>
+				<p className="text-[11px] text-muted-foreground">
+					Reference these in a section's instructions. Images, video
+					and audio are attached to the analysis; text and JSON are
+					inserted in place.
+				</p>
+				<ul className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
+					{outputs.map(({ variable, enabled }) => (
+						<li
+							key={variable.name}
+							className={cn(
+								"flex min-w-0 flex-col gap-0.5",
+								!enabled && "opacity-60",
+							)}
+						>
+							<span className="flex flex-wrap items-center gap-1.5">
+								<VariableTokenBadge
+									name={variable.name}
+									kind="output"
+								/>
+								<span className="text-[11px] text-muted-foreground">
+									{OUTPUT_KIND_LABELS[variable.kind]}
+									{enabled
+										? ""
+										: ` · ${OUTPUT_FEATURE_LABELS[variable.feature]} is off`}
+								</span>
+							</span>
+							<span className="text-[11px] text-muted-foreground">
+								{variable.description}
+							</span>
+						</li>
+					))}
+				</ul>
+			</div>
+
+			<div className="space-y-2 rounded-lg border bg-muted/20 p-3">
+				<p className="text-xs font-medium">Report components</p>
+				<p className="text-[11px] text-muted-foreground">
+					Each section's result is built from these components, on the
+					session page and in the PDF. Name them in your instructions
+					to control the layout.
+				</p>
+				<ul className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+					{BLOCK_TYPE_DOCS.map((doc) => (
+						<li
+							key={doc.type}
+							className="text-[11px] text-muted-foreground"
+						>
+							<code className="rounded bg-muted px-1 py-0.5 text-foreground">
+								{doc.type}
+							</code>{" "}
+							{doc.summary}
+						</li>
+					))}
+				</ul>
+			</div>
+
+			<div className="space-y-2">
+				<p className="text-xs font-medium">Also include in the PDF</p>
+				<div className="flex flex-wrap gap-x-6 gap-y-2">
+					{APPENDIX_OPTIONS.map((option) => (
+						<div
+							key={option.key}
+							className="flex items-center gap-2 text-xs"
+						>
+							<Switch
+								checked={value.appendices[option.key]}
+								onCheckedChange={(checked) =>
+									onChange({
+										...value,
+										appendices: {
+											...value.appendices,
+											[option.key]: checked,
+										},
+									})
+								}
+								aria-label={option.label}
+							/>
+							{option.label}
+						</div>
+					))}
+				</div>
+			</div>
+		</div>
+	);
+}

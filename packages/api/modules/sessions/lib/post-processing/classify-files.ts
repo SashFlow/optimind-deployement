@@ -20,6 +20,9 @@ function baseName(name: string) {
 /**
  * Map session uploads to capture kinds by filename convention used by
  * upload-face-capture / upload-id-capture / upload-body-capture.
+ *
+ * `files` is expected newest-first (as returned by getAgentSessionById); when
+ * a capture was retaken, the newest upload wins.
  */
 export function classifySessionFiles(
 	files: SessionFileLike[],
@@ -31,31 +34,22 @@ export function classifySessionFiles(
 
 	for (const file of files) {
 		const name = baseName(file.name);
-		if (name === "face-full.jpg" || name.startsWith("face-full.")) {
-			face = file;
+		if (name.startsWith("face-full.")) {
+			face ??= file;
 			continue;
 		}
-		if (name === "id-card.jpg" || name.startsWith("id-card.")) {
-			idCard = file;
+		if (name.startsWith("id-card.")) {
+			idCard ??= file;
 			continue;
 		}
-		if (name === "id-card-full.jpg" || name.startsWith("id-card-full.")) {
-			idCardFull = file;
+		if (name.startsWith("id-card-full.")) {
+			idCardFull ??= file;
 			continue;
 		}
-		if (name === "body-full.jpg" || name.startsWith("body-full.")) {
-			body = file;
+		if (name.startsWith("body-full.")) {
+			body ??= file;
 		}
 	}
 
 	return { face, idCard, idCardFull, body };
-}
-
-export function hasAnyCapture(classified: ClassifiedSessionFiles) {
-	return Boolean(
-		classified.face ||
-			classified.idCard ||
-			classified.idCardFull ||
-			classified.body,
-	);
 }
