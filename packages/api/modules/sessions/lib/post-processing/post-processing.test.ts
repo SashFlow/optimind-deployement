@@ -182,13 +182,17 @@ const everyBlock: Block[] = [
 	{ type: "heading", text: "Level two heading", level: 2 },
 	{ type: "heading", text: "Level three heading", level: 3 },
 	{ type: "paragraph", text: "A paragraph of text. ".repeat(40) },
+	{
+		type: "paragraph",
+		text: "Unicode: café Zoë — Español — Français — हिंदी नमस्ते — Привет",
+	},
 	{ type: "callout", text: "A neutral callout." },
 	{ type: "callout", text: "A warning callout.", tone: "warn" },
 	{
 		type: "key_value",
 		two_column: true,
 		pairs: [
-			{ label: "Full name", value: "Asha Rao" },
+			{ label: "Full name", value: "आशा राव / Asha Rao" },
 			{
 				label: "Underwriter review recommended",
 				value: "Yes",
@@ -281,10 +285,28 @@ async function pdfSmokeTest() {
 		images: new Map([
 			["face_image", { label: "Face image", bytes: PIXEL }],
 		]),
-		userResponses: [{ question: "Is this you?", answer: "Yes" }],
+		userResponses: [
+			{ question: "Is this you?", answer: "Yes" },
+			{
+				question: "आपका नाम क्या है?",
+				answer: "मेरा नाम आशा राव है",
+			},
+		],
 		transcriptSegments: [
 			{ role: "ASSISTANT", text: "Hello", startMs: 0, sequence: 0 },
 			{ role: "USER", text: "Hi", startMs: 2000, sequence: 1 },
+			{
+				role: "ASSISTANT",
+				text: "कृपया अपना नाम बताएं",
+				startMs: 4000,
+				sequence: 2,
+			},
+			{
+				role: "USER",
+				text: "मेरा नाम आशा है",
+				startMs: 6000,
+				sequence: 3,
+			},
 		],
 		egressEntries: [],
 	});

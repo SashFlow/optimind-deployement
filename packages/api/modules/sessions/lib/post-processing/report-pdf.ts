@@ -1,5 +1,6 @@
 import type { Block, LeafBlock, PostProcessingResult } from "@repo/utils";
 import PDFDocument from "pdfkit";
+import { installReportFonts } from "./report-fonts";
 import { REPORT_LOGO_PNG } from "./report-logo";
 
 /* -------------------------------------------------------------------------- */
@@ -1301,6 +1302,7 @@ function measureBlocks(
 		size: [Math.max(width, 10), 14_000],
 		margin: 0,
 	});
+	installReportFonts(scratch);
 	scratch.on("data", () => {});
 	scratch.y = 0;
 	drawBlocks(scratch, blocks, { images, x: 0, width, allowBreak: false });
@@ -1490,6 +1492,7 @@ export async function buildPostProcessingPdf(args: {
 			Subject: `Session ${args.sessionId}`,
 		},
 	});
+	installReportFonts(doc);
 	const chunks: Buffer[] = [];
 
 	const done = new Promise<Buffer>((resolve, reject) => {
