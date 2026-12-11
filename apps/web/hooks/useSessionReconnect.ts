@@ -2,7 +2,7 @@
 
 import { useRoomContext } from "@livekit/components-react";
 import { orpcClient } from "@shared/lib/orpc-client";
-import { ParticipantKind, type Room, RoomEvent, Track } from "livekit-client";
+import { RoomEvent, Track } from "livekit-client";
 import {
 	type MutableRefObject,
 	useCallback,
@@ -13,32 +13,6 @@ import {
 import { toast } from "sonner";
 
 const MAX_RECONNECT_ATTEMPTS = 3;
-const AWAY_HIDDEN_MS = 8_000;
-
-interface AgentContext {
-	state: string;
-	action: "say" | "generate_reply" | "silent";
-	type: "customer_away" | "customer_back";
-	details?: Record<string, unknown>;
-}
-
-async function sendContext(room: Room, context: AgentContext) {
-	const agent = Array.from(room.remoteParticipants.values()).find(
-		(p) => p.kind === ParticipantKind.AGENT,
-	);
-	if (!agent) {
-		return;
-	}
-	try {
-		await room.localParticipant.performRpc({
-			destinationIdentity: agent.identity,
-			method: "add_context",
-			payload: JSON.stringify(context),
-		});
-	} catch (error) {
-		console.error("add_context RPC failed", error);
-	}
-}
 
 export interface UseSessionReconnectOptions {
 	/** Session id for the refresh API. Null disables reconnect. */
@@ -56,7 +30,7 @@ export interface UseSessionReconnectOptions {
 
 /**
  * Mid-session call-drop hardening: remint participant JWT + reconnect on
- * unexpected disconnect, and notify the agent when the tab is hidden/shown.
+ * unexpected disconnect. Tab switches do not notify or interrupt the agent.
  */
 export function useSessionReconnect({
 	sessionId = null,
@@ -75,8 +49,6 @@ export function useSessionReconnect({
 	const sessionIdRef = useRef(sessionId);
 	const onGiveUpRef = useRef(onGiveUp);
 	const onTokenRef = useRef(onParticipantTokenRefresh);
-	const awaySentRef = useRef(false);
-	const hiddenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const didConnectRef = useRef(false);
 
 	tokenRef.current = participantToken;
@@ -163,59 +135,6 @@ export function useSessionReconnect({
 			room.off(RoomEvent.MediaDevicesError, handleMediaDeviceError);
 		};
 	}, [isEndingRef, room, tryReconnect]);
-
-	// Tab background / phone-call interruption signal via visibility.
-	useEffect(() => {
-		function clearHiddenTimer() {
-			if (hiddenTimerRef.current) {
-				clearTimeout(hiddenTimerRef.current);
-				hiddenTimerRef.current = null;
-			}
-		}
-
-		function onVisibility() {
-			if (isEndingRef.current || !didConnectRef.current) {
-				return;
-			}
-			if (document.visibilityState === "hidden") {
-				clearHiddenTimer();
-				hiddenTimerRef.current = setTimeout(() => {
-					if (
-						document.visibilityState !== "hidden" ||
-						isEndingRef.current ||
-						awaySentRef.current
-					) {
-						return;
-					}
-					awaySentRef.current = true;
-					void sendContext(room, {
-						state: "The customer left the app or switched away. Pause and wait briefly, then ask if they are still there.",
-						action: "generate_reply",
-						type: "customer_away",
-						details: { at: Date.now() },
-					});
-				}, AWAY_HIDDEN_MS);
-				return;
-			}
-
-			clearHiddenTimer();
-			if (awaySentRef.current) {
-				awaySentRef.current = false;
-				void sendContext(room, {
-					state: "The customer is back on the screen. Continue the verification.",
-					action: "generate_reply",
-					type: "customer_back",
-					details: { at: Date.now() },
-				});
-			}
-		}
-
-		document.addEventListener("visibilitychange", onVisibility);
-		return () => {
-			clearHiddenTimer();
-			document.removeEventListener("visibilitychange", onVisibility);
-		};
-	}, [isEndingRef, room]);
 
 	// Local camera muted while session is live (e.g. OS interrupt).
 	useEffect(() => {

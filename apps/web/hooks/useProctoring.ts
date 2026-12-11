@@ -1338,6 +1338,7 @@ export function useProctoringEngine({
 						video.videoWidth,
 						video.videoHeight,
 						cfg,
+						video,
 					);
 					const stable =
 						lastBox !== null &&
@@ -1407,9 +1408,9 @@ export function useProctoringEngine({
 						},
 						runningMode: "VIDEO",
 						numPoses: 2,
-						minPoseDetectionConfidence: 0.5,
-						minPosePresenceConfidence: 0.5,
-						minTrackingConfidence: 0.5,
+						minPoseDetectionConfidence: 0.4,
+						minPosePresenceConfidence: 0.4,
+						minTrackingConfidence: 0.4,
 					});
 				try {
 					poseLandmarker = await create("GPU");

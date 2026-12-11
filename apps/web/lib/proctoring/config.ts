@@ -130,6 +130,8 @@ export interface BodyCaptureConfig {
 	centerTolerance: number;
 	/** Minimum landmark visibility to count a key joint (0-1). */
 	minVisibility: number;
+	/** Minimum Laplacian variance inside the body box. Higher rejects blurrier frames. */
+	minSharpness: number;
 	/** JPEG quality of the captured images (0-1). */
 	jpegQuality: number;
 	/**
@@ -273,16 +275,17 @@ export const DEFAULT_PROCTORING_CONFIG: ProctoringConfig = {
 	bodyCapture: {
 		intervalMs: 150,
 		timeoutMs: 90_000,
-		requiredStableFrames: 5,
-		stabilityTolerance: 0.03,
+		requiredStableFrames: 3,
+		stabilityTolerance: 0.05,
 		/** Width of the body silhouette relative to the frame width. */
-		guideWidthRatio: 0.28,
+		guideWidthRatio: 0.32,
 		/** Visual height/width of the silhouette (~standing person). */
 		aspectRatio: 2.15,
-		minBodyHeightRatio: 0.55,
-		maxBodyHeightRatio: 1.2,
-		centerTolerance: 0.2,
-		minVisibility: 0.5,
+		minBodyHeightRatio: 0.4,
+		maxBodyHeightRatio: 1.5,
+		centerTolerance: 0.35,
+		minVisibility: 0.35,
+		minSharpness: 50,
 		jpegQuality: 0.92,
 		contextIntervalMs: 5_000,
 	},

@@ -11,6 +11,7 @@ export type BodyCaptureHint =
 	| "move_closer"
 	| "move_back"
 	| "center"
+	| "blurry"
 	| "hold_steady";
 
 export const BODY_CAPTURE_HINTS: Record<BodyCaptureHint, string> = {
@@ -20,6 +21,7 @@ export const BODY_CAPTURE_HINTS: Record<BodyCaptureHint, string> = {
 	move_back:
 		"Step farther back — a face close-up is not enough for body capture",
 	center: "Center your body in the frame",
+	blurry: "Hold still — the photo is too blurry",
 	hold_steady: "Hold steady…",
 };
 
@@ -34,6 +36,7 @@ export const BODY_FRAMING_CONTEXT: Record<BodyCaptureHint, string> = {
 	move_back:
 		"The candidate is too close — likely face-only. Ask them to step back so shoulders, hips, and legs fit in the frame.",
 	center: "The candidate is off-center. Ask them to center their body in the frame.",
+	blurry: "The body frame is blurry. Ask the candidate to hold still so a sharp photo can be taken.",
 	hold_steady: "The candidate's body is well framed. Hold for capture.",
 };
 
@@ -69,14 +72,86 @@ const LEFT_ANKLE = 27;
 const RIGHT_ANKLE = 28;
 
 /** Reject face close-ups that PoseLandmarker often hallucinates as a torso. */
-const MAX_NOSE_Y = 0.34;
-const MIN_TORSO_SPAN = 0.32;
-const MIN_SHOULDER_WIDTH = 0.14;
-const MIN_HEAD_TO_SHOULDER = 0.06;
-const MIN_SHOULDER_TO_HIP = 0.1;
+const MAX_NOSE_Y = 0.42;
+const MIN_TORSO_SPAN = 0.22;
+const MIN_SHOULDER_WIDTH = 0.1;
+const MIN_HEAD_TO_SHOULDER = 0.04;
+const MIN_SHOULDER_TO_HIP = 0.07;
+
+/** Frames are downscaled before blur analysis — cheap and enough for edges. */
+const SHARPNESS_ANALYSIS_WIDTH = 320;
 
 const clamp = (value: number, min: number, max: number) =>
 	Math.min(max, Math.max(min, value));
+
+let sharpnessCanvas: HTMLCanvasElement | null = null;
+let sharpnessCtx: CanvasRenderingContext2D | null = null;
+
+/** Laplacian variance of the body region — higher means sharper. */
+function measureBodySharpness(
+	video: HTMLVideoElement,
+	box: NormalizedRect,
+): number {
+	const srcW = video.videoWidth;
+	const srcH = video.videoHeight;
+	if (srcW <= 0 || srcH <= 0) {
+		return 0;
+	}
+
+	const scale = SHARPNESS_ANALYSIS_WIDTH / srcW;
+	const W = SHARPNESS_ANALYSIS_WIDTH;
+	const H = Math.max(1, Math.round(srcH * scale));
+
+	if (!sharpnessCanvas) {
+		sharpnessCanvas = document.createElement("canvas");
+		sharpnessCtx = sharpnessCanvas.getContext("2d", {
+			willReadFrequently: true,
+		});
+	}
+	const canvas = sharpnessCanvas;
+	const ctx = sharpnessCtx;
+	if (!ctx) {
+		return 0;
+	}
+	if (canvas.width !== W || canvas.height !== H) {
+		canvas.width = W;
+		canvas.height = H;
+	}
+	ctx.drawImage(video, 0, 0, W, H);
+
+	const x0 = clamp(Math.round(box.x * W) + 1, 1, W - 2);
+	const y0 = clamp(Math.round(box.y * H) + 1, 1, H - 2);
+	const x1 = clamp(Math.round((box.x + box.width) * W) - 1, 1, W - 2);
+	const y1 = clamp(Math.round((box.y + box.height) * H) - 1, 1, H - 2);
+	if (x1 <= x0 || y1 <= y0) {
+		return 0;
+	}
+
+	const { data } = ctx.getImageData(0, 0, W, H);
+	const gray = new Float32Array(W * H);
+	for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+		gray[p] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+	}
+
+	let count = 0;
+	let lapSum = 0;
+	let lapSqSum = 0;
+	for (let y = y0; y <= y1; y++) {
+		for (let x = x0; x <= x1; x++) {
+			const i = y * W + x;
+			const lap =
+				4 * gray[i] -
+				gray[i - 1] -
+				gray[i + 1] -
+				gray[i - W] -
+				gray[i + W];
+			lapSum += lap;
+			lapSqSum += lap * lap;
+			count++;
+		}
+	}
+	return count ? lapSqSum / count - (lapSum / count) ** 2 : 0;
+}
 
 /**
  * Centred tall guide the candidate lines their body up with.
@@ -135,6 +210,7 @@ export function evaluateBodyFraming(
 	frameWidth: number,
 	frameHeight: number,
 	config: BodyCaptureConfig,
+	video?: HTMLVideoElement,
 ): BodyDetection {
 	const poses = result.landmarks;
 	if (poses.length === 0) {
@@ -291,6 +367,11 @@ export function evaluateBodyFraming(
 		offsetY > config.centerTolerance
 	) {
 		hint = "center";
+	} else if (video) {
+		const sharpness = measureBodySharpness(video, box);
+		if (sharpness < config.minSharpness) {
+			hint = "blurry";
+		}
 	}
 
 	return {
