@@ -1,4 +1,4 @@
-import { db, getAgentSessionById } from "@repo/database";
+import { db, getAgentById, getAgentSessionById } from "@repo/database";
 import { logger } from "@repo/logs";
 import {
 	BLOCKS_PROMPT_GUIDE,
@@ -8,6 +8,7 @@ import {
 	normalizeBlocks,
 	replaceVariableTokens,
 	resolvePostProcessingConfig,
+	type PostProcessingConfig,
 } from "@repo/utils";
 import { uploadEndUserBytes } from "../end-user-files";
 import { runFaceMatching } from "./face-matching";
@@ -31,6 +32,52 @@ function asRecord(value: unknown): Record<string, unknown> {
 	return value && typeof value === "object" && !Array.isArray(value)
 		? (value as Record<string, unknown>)
 		: {};
+}
+
+function postProcessingFromConfigSnapshot(
+	configSnapshot: unknown,
+): PostProcessingConfig {
+	return resolvePostProcessingConfig(
+		asRecord(asRecord(configSnapshot).session_modalities).post_processing,
+	);
+}
+
+/**
+ * Forced regenerates should follow the agent's current draft (what the
+ * configure UI edits), falling back to published, then the session snapshot.
+ */
+async function resolvePostProcessingConfigForRun(
+	session: {
+		agentId: string;
+		configSnapshot: unknown;
+	},
+	opts?: { force?: boolean },
+): Promise<PostProcessingConfig> {
+	const snapshotConfig = postProcessingFromConfigSnapshot(
+		session.configSnapshot,
+	);
+	if (!opts?.force) {
+		return snapshotConfig;
+	}
+
+	try {
+		const agent = await getAgentById(session.agentId);
+		const liveConfig =
+			agent?.draftVersion?.config ?? agent?.publishedVersion?.config;
+		if (liveConfig) {
+			return resolvePostProcessingConfig(
+				asRecord(asRecord(liveConfig).session_modalities)
+					.post_processing,
+			);
+		}
+	} catch (error) {
+		logger.warn(
+			"Failed to load live agent post-processing config; using session snapshot",
+			{ agentId: session.agentId, error },
+		);
+	}
+
+	return snapshotConfig;
 }
 
 /** Stored result of any vintage; only `status` is common to all of them. */
@@ -252,10 +299,7 @@ export async function runPostProcessing(
 		return;
 	}
 
-	const config = resolvePostProcessingConfig(
-		asRecord(asRecord(session.configSnapshot).session_modalities)
-			.post_processing,
-	);
+	const config = await resolvePostProcessingConfigForRun(session, opts);
 	if (!config.enabled) {
 		return;
 	}
