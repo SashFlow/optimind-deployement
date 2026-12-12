@@ -270,8 +270,8 @@ export async function createCampaignSession(data: {
 	status?: CampaignSessionStatus;
 	contextSnapshot?: Prisma.InputJsonValue;
 	parentSessionId?: string;
-	livekitRoomName?: string;
-	livekitRoomSid?: string;
+	roomName?: string;
+	roomSid?: string;
 	metadata?: Prisma.InputJsonValue;
 }) {
 	return db.campaignSession.create({
@@ -285,8 +285,8 @@ export async function createCampaignSession(data: {
 			status: data.status ?? "STARTED",
 			contextSnapshot: data.contextSnapshot ?? {},
 			parentSessionId: data.parentSessionId,
-			livekitRoomName: data.livekitRoomName,
-			livekitRoomSid: data.livekitRoomSid,
+			roomName: data.roomName,
+			roomSid: data.roomSid,
 			metadata: data.metadata ?? {},
 		},
 	});

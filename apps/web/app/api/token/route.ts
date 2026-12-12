@@ -142,7 +142,7 @@ export async function POST(req: Request) {
 					organizationId,
 					agentId: agent.id,
 					endUserId: endUser.id,
-					livekitRoomName: roomName,
+					roomName: roomName,
 					channel: "WEB",
 					direction: "WEB",
 					configSnapshot,

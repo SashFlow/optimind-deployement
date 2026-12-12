@@ -136,7 +136,7 @@ export async function POST(req: Request) {
 					organizationId: body.organizationId,
 					agentId: agent.id,
 					endUserId: endUser.id,
-					livekitRoomName: roomName,
+					roomName: roomName,
 					channel: "PHONE",
 					direction: "OUTBOUND",
 					toNumber: phoneNumber,

@@ -72,8 +72,8 @@ export type SessionPrejoinLobbyProps = {
 	audioMandatory?: boolean;
 	videoMandatory?: boolean;
 	/**
-	 * Prejoin geolocation: disabled (hidden), optional (can skip), or mandatory
-	 * (must grant before Start). Permission is requested only on user gesture.
+	 * Prejoin geolocation: disabled (hidden) or mandatory (must grant before
+	 * Start). Permission is requested only on user gesture.
 	 */
 	locationTracking?: SessionLocationTracking;
 	/** When false (phone mode), hide camera preview and device pills. */
@@ -410,8 +410,8 @@ export function SessionPrejoinLobby({
 	const [locationStatus, setLocationStatus] =
 		useState<LocationPermissionStatus>("idle");
 	const [location, setLocation] = useState<SessionLocation | null>(null);
-	const locationEnabled = locationTracking !== "disabled";
 	const locationMandatory = locationTracking === "mandatory";
+	const locationEnabled = locationMandatory;
 
 	useImperativeHandle(
 		lobbyRef,
@@ -682,16 +682,9 @@ export function SessionPrejoinLobby({
 								)}
 								{locationLabel}
 							</Button>
-							{locationMandatory ? (
-								<p className="text-center text-xs text-muted-foreground">
-									Location is required to start this session.
-								</p>
-							) : (
-								<p className="text-center text-xs text-muted-foreground">
-									Sharing location is optional for this
-									session.
-								</p>
-							)}
+							<p className="text-center text-xs text-muted-foreground">
+								Location is required to start this session.
+							</p>
 						</div>
 					) : null}
 

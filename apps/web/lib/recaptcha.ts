@@ -51,6 +51,17 @@ function loadRecaptchaScript(siteKey: string): Promise<void> {
 	});
 }
 
+/** Warm the reCAPTCHA script on auth pages so submit isn't blocked on first load. */
+export function preloadRecaptcha(): void {
+	const siteKey = getRecaptchaSiteKey();
+	if (!siteKey) {
+		return;
+	}
+	void loadRecaptchaScript(siteKey).catch(() => {
+		// Ignore preload failures; submit will surface errors.
+	});
+}
+
 /**
  * Execute reCAPTCHA v3 for an action. Returns null when the site key is not
  * configured (local / captcha-disabled environments).

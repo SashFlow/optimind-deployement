@@ -67,7 +67,7 @@ export async function createSipTrunk(data: {
 	organizationId: string;
 	name: string;
 	direction: SipTrunkDirection;
-	livekitTrunkId?: string;
+	rtcTrunkId?: string;
 	plivoTrunkId?: string;
 	plivoUriId?: string;
 	plivoCredentialId?: string;
@@ -81,7 +81,7 @@ export async function createSipTrunk(data: {
 			organizationId: data.organizationId,
 			name: data.name,
 			direction: data.direction,
-			livekitTrunkId: data.livekitTrunkId,
+			rtcTrunkId: data.rtcTrunkId,
 			plivoTrunkId: data.plivoTrunkId,
 			plivoUriId: data.plivoUriId,
 			plivoCredentialId: data.plivoCredentialId,
@@ -114,7 +114,7 @@ export async function createDispatchRule(data: {
 	sipTrunkId?: string;
 	agentId?: string;
 	campaignId?: string;
-	livekitDispatchRuleId?: string;
+	rtcDispatchRuleId?: string;
 	roomPrefix?: string;
 	ruleConfig?: Prisma.InputJsonValue;
 	metadata?: Prisma.InputJsonValue;
@@ -126,7 +126,7 @@ export async function createDispatchRule(data: {
 			sipTrunkId: data.sipTrunkId,
 			agentId: data.agentId,
 			campaignId: data.campaignId,
-			livekitDispatchRuleId: data.livekitDispatchRuleId,
+			rtcDispatchRuleId: data.rtcDispatchRuleId,
 			roomPrefix: data.roomPrefix,
 			ruleConfig: data.ruleConfig ?? {},
 			metadata: data.metadata ?? {},
@@ -147,7 +147,7 @@ export async function createEgressJob(data: {
 	campaignSessionId?: string;
 	agentSessionId?: string;
 	agentId?: string;
-	livekitEgressId?: string;
+	externalEgressId?: string;
 	roomName?: string;
 	status?: EgressJobStatus;
 	outputUrls?: string[];
@@ -167,7 +167,7 @@ export async function createEgressJob(data: {
 			campaignSessionId: data.campaignSessionId,
 			agentSessionId: data.agentSessionId,
 			agentId: data.agentId,
-			livekitEgressId: data.livekitEgressId,
+			externalEgressId: data.externalEgressId,
 			roomName: data.roomName,
 			status: data.status ?? "STARTING",
 			outputUrls: data.outputUrls ?? [],

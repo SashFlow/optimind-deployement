@@ -129,7 +129,7 @@ export type SessionDetail = {
 	id: string;
 	status: string;
 	channel?: string;
-	livekitRoomName: string;
+	roomName: string;
 	startedAt?: string | Date | null;
 	endedAt?: string | Date | null;
 	durationMs?: number | null;

@@ -1,13 +1,9 @@
 # ID card verification (tool-triggered)
 
-This document has moved to the OptiMind docs site:
+ID / face / OTP capture tool docs were removed from the public docs site.
 
-**[Sessions → ID verification](/docs/sessions/id-verification)**
+RPC registration and payloads live in the worker contract:
 
-Source (MDX): `apps/web/content/docs/sessions/id-verification.mdx`
+**[Sessions → Worker contract](/docs/sessions/worker-contract)**
 
-Related guides:
-
-- [Worker contract](/docs/sessions/worker-contract)
-- [Face capture](/docs/sessions/face-capture)
-- [OTP input](/docs/sessions/otp-input)
+Source (MDX): `apps/web/content/docs/sessions/worker-contract.mdx`

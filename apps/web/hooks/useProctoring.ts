@@ -783,7 +783,7 @@ export function useProctoringEngine({
 			check: ProctoringCheckConfig,
 			violated: boolean,
 			now: number,
-			_details: Record<string, unknown> = {},
+			details: Record<string, unknown> = {},
 		) => {
 			const state = checkStates.get(type) ?? {
 				since: null,
@@ -808,12 +808,12 @@ export function useProctoringEngine({
 				id: `proctoring-${type}`,
 				description: check.message,
 			});
-			// void sendContext(room, {
-			// 	state: check.message,
-			// 	action: check.action,
-			// 	type,
-			// 	details,
-			// });
+			void sendContext(room, {
+				state: check.message,
+				action: check.action,
+				type,
+				details,
+			});
 		};
 
 		const agentBusy = () => {

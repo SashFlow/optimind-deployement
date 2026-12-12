@@ -4,6 +4,12 @@ import {
 	collectDispatchToolIds,
 	resolveOrgToolsByIds,
 } from "../../tools/lib/org-tools";
+import {
+	migrateModalitiesToPrebuiltTools,
+	normalizePrebuiltTools,
+	resolvePrebuiltToolDefinitions,
+	syncSessionModalitiesFromPrebuiltTools,
+} from "../../tools/lib/prebuilt-tools";
 import { type DispatchEndUser, prepareConfigForDispatch } from "./merge-prompt";
 
 export const dispatchSourceSchema = z.enum([
@@ -111,14 +117,39 @@ export async function buildDispatchMetadata(
 	);
 
 	const toolIds = collectDispatchToolIds(rawConfig);
-	const toolDefinitions = await resolveOrgToolsByIds(
+	const orgToolDefinitions = await resolveOrgToolsByIds(
 		input.organization_id,
 		toolIds,
 	);
+	const prebuilt = migrateModalitiesToPrebuiltTools(
+		normalizePrebuiltTools(rawConfig.prebuilt_tools),
+		rawConfig.session_modalities &&
+			typeof rawConfig.session_modalities === "object"
+			? (rawConfig.session_modalities as Record<string, unknown>)
+			: null,
+	);
+	const prebuiltToolDefinitions = resolvePrebuiltToolDefinitions(
+		prebuilt,
+		typeof input.agent_id === "string" ? input.agent_id : "",
+	);
+	const syncedModalities =
+		rawConfig.session_modalities &&
+		typeof rawConfig.session_modalities === "object"
+			? syncSessionModalitiesFromPrebuiltTools(
+					rawConfig.session_modalities as Record<string, unknown>,
+					prebuilt,
+				)
+			: rawConfig.session_modalities;
+	const configWithPrebuilt = {
+		...rawConfig,
+		prebuilt_tools: prebuilt,
+		session_modalities: syncedModalities,
+	};
+	const toolDefinitions = [...orgToolDefinitions, ...prebuiltToolDefinitions];
 
 	return dispatchMetadataSchema.parse({
 		...input,
-		config: prepareConfigForDispatch(rawConfig, contactMetadata, {
+		config: prepareConfigForDispatch(configWithPrebuilt, contactMetadata, {
 			toolDefinitions,
 			endUser: input.end_user ?? undefined,
 		}),

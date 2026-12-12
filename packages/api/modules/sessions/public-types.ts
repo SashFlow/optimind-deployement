@@ -31,10 +31,19 @@ export type PublicAgentPreview = {
 		otp_input: {
 			enabled: boolean;
 		};
+		aadhaar_otp_input: {
+			enabled: boolean;
+		};
 		confirmation_input: {
 			enabled: boolean;
 		};
-		location_tracking: "disabled" | "optional" | "mandatory";
+		memory_test: {
+			enabled: boolean;
+		};
+		drawing_test: {
+			enabled: boolean;
+		};
+		location_tracking: "disabled" | "mandatory";
 	};
 	maxDurationSeconds: number | null;
 };

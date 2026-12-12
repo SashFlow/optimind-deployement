@@ -297,7 +297,7 @@ async function resolveRoomName(opts: {
 	}
 
 	const session = await getAgentSessionById(opts.sessionId);
-	const fromSession = session?.livekitRoomName?.trim();
+	const fromSession = session?.roomName?.trim();
 	if (fromSession) {
 		return fromSession;
 	}
@@ -409,7 +409,7 @@ export async function runTrackMerge(
 					fileStartedAtNs: fileStartedAtNs ?? undefined,
 					endedAtNs: endedAtNs ?? undefined,
 					key,
-					egressId: job.livekitEgressId ?? undefined,
+					egressId: job.externalEgressId ?? undefined,
 				});
 			}
 		}

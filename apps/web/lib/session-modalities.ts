@@ -26,6 +26,9 @@ export const DEFAULT_SESSION_MODALITIES: SessionModalitiesConfig = {
 	otp_input: {
 		enabled: false,
 	},
+	aadhaar_otp_input: {
+		enabled: false,
+	},
 	confirmation_input: {
 		enabled: false,
 	},
@@ -59,9 +62,14 @@ function asLocationTracking(
 	value: unknown,
 	fallback: SessionLocationTracking,
 ): SessionLocationTracking {
-	return value === "disabled" || value === "optional" || value === "mandatory"
-		? value
-		: fallback;
+	if (value === "mandatory" || value === "optional") {
+		// Legacy "optional" becomes mandatory (location was requested).
+		return "mandatory";
+	}
+	if (value === "disabled") {
+		return "disabled";
+	}
+	return fallback;
 }
 
 /** Clamp body framing context interval to a safe range (seconds). */
@@ -92,6 +100,12 @@ export function normalizeSessionModalities(
 		typeof source.otp_input === "object" &&
 		!Array.isArray(source.otp_input)
 			? (source.otp_input as Record<string, unknown>)
+			: {};
+	const aadhaarOtpInputRaw =
+		source.aadhaar_otp_input &&
+		typeof source.aadhaar_otp_input === "object" &&
+		!Array.isArray(source.aadhaar_otp_input)
+			? (source.aadhaar_otp_input as Record<string, unknown>)
 			: {};
 	const confirmationInputRaw =
 		source.confirmation_input &&
@@ -161,6 +175,15 @@ export function normalizeSessionModalities(
 			enabled: Boolean(
 				otpInputRaw.enabled ??
 					DEFAULT_SESSION_MODALITIES.otp_input.enabled,
+			),
+		},
+		aadhaar_otp_input: {
+			enabled: Boolean(
+				aadhaarOtpInputRaw.enabled ??
+					// Legacy agents gated Aadhaar on the generic OTP flag.
+					(source.aadhaar_otp_input == null
+						? otpInputRaw.enabled
+						: DEFAULT_SESSION_MODALITIES.aadhaar_otp_input.enabled),
 			),
 		},
 		confirmation_input: {

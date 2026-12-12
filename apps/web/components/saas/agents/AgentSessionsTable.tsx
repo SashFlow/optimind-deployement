@@ -85,7 +85,7 @@ export function AgentSessionsTable({
 			const endUser = session.endUser;
 			return [
 				session.id,
-				session.livekitRoomName,
+				session.roomName,
 				endUser?.name,
 				endUser?.email,
 				endUser?.phone,

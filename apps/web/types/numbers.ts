@@ -32,7 +32,7 @@ export type SipTrunk = {
 	allowed_addresses: string[];
 	status: string;
 	numbers: string[];
-	livekit_trunk_id: string | null;
+	rtc_trunk_id: string | null;
 };
 
 export type SipDispatchRuleType = "individual" | "shared" | "callee";
@@ -87,7 +87,7 @@ export function mapSipTrunk(row: {
 	direction: string;
 	numbers?: string[] | null;
 	metadata?: unknown;
-	livekitTrunkId?: string | null;
+	rtcTrunkId?: string | null;
 }): SipTrunk {
 	const meta =
 		row.metadata && typeof row.metadata === "object"
@@ -105,11 +105,11 @@ export function mapSipTrunk(row: {
 		allowed_addresses: [],
 		status: meta.deleted
 			? "deleted"
-			: row.livekitTrunkId
+			: row.rtcTrunkId
 				? "active"
 				: "pending",
 		numbers: row.numbers ?? [],
-		livekit_trunk_id: row.livekitTrunkId ?? null,
+		rtc_trunk_id: row.rtcTrunkId ?? null,
 	};
 }
 

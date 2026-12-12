@@ -203,7 +203,7 @@ function filenameFromJob(job: {
 	fileUrl?: string | null;
 	outputUrls?: string[] | null;
 	destination?: { filepath?: string } | null;
-	livekitEgressId?: string | null;
+	externalEgressId?: string | null;
 	id: string;
 }) {
 	const filepath = job.destination?.filepath;
@@ -215,7 +215,7 @@ function filenameFromJob(job: {
 	if (candidate) {
 		return filenameFromUrl(candidate);
 	}
-	return `${job.livekitEgressId ?? job.id}.mp4`;
+	return `${job.externalEgressId ?? job.id}.mp4`;
 }
 
 function transcriptStatusLabel(status: string | undefined) {
@@ -307,7 +307,7 @@ export type EgressJobRow = {
 	playableUrl?: string | null;
 	playableContentType?: string | null;
 	audioOnly?: boolean | null;
-	livekitEgressId?: string | null;
+	externalEgressId?: string | null;
 	startedAt?: string | Date | null;
 	endedAt?: string | Date | null;
 	durationMs?: number | null;
@@ -1472,8 +1472,8 @@ export function SessionPostProcessingPanel({
 						{regenerateButton}
 					</CardHeader>
 					<CardContent className="text-sm text-muted-foreground">
-						Enable Post Processing in Advanced agent settings and
-						add sections to analyse this agent's sessions after the
+						Enable Post Processing in agent settings and add
+						sections to analyse this agent's sessions after the
 						call.
 					</CardContent>
 				</Card>

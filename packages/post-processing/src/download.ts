@@ -7,7 +7,7 @@ import {
 	isEgressAudioOnly,
 	resolveEgressObjectRef,
 	resolveEgressPlayableUrl,
-} from "../egress-media-url";
+} from "./egress-media-url";
 import type { MediaPart } from "./types";
 
 /** Source recordings can exceed Gemini inline limits; we downsample video to 1fps after download. */

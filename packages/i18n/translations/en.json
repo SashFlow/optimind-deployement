@@ -193,6 +193,9 @@
 			"submit": "Verify",
 			"backToSignin": "Back to login",
 			"message": "Enter the one-time password from your authenticator app to continue."
+		},
+		"recaptcha": {
+			"disclosure": "This site is protected by reCAPTCHA and the Google <privacy>Privacy Policy</privacy> and <terms>Terms of Service</terms> apply."
 		}
 	},
 	"blog": {

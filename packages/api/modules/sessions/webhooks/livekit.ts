@@ -1,6 +1,6 @@
 import {
 	getAgentSessionByRoomName,
-	getEgressJobByLivekitId,
+	getEgressJobByExternalEgressId,
 	updateAgentSessionLifecycle,
 	updateEgressJob,
 } from "@repo/database";
@@ -10,9 +10,9 @@ import { maybeEnqueueSessionTrackMerge } from "../lib/enqueue-track-merge";
 import { objectKeyFromEgressLocation } from "../lib/egress-media-url";
 import { generateEndUserMemoriesSafe } from "../lib/memories";
 import {
-	maybeRetryPostProcessingForVideo,
-	runPostProcessingSafe,
-} from "../lib/post-processing";
+	enqueuePostProcessingSafe,
+	maybeEnqueuePostProcessingForVideo,
+} from "../lib/enqueue-post-processing";
 import {
 	egressTimingFields,
 	egressTimingMetadata,
@@ -54,9 +54,10 @@ export async function livekitWebhookHandler(
 			event.egressInfo
 		) {
 			const info = event.egressInfo;
-			const livekitEgressId = info.egressId;
-			if (livekitEgressId) {
-				const job = await getEgressJobByLivekitId(livekitEgressId);
+			const externalEgressId = info.egressId;
+			if (externalEgressId) {
+				const job =
+					await getEgressJobByExternalEgressId(externalEgressId);
 				if (job) {
 					const fileUrl =
 						extractFileUrl(info as never) ?? job.fileUrl;
@@ -129,7 +130,7 @@ export async function livekitWebhookHandler(
 							job.type === "PARTICIPANT" ||
 							job.type === "TRACK")
 					) {
-						void maybeRetryPostProcessingForVideo(
+						void maybeEnqueuePostProcessingForVideo(
 							job.agentSessionId,
 						);
 					}
@@ -147,13 +148,13 @@ export async function livekitWebhookHandler(
 			) {
 				await updateAgentSessionLifecycle(session.id, {
 					status: "COMPLETED",
-					livekitRoomSid: event.room.sid || undefined,
+					roomSid: event.room.sid || undefined,
 					endReason: "ROOM_FINISHED",
 				});
 			}
 			if (session) {
 				await generateEndUserMemoriesSafe(session.id);
-				void runPostProcessingSafe(session.id);
+				void enqueuePostProcessingSafe(session.id);
 				try {
 					const { resumeAgentSessionWait } = await import(
 						"../../workflows/lib/runner"
@@ -176,11 +177,11 @@ export async function livekitWebhookHandler(
 			event.room.sid
 		) {
 			const session = await getAgentSessionByRoomName(event.room.name);
-			if (session && !session.livekitRoomSid) {
+			if (session && !session.roomSid) {
 				await updateAgentSessionLifecycle(session.id, {
 					status:
 						session.status === "QUEUED" ? "QUEUED" : session.status,
-					livekitRoomSid: event.room.sid,
+					roomSid: event.room.sid,
 				});
 			}
 		}

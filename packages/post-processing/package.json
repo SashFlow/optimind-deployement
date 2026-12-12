@@ -1,0 +1,39 @@
+{
+	"name": "@repo/post-processing",
+	"version": "0.0.0",
+	"private": true,
+	"main": "./index.ts",
+	"types": "./index.ts",
+	"exports": {
+		".": {
+			"types": "./index.ts",
+			"default": "./index.ts"
+		}
+	},
+	"scripts": {
+		"type-check": "tsc --noEmit",
+		"test": "tsx src/post-processing.test.ts"
+	},
+	"dependencies": {
+		"@aws-sdk/client-rekognition": "^3.758.0",
+		"@aws-sdk/client-s3": "^3.758.0",
+		"@aws-sdk/s3-request-presigner": "^3.758.0",
+		"@google/genai": "^2.32.0",
+		"@repo/config": "workspace:*",
+		"@repo/database": "workspace:*",
+		"@repo/livekit": "workspace:*",
+		"@repo/logs": "workspace:*",
+		"@repo/storage": "workspace:*",
+		"@repo/utils": "workspace:*",
+		"nanoid": "^5.1.6",
+		"pdfkit": "^0.20.2"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.2.4",
+		"@repo/tsconfig": "workspace:*",
+		"@types/node": "^24.6.0",
+		"@types/pdfkit": "^0.17.7",
+		"tsx": "^4.20.6",
+		"typescript": "5.9.2"
+	}
+}

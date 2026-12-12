@@ -424,8 +424,8 @@ export const createSession = protectedProcedure
 			direction: z.enum(["INBOUND", "OUTBOUND", "WEB"]).optional(),
 			contextSnapshot: z.record(z.string(), z.unknown()).optional(),
 			parentSessionId: z.string().optional(),
-			livekitRoomName: z.string().optional(),
-			livekitRoomSid: z.string().optional(),
+			roomName: z.string().optional(),
+			roomSid: z.string().optional(),
 		}),
 	)
 	.handler(async ({ input, context }) => {
@@ -439,8 +439,8 @@ export const createSession = protectedProcedure
 			direction: input.direction,
 			contextSnapshot: input.contextSnapshot as object | undefined,
 			parentSessionId: input.parentSessionId,
-			livekitRoomName: input.livekitRoomName,
-			livekitRoomSid: input.livekitRoomSid,
+			roomName: input.roomName,
+			roomSid: input.roomSid,
 		});
 		return { session };
 	});

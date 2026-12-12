@@ -270,6 +270,13 @@ export const agentConfigSchema = z
 					.passthrough()
 					.optional()
 					.default({ enabled: false }),
+				aadhaar_otp_input: z
+					.object({
+						enabled: z.boolean(),
+					})
+					.passthrough()
+					.optional()
+					.default({ enabled: false }),
 				confirmation_input: z
 					.object({
 						enabled: z.boolean(),
@@ -292,7 +299,10 @@ export const agentConfigSchema = z
 					.optional()
 					.default({ enabled: false }),
 				location_tracking: z
-					.enum(["disabled", "optional", "mandatory"])
+					.preprocess(
+						(value) => (value === "optional" ? "mandatory" : value),
+						z.enum(["disabled", "mandatory"]),
+					)
 					.optional()
 					.default("disabled"),
 				post_processing: z
@@ -352,6 +362,20 @@ export const agentConfigSchema = z
 			.passthrough()
 			.optional(),
 		tools: z.array(z.string()).optional(),
+		prebuilt_tools: z
+			.record(
+				z.string(),
+				z
+					.object({
+						enabled: z.boolean(),
+						name: z.string().optional(),
+						description: z.string().optional(),
+						script: z.string().optional(),
+					})
+					.passthrough(),
+			)
+			.optional()
+			.default({}),
 		tools_config: z
 			.object({
 				end_call: z.boolean(),

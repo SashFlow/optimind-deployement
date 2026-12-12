@@ -10,7 +10,7 @@ import {
 	resolvePostProcessingConfig,
 	type PostProcessingConfig,
 } from "@repo/utils";
-import { uploadEndUserBytes } from "../end-user-files";
+import { uploadEndUserBytes } from "./end-user-upload";
 import { runFaceMatching } from "./face-matching";
 import { generateJsonFromMedia, hasGeminiApiKey } from "./gemini";
 import { buildPostProcessingPdf, type ReportImage } from "./report-pdf";

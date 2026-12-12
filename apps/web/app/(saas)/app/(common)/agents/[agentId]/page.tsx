@@ -2,6 +2,7 @@
 
 import {
 	FolderTabs,
+	FolderTabsActions,
 	FolderTabsBack,
 	FolderTabsBar,
 	FolderTabsContent,
@@ -24,6 +25,9 @@ export default function AgentDetailLayout() {
 
 	useEffect(() => {
 		if (!canManageAccessControl && tab === "access-control") {
+			setTab("dashboard");
+		}
+		if (!canManageAccessControl && tab === "playground") {
 			setTab("dashboard");
 		}
 	}, [canManageAccessControl, tab]);
@@ -51,12 +55,19 @@ export default function AgentDetailLayout() {
 							Access Control
 						</FolderTabsTrigger>
 					) : null}
-					{canManageAccessControl ? (
-						<FolderTabsTrigger value="playground">
-							Playground
-						</FolderTabsTrigger>
-					) : null}
 				</FolderTabsList>
+				{canManageAccessControl ? (
+					<FolderTabsActions>
+						<FolderTabsList className="flex-none overflow-visible">
+							<FolderTabsTrigger
+								value="playground"
+								className="bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+							>
+								Playground
+							</FolderTabsTrigger>
+						</FolderTabsList>
+					</FolderTabsActions>
+				) : null}
 			</FolderTabsBar>
 			<FolderTabsContent value="configure" scrollable={false}>
 				<AgentConfigurePage />

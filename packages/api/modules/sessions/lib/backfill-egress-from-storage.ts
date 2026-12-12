@@ -16,14 +16,14 @@ type EgressJobLike = {
 	destination?: unknown;
 	fileUrl?: string | null;
 	outputUrls?: string[] | null;
-	livekitEgressId?: string | null;
+	externalEgressId?: string | null;
 };
 
 type SessionLike = {
 	id: string;
 	organizationId: string;
 	agentId?: string | null;
-	livekitRoomName: string;
+	roomName: string;
 	channel?: string | null;
 	recordingEnabled?: boolean | null;
 	campaignSession?: { id: string } | null;
@@ -197,8 +197,8 @@ export async function backfillTrackEgressJobsFromStorage(
 				agentSessionId: session.id,
 				agentId: session.agentId ?? undefined,
 				campaignSessionId: session.campaignSession?.id,
-				roomName: session.livekitRoomName,
-				livekitEgressId: `storage:${object.key}`,
+				roomName: session.roomName,
+				externalEgressId: `storage:${object.key}`,
 				status: "COMPLETE",
 				startedAt: new Date(),
 				endedAt: new Date(),

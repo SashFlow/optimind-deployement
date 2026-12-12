@@ -69,7 +69,7 @@ type SessionPlan = {
 	errorMessage: string | null;
 	fromNumber: string | null;
 	toNumber: string | null;
-	livekitRoomName: string;
+	roomName: string;
 };
 
 function buildSessionPlan(dayOffset: number, slot: number): SessionPlan {
@@ -160,7 +160,7 @@ function buildSessionPlan(dayOffset: number, slot: number): SessionPlan {
 		errorMessage,
 		fromNumber,
 		toNumber,
-		livekitRoomName: `demo-room-${createId().slice(0, 12)}`,
+		roomName: `demo-room-${createId().slice(0, 12)}`,
 	};
 }
 
@@ -236,7 +236,7 @@ export async function fillOrganizationDemoDashboardData(
 			updatedAt: p.createdAt,
 			organizationId,
 			agentId,
-			livekitRoomName: p.livekitRoomName,
+			roomName: p.roomName,
 			channel: p.channel,
 			direction: p.direction,
 			status: p.status,
@@ -475,7 +475,7 @@ export async function fillOrganizationDemoDashboardData(
 				agentId,
 				type,
 				status: chance(0.9) ? "COMPLETE" : "FAILED",
-				roomName: session.livekitRoomName,
+				roomName: session.roomName,
 				startedAt: session.startedAt ?? session.createdAt,
 				endedAt: session.endedAt ?? capturedAt,
 				durationMs: Math.round(

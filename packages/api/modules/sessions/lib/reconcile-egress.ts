@@ -208,7 +208,7 @@ type EgressJobLike = {
 	status: string;
 	type?: string;
 	agentSessionId?: string | null;
-	livekitEgressId?: string | null;
+	externalEgressId?: string | null;
 	roomName?: string | null;
 	fileUrl?: string | null;
 	outputUrls?: string[] | null;
@@ -247,10 +247,10 @@ function withUpdatedDestinationFilepath(
 }
 
 function isSyntheticEgressJob(job: EgressJobLike): boolean {
-	if (typeof job.livekitEgressId === "string") {
+	if (typeof job.externalEgressId === "string") {
 		if (
-			job.livekitEgressId.startsWith("track-merge:") ||
-			job.livekitEgressId.startsWith("storage:")
+			job.externalEgressId.startsWith("track-merge:") ||
+			job.externalEgressId.startsWith("storage:")
 		) {
 			return true;
 		}
@@ -288,19 +288,19 @@ export async function reconcileEgressJob(job: EgressJobLike) {
 	if (isSyntheticEgressJob(job)) {
 		return null;
 	}
-	if (!job.livekitEgressId && !job.roomName) {
+	if (!job.externalEgressId && !job.roomName) {
 		return null;
 	}
 
 	try {
 		const infos = await listEgress({
-			egressId: job.livekitEgressId ?? undefined,
-			roomName: job.livekitEgressId
+			egressId: job.externalEgressId ?? undefined,
+			roomName: job.externalEgressId
 				? undefined
 				: (job.roomName ?? undefined),
 		});
-		const info = job.livekitEgressId
-			? infos.find((row) => row.egressId === job.livekitEgressId)
+		const info = job.externalEgressId
+			? infos.find((row) => row.egressId === job.externalEgressId)
 			: infos[0];
 		if (!info) {
 			return null;
@@ -331,7 +331,7 @@ export async function reconcileEgressJob(job: EgressJobLike) {
 	} catch (error) {
 		logger.warn("Failed to reconcile egress job", {
 			egressJobId: job.id,
-			livekitEgressId: job.livekitEgressId,
+			externalEgressId: job.externalEgressId,
 			error,
 		});
 		return null;
@@ -420,7 +420,7 @@ function isAlreadyTerminalEgressError(error: unknown): boolean {
 export async function finalizeSessionEgressJobs(jobs: EgressJobLike[]) {
 	const open = jobs.filter((job) => OPEN_STATUSES.has(job.status));
 	for (const job of open) {
-		if (!job.livekitEgressId || isSyntheticEgressJob(job)) {
+		if (!job.externalEgressId || isSyntheticEgressJob(job)) {
 			continue;
 		}
 
@@ -431,12 +431,12 @@ export async function finalizeSessionEgressJobs(jobs: EgressJobLike[]) {
 		}
 
 		try {
-			await stopEgress(job.livekitEgressId);
+			await stopEgress(job.externalEgressId);
 		} catch (error) {
 			if (!isAlreadyTerminalEgressError(error)) {
 				logger.warn("Failed to stop egress before session end", {
 					egressJobId: job.id,
-					livekitEgressId: job.livekitEgressId,
+					externalEgressId: job.externalEgressId,
 					error,
 				});
 			}

@@ -13,6 +13,13 @@ import type {
 	UsageModality,
 } from "../generated/client";
 import { isTrialOrganization } from "./organizations";
+import {
+	isMetricsOnlyReport,
+	mergeSessionReportFields,
+	reportFieldsToPrismaData,
+	sessionReportFieldsFromRow,
+	splitSessionReport,
+} from "./session-report";
 
 export class AgentUsageLimitExceededError extends Error {
 	constructor(message = "Agent usage limit reached") {
@@ -59,7 +66,7 @@ const sessionListSelect = {
 	id: true,
 	status: true,
 	channel: true,
-	livekitRoomName: true,
+	roomName: true,
 	startedAt: true,
 	endedAt: true,
 	durationMs: true,
@@ -87,8 +94,8 @@ const sessionUiSelect = {
 	updatedAt: true,
 	organizationId: true,
 	agentId: true,
-	livekitRoomName: true,
-	livekitRoomSid: true,
+	roomName: true,
+	roomSid: true,
 	channel: true,
 	direction: true,
 	status: true,
@@ -133,7 +140,7 @@ const sessionUiSelect = {
 			organizationId: true,
 			agentSessionId: true,
 			agentId: true,
-			livekitEgressId: true,
+			externalEgressId: true,
 			type: true,
 			status: true,
 			roomName: true,
@@ -207,8 +214,8 @@ const sessionUiSelect = {
 export async function createAgentSession(data: {
 	organizationId: string;
 	agentId: string;
-	livekitRoomName: string;
-	livekitRoomSid?: string;
+	roomName: string;
+	roomSid?: string;
 	channel?: AgentSessionChannel;
 	direction?: AgentSessionDirection;
 	sipTrunkId?: string;
@@ -264,8 +271,8 @@ export async function createAgentSession(data: {
 			data: {
 				organizationId: data.organizationId,
 				agentId: data.agentId,
-				livekitRoomName: data.livekitRoomName,
-				livekitRoomSid: data.livekitRoomSid,
+				roomName: data.roomName,
+				roomSid: data.roomSid,
 				channel: data.channel ?? "WEB",
 				direction: data.direction ?? "NONE",
 				sipTrunkId: data.sipTrunkId,
@@ -301,9 +308,9 @@ export async function getAgentSessionUiById(id: string) {
 	});
 }
 
-export async function getAgentSessionByRoomName(livekitRoomName: string) {
+export async function getAgentSessionByRoomName(roomName: string) {
 	return db.agentSession.findFirst({
-		where: { livekitRoomName },
+		where: { roomName },
 		orderBy: { createdAt: "desc" },
 		include: sessionDetailInclude,
 	});
@@ -332,7 +339,7 @@ export async function listAgentSessions(
 				? {
 						OR: [
 							{ id: { contains: q } },
-							{ livekitRoomName: contains },
+							{ roomName: contains },
 							{ fromNumber: { contains: q } },
 							{ toNumber: { contains: q } },
 							{
@@ -360,9 +367,9 @@ export async function updateAgentSessionLifecycle(
 	id: string,
 	data: {
 		status: AgentSessionStatus;
-		livekitJobId?: string;
-		livekitWorkerId?: string;
-		livekitRoomSid?: string;
+		jobId?: string;
+		workerId?: string;
+		roomSid?: string;
 		endReason?: SessionEndReason;
 		errorCode?: string;
 		errorMessage?: string;
@@ -378,14 +385,14 @@ export async function updateAgentSessionLifecycle(
 		status: data.status,
 	};
 
-	if (data.livekitJobId !== undefined) {
-		patch.livekitJobId = data.livekitJobId;
+	if (data.jobId !== undefined) {
+		patch.jobId = data.jobId;
 	}
-	if (data.livekitWorkerId !== undefined) {
-		patch.livekitWorkerId = data.livekitWorkerId;
+	if (data.workerId !== undefined) {
+		patch.workerId = data.workerId;
 	}
-	if (data.livekitRoomSid !== undefined) {
-		patch.livekitRoomSid = data.livekitRoomSid;
+	if (data.roomSid !== undefined) {
+		patch.roomSid = data.roomSid;
 	}
 	if (data.endReason !== undefined) {
 		patch.endReason = data.endReason;
@@ -504,7 +511,7 @@ export type TranscriptSegmentInput = {
 	confidence?: number;
 	isFinal?: boolean;
 	interrupted?: boolean;
-	livekitMessageId?: string;
+	messageId?: string;
 	metrics?: unknown;
 };
 
@@ -561,7 +568,7 @@ export async function upsertTranscriptFromHistory(data: {
 					confidence: s.confidence,
 					isFinal: s.isFinal ?? true,
 					interrupted: s.interrupted ?? false,
-					livekitMessageId: s.livekitMessageId,
+					messageId: s.messageId,
 					metrics: toJson(s.metrics),
 				})),
 			});
@@ -663,6 +670,9 @@ export async function saveAgentSessionReport(
 	data: {
 		report: unknown;
 		usage?: unknown;
+		metrics?: unknown;
+		traces?: unknown;
+		logs?: unknown;
 		metadataPatch?: unknown;
 		mergeReport?: boolean;
 	},
@@ -678,82 +688,27 @@ export async function saveAgentSessionReport(
 		...(data.usage ? { session_usage: data.usage } : {}),
 	});
 
-	let reportToStore = data.report;
-	if (data.mergeReport !== false) {
-		const existingReport = existing.livekitSessionReport;
-		const incoming = data.report;
-		const incomingRecord =
-			incoming && typeof incoming === "object" && !Array.isArray(incoming)
-				? (incoming as Record<string, unknown>)
-				: {};
-		const isStub =
-			incomingRecord.metrics_flush === true ||
-			Object.keys(incomingRecord).length === 0 ||
-			Object.keys(incomingRecord).every(
-				(k) => k === "metrics_flush" || k === "metrics",
-			);
+	const incomingFields = splitSessionReport(data.report, {
+		metrics: data.metrics,
+		traces: data.traces,
+		logs: data.logs,
+		usage: data.usage,
+	});
 
-		if (
-			isStub &&
-			existingReport &&
-			typeof existingReport === "object" &&
-			!Array.isArray(existingReport)
-		) {
-			const prev = existingReport as Record<string, unknown>;
-			const mergedMetrics = [
-				...(Array.isArray(prev.metrics) ? prev.metrics : []),
-				...(Array.isArray(incomingRecord.metrics)
-					? incomingRecord.metrics
-					: []),
-			];
-			reportToStore = {
-				...prev,
-				...(mergedMetrics.length ? { metrics: mergedMetrics } : {}),
-			};
-		} else if (
-			existingReport &&
-			typeof existingReport === "object" &&
-			!Array.isArray(existingReport)
-		) {
-			const prev = existingReport as Record<string, unknown>;
-			const next = incomingRecord;
-			const prevHistory =
-				prev.chat_history &&
-				typeof prev.chat_history === "object" &&
-				!Array.isArray(prev.chat_history)
-					? (prev.chat_history as Record<string, unknown>)
-					: null;
-			const nextHistory =
-				next.chat_history &&
-				typeof next.chat_history === "object" &&
-				!Array.isArray(next.chat_history)
-					? (next.chat_history as Record<string, unknown>)
-					: null;
-			const nextItems = Array.isArray(nextHistory?.items)
-				? nextHistory.items
-				: null;
-			reportToStore = {
-				...prev,
-				...next,
-				chat_history:
-					nextItems && nextItems.length > 0
-						? nextHistory
-						: (prevHistory ??
-							next.chat_history ??
-							prev.chat_history),
-				events:
-					Array.isArray(next.events) && next.events.length > 0
-						? next.events
-						: (prev.events ?? next.events),
-				usage: next.usage ?? prev.usage,
-			};
-		}
+	let fieldsToStore = incomingFields;
+	if (data.mergeReport !== false) {
+		const existingFields = sessionReportFieldsFromRow(existing);
+		fieldsToStore = mergeSessionReportFields(
+			existingFields,
+			incomingFields,
+			{ metricsOnly: isMetricsOnlyReport(data.report) },
+		);
 	}
 
 	return db.agentSession.update({
 		where: { id },
 		data: {
-			livekitSessionReport: toJson(reportToStore),
+			...reportFieldsToPrismaData(fieldsToStore),
 			metadata,
 		},
 		include: sessionDetailInclude,
@@ -910,7 +865,7 @@ export async function syncCampaignSessionFromAgentSession(
 			messages: messages ? toJson(messages) : undefined,
 			recordingUrl: recordingUrl ?? undefined,
 			egressId:
-				session.egressJobs[0]?.livekitEgressId ??
+				session.egressJobs[0]?.externalEgressId ??
 				cs.egressId ??
 				undefined,
 			egressStatus:
@@ -939,9 +894,9 @@ export async function syncCampaignSessionFromAgentSession(
 	return updated;
 }
 
-export async function getEgressJobByLivekitId(livekitEgressId: string) {
+export async function getEgressJobByExternalEgressId(externalEgressId: string) {
 	return db.egressJob.findFirst({
-		where: { livekitEgressId },
+		where: { externalEgressId },
 		orderBy: { createdAt: "desc" },
 	});
 }

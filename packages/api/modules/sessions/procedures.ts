@@ -2,6 +2,7 @@ import { ORPCError } from "@orpc/client";
 import { type } from "@orpc/server";
 import {
 	AgentUsageLimitExceededError,
+	composeSessionReport,
 	consumeAgentTrialToken,
 	createAgentSession,
 	createEgressJob,
@@ -16,6 +17,7 @@ import {
 	listAgentSessions,
 	patchAgentSessionMetadata,
 	saveAgentSessionReport,
+	sessionReportFieldsFromRow,
 	syncCampaignSessionFromAgentSession,
 	updateAgentSessionLifecycle,
 } from "@repo/database";
@@ -56,9 +58,9 @@ import { checkFaceAccessories } from "./lib/face-accessory-check";
 import { ocrSessionIdCard } from "./lib/id-card-ocr";
 import { generateEndUserMemoriesSafe } from "./lib/memories";
 import {
-	maybeRetryPostProcessingForVideo,
-	runPostProcessingSafe,
-} from "./lib/post-processing";
+	enqueuePostProcessingSafe,
+	maybeEnqueuePostProcessingForVideo,
+} from "./lib/enqueue-post-processing";
 import {
 	isMetricsOnlyReport,
 	persistSessionArtifacts,
@@ -72,6 +74,7 @@ import {
 	requestAadhaarOkycOtp,
 	verifyAadhaarOkycOtp,
 } from "./lib/deepvue-kyc";
+import { withSessionLocationMetadata } from "./lib/session-location";
 import { workerProcedure } from "./lib/worker-procedure";
 import type {
 	GetEmbedAgentOutput,
@@ -302,7 +305,7 @@ export const get = protectedProcedure
 		if (backfilled > 0) {
 			// Egress files existed without jobs (common local-fallback race);
 			// retry body analysis that previously ran without video.
-			void maybeRetryPostProcessingForVideo(input.id);
+			void maybeEnqueuePostProcessingForVideo(input.id);
 		}
 		const session = (await getAgentSessionUiById(input.id)) ?? existing;
 
@@ -426,7 +429,7 @@ export const create = protectedProcedure
 			organizationId: input.organizationId,
 			agentId: agent.id,
 			endUserId: endUser.id,
-			livekitRoomName: roomName,
+			roomName: roomName,
 			channel: input.channel,
 			direction: input.direction,
 			sipTrunkId: input.sipTrunkId,
@@ -434,11 +437,14 @@ export const create = protectedProcedure
 			toNumber: input.phoneNumber,
 			configSnapshot,
 			recordingEnabled,
-			metadata: {
-				source: input.source,
-				campaignId: input.campaignId,
-				campaignContactId: input.campaignContactId,
-			},
+			metadata: withSessionLocationMetadata(
+				{
+					source: input.source,
+					campaignId: input.campaignId,
+					campaignContactId: input.campaignContactId,
+				},
+				input.contactMetadata,
+			),
 			countTowardUsageLimit: context.user.role !== "admin",
 		});
 
@@ -619,7 +625,16 @@ const DEFAULT_TRIAL_SESSION_MODALITIES = {
 	otp_input: {
 		enabled: false,
 	},
+	aadhaar_otp_input: {
+		enabled: false,
+	},
 	confirmation_input: {
+		enabled: false,
+	},
+	memory_test: {
+		enabled: false,
+	},
+	drawing_test: {
 		enabled: false,
 	},
 	location_tracking: "disabled" as const,
@@ -645,11 +660,16 @@ function normalizeTrialSessionModalities(
 		value === "mandatory" || value === "optional" ? value : fallback;
 	const asLocationTracking = (
 		value: unknown,
-		fallback: "disabled" | "optional" | "mandatory",
-	): "disabled" | "optional" | "mandatory" =>
-		value === "disabled" || value === "optional" || value === "mandatory"
-			? value
-			: fallback;
+		fallback: "disabled" | "mandatory",
+	): "disabled" | "mandatory" => {
+		if (value === "mandatory" || value === "optional") {
+			return "mandatory";
+		}
+		if (value === "disabled") {
+			return "disabled";
+		}
+		return fallback;
+	};
 	const clampBodyInterval = (value: unknown): number => {
 		const n =
 			typeof value === "number" && Number.isFinite(value)
@@ -670,11 +690,29 @@ function normalizeTrialSessionModalities(
 		!Array.isArray(source.otp_input)
 			? (source.otp_input as Record<string, unknown>)
 			: {};
+	const aadhaarOtpInputRaw =
+		source.aadhaar_otp_input &&
+		typeof source.aadhaar_otp_input === "object" &&
+		!Array.isArray(source.aadhaar_otp_input)
+			? (source.aadhaar_otp_input as Record<string, unknown>)
+			: {};
 	const confirmationInputRaw =
 		source.confirmation_input &&
 		typeof source.confirmation_input === "object" &&
 		!Array.isArray(source.confirmation_input)
 			? (source.confirmation_input as Record<string, unknown>)
+			: {};
+	const memoryTestRaw =
+		source.memory_test &&
+		typeof source.memory_test === "object" &&
+		!Array.isArray(source.memory_test)
+			? (source.memory_test as Record<string, unknown>)
+			: {};
+	const drawingTestRaw =
+		source.drawing_test &&
+		typeof source.drawing_test === "object" &&
+		!Array.isArray(source.drawing_test)
+			? (source.drawing_test as Record<string, unknown>)
 			: {};
 
 	return {
@@ -728,10 +766,31 @@ function normalizeTrialSessionModalities(
 					DEFAULT_TRIAL_SESSION_MODALITIES.otp_input.enabled,
 			),
 		},
+		aadhaar_otp_input: {
+			enabled: Boolean(
+				aadhaarOtpInputRaw.enabled ??
+					(source.aadhaar_otp_input == null
+						? otpInputRaw.enabled
+						: DEFAULT_TRIAL_SESSION_MODALITIES.aadhaar_otp_input
+								.enabled),
+			),
+		},
 		confirmation_input: {
 			enabled: Boolean(
 				confirmationInputRaw.enabled ??
 					DEFAULT_TRIAL_SESSION_MODALITIES.confirmation_input.enabled,
+			),
+		},
+		memory_test: {
+			enabled: Boolean(
+				memoryTestRaw.enabled ??
+					DEFAULT_TRIAL_SESSION_MODALITIES.memory_test.enabled,
+			),
+		},
+		drawing_test: {
+			enabled: Boolean(
+				drawingTestRaw.enabled ??
+					DEFAULT_TRIAL_SESSION_MODALITIES.drawing_test.enabled,
 			),
 		},
 		location_tracking: asLocationTracking(
@@ -962,18 +1021,21 @@ export const startTrialSession = publicProcedure
 			organizationId: agent.organizationId,
 			agentId: agent.id,
 			endUserId: endUser.id,
-			livekitRoomName: roomName,
+			roomName: roomName,
 			channel: isPhone ? "PHONE" : "WEB",
 			direction: isPhone ? "OUTBOUND" : "WEB",
 			toNumber: normalizedPhone ?? undefined,
 			configSnapshot,
 			recordingEnabled,
-			metadata: {
-				source: "trial_link",
-				trialId: trial.id,
-				trialLabel: trial.label,
-				channel: isPhone ? "PHONE" : "WEB",
-			},
+			metadata: withSessionLocationMetadata(
+				{
+					source: "trial_link",
+					trialId: trial.id,
+					trialLabel: trial.label,
+					channel: isPhone ? "PHONE" : "WEB",
+				},
+				input.contactMetadata,
+			),
 		});
 
 		const dispatchMetadata = await buildDispatchMetadata({
@@ -1178,16 +1240,19 @@ export const startEmbedSession = publicProcedure
 			organizationId: agent.organizationId,
 			agentId: agent.id,
 			endUserId: endUser.id,
-			livekitRoomName: roomName,
+			roomName: roomName,
 			channel: "WEB",
 			direction: "WEB",
 			configSnapshot,
 			recordingEnabled,
-			metadata: {
-				source: "embed",
-				externalId: input.externalId ?? null,
-				channel: "WEB",
-			},
+			metadata: withSessionLocationMetadata(
+				{
+					source: "embed",
+					externalId: input.externalId ?? null,
+					channel: "WEB",
+				},
+				input.contactMetadata,
+			),
 		});
 
 		const dispatchMetadata = await buildDispatchMetadata({
@@ -1345,7 +1410,7 @@ const registeredEgressTrackSchema = z.object({
 	kind: z.literal("track").optional(),
 	trackId: z.string().min(1).optional(),
 	filepath: z.string().min(1),
-	livekitEgressId: z.string().min(1),
+	externalEgressId: z.string().min(1),
 	status: z
 		.enum(["STARTING", "ACTIVE", "ENDING", "COMPLETE", "FAILED", "ABORTED"])
 		.optional(),
@@ -1354,7 +1419,7 @@ const registeredEgressTrackSchema = z.object({
 const registeredCompositeSchema = z.object({
 	kind: z.literal("room_composite").optional(),
 	filepath: z.string().min(1),
-	livekitEgressId: z.string().min(1),
+	externalEgressId: z.string().min(1),
 	status: z
 		.enum(["STARTING", "ACTIVE", "ENDING", "COMPLETE", "FAILED", "ABORTED"])
 		.optional(),
@@ -1381,7 +1446,7 @@ async function registerEgressJobsForSession(
 		(session.channel === "SIP" || session.channel === "PHONE");
 	const existingIds = new Set(
 		session.egressJobs
-			.map((job) => job.livekitEgressId)
+			.map((job) => job.externalEgressId)
 			.filter((id): id is string => Boolean(id)),
 	);
 	const jobs = [];
@@ -1390,7 +1455,7 @@ async function registerEgressJobsForSession(
 		opts.composite &&
 		(opts.mode === "room_composite" || !opts.tracks?.length)
 	) {
-		if (!existingIds.has(opts.composite.livekitEgressId)) {
+		if (!existingIds.has(opts.composite.externalEgressId)) {
 			const filepath = opts.composite.filepath;
 			const job = await createEgressJob({
 				organizationId: session.organizationId,
@@ -1398,8 +1463,8 @@ async function registerEgressJobsForSession(
 				agentSessionId: session.id,
 				agentId: session.agentId,
 				campaignSessionId: session.campaignSession?.id,
-				livekitEgressId: opts.composite.livekitEgressId,
-				roomName: session.livekitRoomName,
+				externalEgressId: opts.composite.externalEgressId,
+				roomName: session.roomName,
 				status: opts.composite.status ?? "ACTIVE",
 				startedAt: new Date(),
 				destination: s3
@@ -1419,13 +1484,13 @@ async function registerEgressJobsForSession(
 				},
 			});
 			jobs.push(job);
-			existingIds.add(opts.composite.livekitEgressId);
+			existingIds.add(opts.composite.externalEgressId);
 		}
 		return { jobs };
 	}
 
 	for (const track of opts.tracks ?? []) {
-		if (existingIds.has(track.livekitEgressId)) {
+		if (existingIds.has(track.externalEgressId)) {
 			continue;
 		}
 		const filepath = track.filepath;
@@ -1435,8 +1500,8 @@ async function registerEgressJobsForSession(
 			agentSessionId: session.id,
 			agentId: session.agentId,
 			campaignSessionId: session.campaignSession?.id,
-			livekitEgressId: track.livekitEgressId,
-			roomName: session.livekitRoomName,
+			externalEgressId: track.externalEgressId,
+			roomName: session.roomName,
 			status: track.status ?? "ACTIVE",
 			startedAt: new Date(),
 			destination: s3
@@ -1458,7 +1523,7 @@ async function registerEgressJobsForSession(
 			},
 		});
 		jobs.push(job);
-		existingIds.add(track.livekitEgressId);
+		existingIds.add(track.externalEgressId);
 	}
 	return { jobs };
 }
@@ -1493,12 +1558,12 @@ async function startEgressForSession(
 				recordingTrackFilepath({
 					organizationId: session.organizationId,
 					sessionId: session.id,
-					roomName: session.livekitRoomName,
+					roomName: session.roomName,
 					role: track.role,
 				});
 
 			const remote = await startTrackEgress({
-				roomName: session.livekitRoomName,
+				roomName: session.roomName,
 				trackId: track.trackId,
 				filepath,
 				s3,
@@ -1510,8 +1575,8 @@ async function startEgressForSession(
 				agentSessionId: session.id,
 				agentId: session.agentId,
 				campaignSessionId: session.campaignSession?.id,
-				livekitEgressId: remote.egressId,
-				roomName: session.livekitRoomName,
+				externalEgressId: remote.egressId,
+				roomName: session.roomName,
 				status: "ACTIVE",
 				startedAt: new Date(),
 				destination: s3
@@ -1539,11 +1604,11 @@ async function startEgressForSession(
 	const filepath = recordingFilepath({
 		organizationId: session.organizationId,
 		sessionId: session.id,
-		roomName: session.livekitRoomName,
+		roomName: session.roomName,
 	});
 
 	const remote = await startRoomCompositeEgress({
-		roomName: session.livekitRoomName,
+		roomName: session.roomName,
 		filepath,
 		audioOnly: resolvedAudioOnly,
 		s3,
@@ -1555,8 +1620,8 @@ async function startEgressForSession(
 		agentSessionId: session.id,
 		agentId: session.agentId,
 		campaignSessionId: session.campaignSession?.id,
-		livekitEgressId: remote.egressId,
-		roomName: session.livekitRoomName,
+		externalEgressId: remote.egressId,
+		roomName: session.roomName,
 		status: "ACTIVE",
 		startedAt: new Date(),
 		destination: s3
@@ -1635,13 +1700,13 @@ export const rerunPostProcessing = protectedProcedure
 			typeof (current as { status?: unknown }).status === "string"
 				? (current as { status: string }).status
 				: null;
-		if (currentStatus === "running") {
+		if (currentStatus === "running" || currentStatus === "pending") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Post-processing is already running for this session",
 			});
 		}
 
-		void runPostProcessingSafe(input.id, { force: true });
+		void enqueuePostProcessingSafe(input.id, { force: true });
 
 		return {
 			ok: true as const,
@@ -1693,7 +1758,7 @@ export const end = protectedProcedure
 
 		if (existing.status === "CANCELLED") {
 			await finalizeSessionEgressJobs(existing.egressJobs);
-			await ensureRoomDeleted(existing.livekitRoomName);
+			await ensureRoomDeleted(existing.roomName);
 			return { session: existing };
 		}
 
@@ -1719,7 +1784,7 @@ export const end = protectedProcedure
 			},
 		});
 
-		await ensureRoomDeleted(session.livekitRoomName);
+		await ensureRoomDeleted(session.roomName);
 
 		return { session };
 	});
@@ -1741,9 +1806,9 @@ export const patchLifecycle = workerProcedure
 				"FAILED",
 				"CANCELLED",
 			]),
-			livekitJobId: z.string().optional(),
-			livekitWorkerId: z.string().optional(),
-			livekitRoomSid: z.string().optional(),
+			jobId: z.string().optional(),
+			workerId: z.string().optional(),
+			roomSid: z.string().optional(),
 			endReason: z
 				.enum([
 					"COMPLETED",
@@ -1786,7 +1851,7 @@ export const patchLifecycle = workerProcedure
 			}
 			if (data.status === "COMPLETED") {
 				await generateEndUserMemoriesSafe(session.id);
-				void runPostProcessingSafe(session.id);
+				void enqueuePostProcessingSafe(session.id);
 			}
 		}
 
@@ -1875,7 +1940,8 @@ export const postReport = workerProcedure
 		method: "POST",
 		path: "/internal/sessions/{id}/report",
 		tags: ["Internal"],
-		summary: "Save session report, transcript, and usage (worker)",
+		summary:
+			"Save session report fields (chat history, metrics, traces, logs, usage)",
 	})
 	.input(
 		z.object({
@@ -1888,6 +1954,18 @@ export const postReport = workerProcedure
 				])
 				.optional(),
 			metrics: z.array(z.record(z.string(), z.unknown())).optional(),
+			traces: z
+				.union([
+					z.array(z.unknown()),
+					z.record(z.string(), z.unknown()),
+				])
+				.optional(),
+			logs: z
+				.union([
+					z.array(z.unknown()),
+					z.record(z.string(), z.unknown()),
+				])
+				.optional(),
 			collectedData: z
 				.array(
 					z.object({
@@ -1915,6 +1993,9 @@ export const postReport = workerProcedure
 		const session = await saveAgentSessionReport(input.id, {
 			report: input.report,
 			usage: usageNormalized,
+			metrics: input.metrics,
+			traces: input.traces,
+			logs: input.logs,
 			mergeReport: true,
 		});
 		if (!session) {
@@ -1923,9 +2004,19 @@ export const postReport = workerProcedure
 
 		// Metrics-only stubs should not wipe transcript extraction; still
 		// append metric events via persistSessionArtifacts.
+		const storedReport = composeSessionReport(
+			sessionReportFieldsFromRow(session),
+		);
 		const reportForArtifacts = isMetricsOnlyReport(input.report)
-			? (session.livekitSessionReport ?? input.report)
-			: input.report;
+			? storedReport
+			: {
+					...input.report,
+					...(input.traces != null ? { traces: input.traces } : {}),
+					...(input.logs != null ? { logs: input.logs } : {}),
+					...(input.metrics != null
+						? { metrics: input.metrics }
+						: {}),
+				};
 
 		const artifacts = await persistSessionArtifacts({
 			organizationId: session.organizationId,
@@ -1967,7 +2058,7 @@ export const postReport = workerProcedure
 		// Report can land after lifecycle COMPLETED; memories need the transcript.
 		if (input.isFinal !== false && session.status === "COMPLETED") {
 			await generateEndUserMemoriesSafe(session.id);
-			void runPostProcessingSafe(session.id);
+			void enqueuePostProcessingSafe(session.id);
 		}
 
 		return {
@@ -2163,7 +2254,7 @@ export const uploadParticipantFile = publicProcedure
 		if (!session) {
 			throw new ORPCError("NOT_FOUND");
 		}
-		if (session.livekitRoomName !== claims.roomName) {
+		if (session.roomName !== claims.roomName) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Token does not match this session",
 			});
@@ -2288,7 +2379,7 @@ async function requireParticipantSession(args: {
 	if (!session) {
 		throw new ORPCError("NOT_FOUND");
 	}
-	if (session.livekitRoomName !== claims.roomName) {
+	if (session.roomName !== claims.roomName) {
 		throw new ORPCError("FORBIDDEN", {
 			message: "Token does not match this session",
 		});
@@ -2331,7 +2422,7 @@ export const refreshParticipantToken = publicProcedure
 			inactiveMessage: "Session is no longer joinable",
 		});
 
-		const roomName = session.livekitRoomName;
+		const roomName = session.roomName;
 		if (!roomName) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Session has no LiveKit room",
@@ -2546,7 +2637,7 @@ export const ocrIdCard = publicProcedure
 		if (!session) {
 			throw new ORPCError("NOT_FOUND");
 		}
-		if (session.livekitRoomName !== claims.roomName) {
+		if (session.roomName !== claims.roomName) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Token does not match this session",
 			});
@@ -2619,7 +2710,7 @@ export const faceAccessoryCheck = publicProcedure
 		if (!session) {
 			throw new ORPCError("NOT_FOUND");
 		}
-		if (session.livekitRoomName !== claims.roomName) {
+		if (session.roomName !== claims.roomName) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Token does not match this session",
 			});

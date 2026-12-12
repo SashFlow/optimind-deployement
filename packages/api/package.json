@@ -20,6 +20,7 @@
 		"@repo/mail": "workspace:*",
 		"@repo/payments": "workspace:*",
 		"@repo/plivo": "workspace:*",
+		"@repo/post-processing": "workspace:*",
 		"@repo/storage": "workspace:*",
 		"@repo/utils": "workspace:*",
 		"@scalar/hono-api-reference": "^0.9.19",

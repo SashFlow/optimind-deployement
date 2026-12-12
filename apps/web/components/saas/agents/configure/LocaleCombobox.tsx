@@ -12,7 +12,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/popover";
 import { Spinner } from "@repo/ui/spinner";
 import { cn } from "@repo/ui/utils";
-import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import * as React from "react";
 import { getOptionLabel, type LocaleOption } from "@/lib/locales";
 
@@ -25,6 +25,7 @@ type LocaleComboboxProps = {
 	disabled?: boolean;
 	isLoading?: boolean;
 	className?: string;
+	icon?: React.ReactNode;
 };
 
 export function LocaleCombobox({
@@ -36,6 +37,7 @@ export function LocaleCombobox({
 	disabled = false,
 	isLoading = false,
 	className,
+	icon,
 }: LocaleComboboxProps) {
 	const [open, setOpen] = React.useState(false);
 	const selectedLabel =
@@ -52,16 +54,19 @@ export function LocaleCombobox({
 					aria-expanded={open}
 					disabled={disabled || isLoading}
 					className={cn(
-						"w-full justify-between bg-background font-normal",
+						"border-border h-10 w-full justify-between gap-2 rounded-xl border bg-background px-3.5 py-2 font-normal shadow-none",
 						className,
 					)}
 				>
-					{isLoading ? (
-						<Spinner className="size-3.5" />
-					) : (
-						selectedLabel
-					)}
-					<ChevronsUpDownIcon className="ml-2 size-4 shrink-0 opacity-50" />
+					<span className="flex min-w-0 flex-1 items-center gap-2 text-left">
+						{icon}
+						{isLoading ? (
+							<Spinner className="size-3.5" />
+						) : (
+							<span className="truncate">{selectedLabel}</span>
+						)}
+					</span>
+					<ChevronDownIcon className="text-muted-foreground size-4 shrink-0 opacity-60" />
 				</Button>
 			</PopoverTrigger>
 			<PopoverContent

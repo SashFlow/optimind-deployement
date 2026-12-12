@@ -55,11 +55,12 @@ type TrialFormState = {
 	expiresAt: string;
 };
 
-type AccessTab = "links" | "embed";
+type AccessTab = "links" | "embed" | "api";
 
 const ACCESS_TABS: { value: AccessTab; label: string }[] = [
 	{ value: "links", label: "Links" },
 	{ value: "embed", label: "Embed" },
+	{ value: "api", label: "API" },
 ];
 
 const EMPTY_FORM: TrialFormState = {
@@ -695,6 +696,12 @@ export function AgentAccessControlForm({ agentId }: { agentId: string }) {
 
 				<TabsContent
 					value="embed"
+					className="mt-0 min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden"
+				>
+					<AgentEmbedPanel agentId={agentId} />
+				</TabsContent>
+				<TabsContent
+					value="api"
 					className="mt-0 min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden"
 				>
 					<AgentEmbedPanel agentId={agentId} />

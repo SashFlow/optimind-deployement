@@ -127,39 +127,39 @@ model TwoFactor {
 }
 
 model Organization {
-    id                     String                  @id @default(cuid())
-    name                   String
-    slug                   String?
-    logo                   String?
-    createdAt              DateTime
-    metadata               String?
-    paymentsCustomerId     String?
-    members                Member[]
-    invitations            Invitation[]
-    purchases              Purchase[]
-    auditLogs              AuditLog[]
-    agents                 Agent[]
-    agentVersions          AgentVersion[]
-    agentSessions          AgentSession[]
-    sessionEvents          SessionEvent[]
-    transcripts            Transcript[]
-    toolCallRecords        ToolCallRecord[]
-    sessionUsages          SessionUsage[]
-    campaigns              Campaign[]
-    campaignContacts       CampaignContact[]
-    campaignAccessLinks    CampaignAccessLink[]
-    campaignSessions       CampaignSession[]
-    knowledgeBases         KnowledgeBase[]
-    phoneNumbers           PhoneNumber[]
-    sipTrunks              SipTrunk[]
-    dispatchRules          DispatchRule[]
-    egressJobs             EgressJob[]
-    campaignWorkflows      CampaignWorkflow[]
-    workflowRuns           WorkflowRun[]
-    workflowApprovals      WorkflowApproval[]
-    callbackSchedules      CallbackSchedule[]
-    sessionFiles           SessionFile[]
-    endUsers               EndUser[]
+    id                  String               @id @default(cuid())
+    name                String
+    slug                String?
+    logo                String?
+    createdAt           DateTime
+    metadata            String?
+    paymentsCustomerId  String?
+    members             Member[]
+    invitations         Invitation[]
+    purchases           Purchase[]
+    auditLogs           AuditLog[]
+    agents              Agent[]
+    agentVersions       AgentVersion[]
+    agentSessions       AgentSession[]
+    sessionEvents       SessionEvent[]
+    transcripts         Transcript[]
+    toolCallRecords     ToolCallRecord[]
+    sessionUsages       SessionUsage[]
+    campaigns           Campaign[]
+    campaignContacts    CampaignContact[]
+    campaignAccessLinks CampaignAccessLink[]
+    campaignSessions    CampaignSession[]
+    knowledgeBases      KnowledgeBase[]
+    phoneNumbers        PhoneNumber[]
+    sipTrunks           SipTrunk[]
+    dispatchRules       DispatchRule[]
+    egressJobs          EgressJob[]
+    campaignWorkflows   CampaignWorkflow[]
+    workflowRuns        WorkflowRun[]
+    workflowApprovals   WorkflowApproval[]
+    callbackSchedules   CallbackSchedule[]
+    sessionFiles        SessionFile[]
+    endUsers            EndUser[]
 
     @@unique([slug])
     @@map("organization")
@@ -271,51 +271,51 @@ enum AgentStatus {
 }
 
 model Agent {
-    id                     String                  @id @default(cuid())
-    createdAt              DateTime                @default(now())
-    updatedAt              DateTime                @updatedAt
-    organizationId         String
-    organization           Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-    name                   String
-    description            String?
-    status                 AgentStatus             @default(ACTIVE)
-    draftVersionId         String?
-    draftVersion           AgentVersion?           @relation("AgentDraftVersion", fields: [draftVersionId], references: [id], onDelete: SetNull)
-    publishedVersionId     String?
-    publishedVersion       AgentVersion?           @relation("AgentPublishedVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
-    versions               AgentVersion[]          @relation("AgentVersions")
-    trials                 AgentTrial[]
-    sessions               AgentSession[]
-    transcripts            Transcript[]
-    sessionUsages          SessionUsage[]
-    egressJobs             EgressJob[]
-    campaigns              Campaign[]
-    knowledgeBases         AgentKnowledgeBase[]
-    phoneNumbers           PhoneNumber[]
-    dispatchRules          DispatchRule[]
-    endUsers               EndUser[]
-    embedEnabled           Boolean                 @default(false)
-    token                  String?                 @unique
+    id                 String               @id @default(cuid())
+    createdAt          DateTime             @default(now())
+    updatedAt          DateTime             @updatedAt
+    organizationId     String
+    organization       Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+    name               String
+    description        String?
+    status             AgentStatus          @default(ACTIVE)
+    draftVersionId     String?
+    draftVersion       AgentVersion?        @relation("AgentDraftVersion", fields: [draftVersionId], references: [id], onDelete: SetNull)
+    publishedVersionId String?
+    publishedVersion   AgentVersion?        @relation("AgentPublishedVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
+    versions           AgentVersion[]       @relation("AgentVersions")
+    trials             AgentTrial[]
+    sessions           AgentSession[]
+    transcripts        Transcript[]
+    sessionUsages      SessionUsage[]
+    egressJobs         EgressJob[]
+    campaigns          Campaign[]
+    knowledgeBases     AgentKnowledgeBase[]
+    phoneNumbers       PhoneNumber[]
+    dispatchRules      DispatchRule[]
+    endUsers           EndUser[]
+    embedEnabled       Boolean              @default(false)
+    token              String?              @unique
     /// Max agent sessions allowed when the organization is a Trial. Null = unlimited.
-    usageLimit             Int?
-    usageCount             Int                     @default(0)
+    usageLimit         Int?
+    usageCount         Int                  @default(0)
 
     @@index([organizationId])
     @@map("agent")
 }
 
 model AgentVersion {
-    id             String             @id @default(cuid())
+    id             String       @id @default(cuid())
     agentId        String
-    agent          Agent              @relation("AgentVersions", fields: [agentId], references: [id], onDelete: Cascade)
-    createdAt      DateTime           @default(now())
-    updatedAt      DateTime           @updatedAt
+    agent          Agent        @relation("AgentVersions", fields: [agentId], references: [id], onDelete: Cascade)
+    createdAt      DateTime     @default(now())
+    updatedAt      DateTime     @updatedAt
     organizationId String
-    organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-    isDraft        Boolean            @default(true)
-    config         Json               @default("{}")
-    draftFor       Agent[]            @relation("AgentDraftVersion")
-    publishedFor   Agent[]            @relation("AgentPublishedVersion")
+    organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+    isDraft        Boolean      @default(true)
+    config         Json         @default("{}")
+    draftFor       Agent[]      @relation("AgentDraftVersion")
+    publishedFor   Agent[]      @relation("AgentPublishedVersion")
 
     @@unique([agentId, isDraft])
     @@index([agentId])
@@ -428,10 +428,10 @@ model AgentSession {
     agentId        String
     agent          Agent        @relation(fields: [agentId], references: [id], onDelete: Restrict)
 
-    livekitRoomName String
-    livekitRoomSid  String?
-    livekitJobId    String?
-    livekitWorkerId String?
+    roomName  String
+    roomSid   String?
+    jobId     String?
+    workerId  String?
 
     channel   AgentSessionChannel   @default(WEB)
     direction AgentSessionDirection @default(NONE)
@@ -455,9 +455,22 @@ model AgentSession {
     errorCode    String?
     errorMessage String?           @db.Text
 
-    configSnapshot       Json             @default("{}")
-    livekitSessionReport Json?
-    recordingEnabled     Boolean          @default(false)
+    configSnapshot   Json             @default("{}")
+    /// Conversation history from the worker session report (`chat_history`).
+    reportChatHistory Json?
+    /// Plugin / pipeline metric dumps collected during the session.
+    reportMetrics     Json?
+    /// Agent session events from the session report.
+    reportEvents      Json?
+    /// Usage snapshot embedded in the session report (also normalized to SessionUsage).
+    reportUsage       Json?
+    /// OpenTelemetry / pipeline traces for the session.
+    reportTraces      Json?
+    /// Runtime logs captured for the session.
+    reportLogs        Json?
+    /// Remaining session-report fields (ids, recording metadata, agent options, etc.).
+    reportMeta        Json?
+    recordingEnabled Boolean          @default(false)
     transcriptStatus     TranscriptStatus @default(PENDING)
 
     campaignSession CampaignSession? @relation("CampaignAgentSession")
@@ -471,16 +484,16 @@ model AgentSession {
     toolCalls          ToolCallRecord[]
     usages             SessionUsage[]
     egressJobs         EgressJob[]
-    callbackSchedules  CallbackSchedule[]      @relation("CallbackOriginSession")
-    completedCallbacks CallbackSchedule[]      @relation("CallbackCompletedSession")
+    callbackSchedules  CallbackSchedule[] @relation("CallbackOriginSession")
+    completedCallbacks CallbackSchedule[] @relation("CallbackCompletedSession")
 
     files SessionFile[]
 
     @@index([organizationId, startedAt])
     @@index([agentId, startedAt])
-    @@index([livekitRoomName])
-    @@index([livekitRoomSid])
-    @@index([livekitJobId])
+    @@index([roomName])
+    @@index([roomSid])
+    @@index([jobId])
     @@index([status])
     @@index([sipTrunkId])
     @@index([sipDispatchRuleId])
@@ -509,21 +522,19 @@ model SessionEvent {
 }
 
 model Transcript {
-    id                 String           @id @default(cuid())
-    createdAt          DateTime         @default(now())
-    updatedAt          DateTime         @updatedAt
-    organizationId     String
-    organization       Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-    sessionId          String           @unique
-    session            AgentSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-    agentId            String
-    agent              Agent            @relation(fields: [agentId], references: [id], onDelete: Restrict)
-    language           String?
-    status             TranscriptStatus @default(PENDING)
-    fullText           String           @default("") @db.Text
-    wordCount          Int              @default(0)
-    storageUri         String?
-    retentionExpiresAt DateTime?
+    id             String           @id @default(cuid())
+    createdAt      DateTime         @default(now())
+    updatedAt      DateTime         @updatedAt
+    organizationId String
+    organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+    sessionId      String           @unique
+    session        AgentSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+    agentId        String
+    agent          Agent            @relation(fields: [agentId], references: [id], onDelete: Restrict)
+    language       String?
+    status         TranscriptStatus @default(PENDING)
+    fullText       String           @default("") @db.Text
+    wordCount      Int              @default(0)
 
     segments TranscriptSegment[]
 
@@ -547,8 +558,8 @@ model TranscriptSegment {
     confidence       Float?
     isFinal          Boolean        @default(false)
     interrupted      Boolean        @default(false)
-    livekitMessageId String?
-    metrics          Json           @default("{}")
+    messageId String?
+    metrics   Json           @default("{}")
 
     toolCalls ToolCallRecord[]
 
@@ -768,9 +779,6 @@ model CampaignAccessLink {
     enabled Boolean                @default(true)
     label   String?
 
-    /// Extra context baked into this link (merged with contact.context at runtime)
-    contextOverrides Json @default("{}")
-
     expiresAt DateTime?
     maxUses   Int?
     useCount  Int       @default(0)
@@ -813,8 +821,8 @@ model CampaignSession {
     recordingUrl    String?
     durationSeconds Int?
 
-    livekitRoomName String?
-    livekitRoomSid  String?
+    roomName        String?
+    roomSid         String?
     parentSessionId String?
     parentSession   CampaignSession?  @relation("SessionContinuation", fields: [parentSessionId], references: [id], onDelete: SetNull)
     childSessions   CampaignSession[] @relation("SessionContinuation")
@@ -827,13 +835,13 @@ model CampaignSession {
 
     metadata Json @default("{}")
 
-    egressJobs   EgressJob[]
+    egressJobs EgressJob[]
 
     @@index([campaignId, status])
     @@index([contactId, startedAt])
     @@index([accessLinkId])
     @@index([organizationId, startedAt])
-    @@index([livekitRoomName])
+    @@index([roomName])
     @@index([parentSessionId])
     @@map("campaign_session")
 }
@@ -1230,7 +1238,7 @@ model SipTrunk {
 
     name              String
     direction         SipTrunkDirection
-    livekitTrunkId    String?
+    rtcTrunkId        String?
     plivoTrunkId      String?
     plivoUriId        String?
     plivoCredentialId String?
@@ -1244,7 +1252,7 @@ model SipTrunk {
     agentSessions AgentSession[]
 
     @@index([organizationId, direction])
-    @@index([livekitTrunkId])
+    @@index([rtcTrunkId])
     @@map("sip_trunk")
 }
 
@@ -1261,9 +1269,9 @@ model DispatchRule {
     campaignId     String?
     campaign       Campaign?    @relation(fields: [campaignId], references: [id], onDelete: SetNull)
 
-    name                  String
-    livekitDispatchRuleId String?
-    roomPrefix            String?
+    name               String
+    rtcDispatchRuleId  String?
+    roomPrefix         String?
     ruleConfig            Json    @default("{}")
     metadata              Json    @default("{}")
 
@@ -1289,10 +1297,10 @@ model EgressJob {
     agentId           String?
     agent             Agent?           @relation(fields: [agentId], references: [id], onDelete: SetNull)
 
-    livekitEgressId String?
-    type            EgressJobType
-    status          EgressJobStatus @default(STARTING)
-    roomName        String?
+    externalEgressId String?
+    type             EgressJobType
+    status           EgressJobStatus @default(STARTING)
+    roomName         String?
     outputUrls      String[]        @default([])
     destination     Json            @default("{}")
     fileUrl         String?
@@ -1307,7 +1315,7 @@ model EgressJob {
     @@index([campaignSessionId])
     @@index([agentSessionId])
     @@index([agentId])
-    @@index([livekitEgressId])
+    @@index([externalEgressId])
     @@map("egress_job")
 }
 
@@ -1347,12 +1355,9 @@ model SessionUsage {
     audioDurationMs Int @default(0)
     totalRequests   Int @default(0)
 
-    videoDurationMs    Int @default(0)
-    callDurationMs     Int @default(0)
-    billableMinutes    Int @default(0)
-    participantMinutes Int @default(0)
-    egressMinutes      Int @default(0)
-    egressBytes        Int @default(0)
+    callDurationMs  Int @default(0)
+    billableMinutes Int @default(0)
+    egressMinutes   Int @default(0)
 
     raw        Json     @default("{}")
     capturedAt DateTime @default(now())

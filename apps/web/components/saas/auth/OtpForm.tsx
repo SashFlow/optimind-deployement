@@ -19,6 +19,7 @@ import {
 	InputOTPSeparator,
 	InputOTPSlot,
 } from "@repo/ui/input-otp";
+import { RecaptchaDisclosure } from "@saas/auth/RecaptchaDisclosure";
 import { useAuthErrorMessages } from "@saas/auth/hooks/errors-messages";
 import { useRouter } from "@shared/hooks/router";
 import { AlertTriangleIcon, ArrowLeftIcon } from "lucide-react";
@@ -156,6 +157,8 @@ export function OtpForm() {
 					</Button>
 				</form>
 			</Form>
+
+			<RecaptchaDisclosure className="mt-6" />
 
 			<div className="mt-6 text-center text-sm">
 				<Link href="/auth/login">

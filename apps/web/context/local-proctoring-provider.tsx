@@ -132,33 +132,15 @@ export function LocalProctoringProvider({
 		}
 	}, [adoptTrack]);
 
+	// Do not auto-request getUserMedia on mount. Face Matching and other
+	// upload-only sections share this provider; camera starts only when the
+	// user clicks Enable camera on a capture section.
 	useEffect(() => {
-		let cancelled = false;
-		void (async () => {
-			try {
-				const local = await openLocalCamera();
-				if (cancelled) {
-					stopLocalTrack(local);
-					return;
-				}
-				adoptTrack(local);
-			} catch (error) {
-				if (!cancelled) {
-					setCameraEnabled(false);
-					toast.error(
-						error instanceof Error
-							? error.message
-							: "Could not enable camera",
-					);
-				}
-			}
-		})();
 		return () => {
-			cancelled = true;
 			stopLocalTrack(videoTrackRef.current);
 			videoTrackRef.current = undefined;
 		};
-	}, [adoptTrack]);
+	}, []);
 
 	const mergedConfig = useMemo<ProctoringConfigOverrides | undefined>(() => {
 		if (proactiveResponse) {

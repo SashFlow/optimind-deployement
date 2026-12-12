@@ -1,5 +1,6 @@
 import { Logo } from "@shared/components/Logo";
 import type { ReactNode } from "react";
+import { RecaptchaDisclosure } from "./RecaptchaDisclosure";
 
 export const authInputClassName =
 	"bg-background placeholder:text-muted-foreground/70";
@@ -32,6 +33,7 @@ export function AuthCard({
 				)}
 			</div>
 			{children}
+			<RecaptchaDisclosure className="mt-6" />
 			{footer && (
 				<div className="mt-8 text-center text-sm text-muted-foreground">
 					{footer}

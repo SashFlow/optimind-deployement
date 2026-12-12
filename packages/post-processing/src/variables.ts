@@ -76,6 +76,65 @@ function formatClock(ms: number | null | undefined) {
 	return `${Math.floor(totalSec / 60)}:${String(totalSec % 60).padStart(2, "0")}`;
 }
 
+const PROCTORING_EVENT_PREFIX = "proctoring.";
+const PROCTORING_EVENT_TYPES = new Set([
+	"multiple_people",
+	"additional_device",
+	"no_face",
+	"gaze_away",
+	"lip_sync_mismatch",
+	"customer_away",
+	"customer_back",
+]);
+
+function isProctoringEventType(eventType: string): boolean {
+	if (eventType.startsWith(PROCTORING_EVENT_PREFIX)) {
+		return true;
+	}
+	return PROCTORING_EVENT_TYPES.has(eventType);
+}
+
+function proctoringTypeFromEventType(eventType: string): string {
+	return eventType.startsWith(PROCTORING_EVENT_PREFIX)
+		? eventType.slice(PROCTORING_EVENT_PREFIX.length)
+		: eventType;
+}
+
+function buildProctoringEventRows(
+	session: PostProcessingSession,
+	options?: { interventionsOnly?: boolean },
+): unknown[] {
+	const rows: unknown[] = [];
+	for (const event of session.events ?? []) {
+		const eventType = asString(event.eventType);
+		if (!isProctoringEventType(eventType)) {
+			continue;
+		}
+		const payload = asRecord(event.payload);
+		const action = asString(payload.action, "silent");
+		if (
+			options?.interventionsOnly &&
+			action !== "say" &&
+			action !== "generate_reply"
+		) {
+			continue;
+		}
+		rows.push({
+			type: proctoringTypeFromEventType(eventType),
+			action,
+			state: asString(payload.state) || null,
+			occurredAt: event.occurredAt ?? null,
+			details:
+				payload.details &&
+				typeof payload.details === "object" &&
+				!Array.isArray(payload.details)
+					? payload.details
+					: {},
+		});
+	}
+	return rows;
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Session → report data                                                     */
 /* -------------------------------------------------------------------------- */
@@ -490,6 +549,38 @@ export function createVariableResolver(initial: PostProcessingSession) {
 			case "user_memory": {
 				const memory = session.endUser?.memory ?? [];
 				return memory.length > 0 ? JSON.stringify(memory) : null;
+			}
+			case "proctoring_events": {
+				const rows = buildProctoringEventRows(session);
+				return rows.length > 0
+					? jsonListWithinBudget(rows, MAX_TEXT_CHARS)
+					: null;
+			}
+			case "proactive_interventions": {
+				const rows = buildProctoringEventRows(session, {
+					interventionsOnly: true,
+				});
+				return rows.length > 0
+					? jsonListWithinBudget(rows, MAX_TEXT_CHARS)
+					: null;
+			}
+			case "location": {
+				const location = asRecord(metadata.location);
+				return typeof location.latitude === "number" &&
+					typeof location.longitude === "number"
+					? JSON.stringify({
+							latitude: location.latitude,
+							longitude: location.longitude,
+							accuracy:
+								typeof location.accuracy === "number"
+									? location.accuracy
+									: null,
+							capturedAt:
+								typeof location.capturedAt === "string"
+									? location.capturedAt
+									: null,
+						})
+					: null;
 			}
 			case "id_card_ocr": {
 				const ocr = asRecord(metadata.idCardOcr);

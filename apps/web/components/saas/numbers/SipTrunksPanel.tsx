@@ -296,7 +296,7 @@ export function SipTrunksPanel({ organizationId }: SipTrunksPanelProps) {
 												/>
 											</TableCell>
 											<TableCell className="font-mono text-xs text-muted-foreground">
-												{trunk.livekit_trunk_id ??
+												{trunk.rtc_trunk_id ??
 													"unsynced"}
 											</TableCell>
 											<TableCell>

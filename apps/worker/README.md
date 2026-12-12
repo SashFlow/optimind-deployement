@@ -1,7 +1,11 @@
-# Session track-merge worker
+# Session worker (track-merge + post-processing)
 
-BullMQ consumer that merges per-role LiveKit track egress files (`user_video`,
-`user_audio`, `agent_audio`) into one session recording.
+BullMQ consumers for:
+
+1. **merge-tracks** — merge per-role LiveKit track egress into one session recording
+2. **post-processing** — Gemini section analysis, optional face matching, PDF report
+
+## Track merge
 
 Alignment and mix match `python_compose/` (egress-canvas compose):
 
@@ -13,10 +17,21 @@ Alignment and mix match `python_compose/` (egress-canvas compose):
 The Node worker downloads tracks (LiveKit listEgress + DB fallback), then shells
 out to `python_compose/compose_merge.py`.
 
+## Post-processing
+
+Runs `@repo/post-processing` for a session: resolve media variables, call Gemini
+per enabled section, optional AWS Rekognition face match, then upload
+`post-processing-report.pdf` to the end-user files bucket.
+
 ## Requirements
 
 - `REDIS_URL` pointing at a Redis instance
+- `DATABASE_URL`
 - Recordings S3 credentials (`S3_BUCKET_RECORDINGS` + access keys; see root `.env.example`)
+- End-user files bucket credentials (for PDF upload)
+- LiveKit credentials (track merge)
+- `GOOGLE_GENERATIVE_AI_API_KEY` or `GEMINI_API_KEY` (post-processing sections)
+- Optional: `AWS_RECOGNITION_ACCESS_KEY_ID` / `AWS_RECOGNITION_SECRET_ACCESS_KEY` (face matching)
 - System `ffmpeg` on `PATH`
 - Python 3 with `numpy`, `soundfile`, `scipy` (see `python_compose/requirements.txt`)
 
@@ -29,7 +44,7 @@ Start **separately** from the web app (recommended for prod and local):
 pnpm dev
 # or: pnpm start
 
-# terminal 2 — track-merge worker (needs REDIS_URL + ffmpeg + Python)
+# terminal 2 — worker (needs REDIS_URL + ffmpeg + Python + Gemini)
 pnpm dev:worker
 # or: pnpm start:worker
 ```
@@ -54,8 +69,9 @@ pnpm docker:build:worker   # Dockerfile.worker → optimind-worker
 docker run --env-file .env.local optimind-worker
 ```
 
-Required runtime env: `REDIS_URL`, `DATABASE_URL`, recordings bucket credentials,
-LiveKit credentials.
+Required runtime env: `REDIS_URL`, `DATABASE_URL`, recordings + end-user storage
+credentials, LiveKit credentials, Gemini API key (and Rekognition if face matching
+is enabled).
 
 ## Local sample
 

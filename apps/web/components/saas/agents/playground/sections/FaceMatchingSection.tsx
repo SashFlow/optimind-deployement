@@ -1,15 +1,11 @@
 "use client";
 
 import { Button } from "@repo/ui/button";
-import { Input } from "@repo/ui/input";
-import { Label } from "@repo/ui/label";
 import { cn } from "@repo/ui/utils";
 import { Loader, Upload } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
-import { useProctoringContext } from "@/context/proctoring-provider";
 import type { FaceMatchResult } from "@/lib/playground/face-match";
-import { PlaygroundCameraPreview } from "../PlaygroundCameraPreview";
 import { PlaygroundSplitLayout } from "../PlaygroundSplitLayout";
 
 type FaceSlot = "source" | "target";
@@ -47,16 +43,12 @@ function FaceImageSlot({
 	dataUrl,
 	onClear,
 	onUpload,
-	onUseFaceCapture,
-	faceCaptureAvailable,
 }: {
 	label: string;
 	hint: string;
 	dataUrl: string | null;
 	onClear: () => void;
 	onUpload: (file: File) => void;
-	onUseFaceCapture: () => void;
-	faceCaptureAvailable: boolean;
 }) {
 	const inputRef = useRef<HTMLInputElement>(null);
 
@@ -120,19 +112,12 @@ function FaceImageSlot({
 }
 
 export function FaceMatchingSection() {
-	const proctoring = useProctoringContext();
 	const [sourceDataUrl, setSourceDataUrl] = useState<string | null>(null);
 	const [targetDataUrl, setTargetDataUrl] = useState<string | null>(null);
-	const [threshold, setThreshold] = useState(80);
+	const threshold = 80;
 	const [loading, setLoading] = useState(false);
 	const [result, setResult] = useState<FaceMatchResult | null>(null);
 	const [error, setError] = useState<string | null>(null);
-
-	const faceCaptureUrl = proctoring?.faceCapture?.dataUrl ?? null;
-	const busy =
-		Boolean(proctoring?.isIdCaptureActive) ||
-		Boolean(proctoring?.isFaceCaptureActive) ||
-		Boolean(proctoring?.isBodyCaptureActive);
 
 	const assignUpload = useCallback(async (slot: FaceSlot, file: File) => {
 		try {
@@ -203,15 +188,6 @@ export function FaceMatchingSection() {
 							onUpload={(file) =>
 								void assignUpload("source", file)
 							}
-							faceCaptureAvailable={Boolean(faceCaptureUrl)}
-							onUseFaceCapture={() => {
-								if (!faceCaptureUrl) {
-									return;
-								}
-								setSourceDataUrl(faceCaptureUrl);
-								setResult(null);
-								setError(null);
-							}}
 						/>
 						<FaceImageSlot
 							label="Target"
@@ -224,15 +200,6 @@ export function FaceMatchingSection() {
 							onUpload={(file) =>
 								void assignUpload("target", file)
 							}
-							faceCaptureAvailable={Boolean(faceCaptureUrl)}
-							onUseFaceCapture={() => {
-								if (!faceCaptureUrl) {
-									return;
-								}
-								setTargetDataUrl(faceCaptureUrl);
-								setResult(null);
-								setError(null);
-							}}
 						/>
 					</div>
 					<div className="flex items-end justify-between gap-3">
@@ -329,8 +296,8 @@ export function FaceMatchingSection() {
 					</div>
 				) : (
 					<p className="text-sm text-muted-foreground">
-						Upload or assign source and target faces, then compare
-						to see Rekognition similarity here.
+						Upload source and target face images, then compare to
+						see Rekognition similarity here.
 					</p>
 				)
 			}

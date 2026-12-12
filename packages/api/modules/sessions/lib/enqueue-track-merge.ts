@@ -89,7 +89,7 @@ export async function maybeEnqueueSessionTrackMerge(
 		const existingMerge = jobs.find(
 			(job) =>
 				(isTrackMergeJob(job) ||
-					job.livekitEgressId === `track-merge:${agentSessionId}`) &&
+					job.externalEgressId === `track-merge:${agentSessionId}`) &&
 				job.status !== "FAILED" &&
 				job.status !== "ABORTED",
 		);
@@ -153,7 +153,7 @@ export async function maybeEnqueueSessionTrackMerge(
 			agentSessionId,
 			agentId,
 			campaignSessionId,
-			livekitEgressId: `track-merge:${agentSessionId}`,
+			externalEgressId: `track-merge:${agentSessionId}`,
 			roomName,
 			status: "STARTING",
 			startedAt: new Date(),

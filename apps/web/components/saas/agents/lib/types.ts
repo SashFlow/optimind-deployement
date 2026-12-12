@@ -9,7 +9,7 @@ export type AgentSessionRow = {
 	id: string;
 	status: string;
 	channel: string;
-	livekitRoomName: string;
+	roomName: string;
 	startedAt: string | null;
 	endedAt: string | null;
 	durationMs: number | null;
@@ -46,7 +46,7 @@ export function mapSession(row: {
 	id: string;
 	status: string;
 	channel?: string | null;
-	livekitRoomName: string;
+	roomName: string;
 	startedAt?: Date | string | null;
 	endedAt?: Date | string | null;
 	durationMs?: number | null;
@@ -59,7 +59,7 @@ export function mapSession(row: {
 		id: row.id,
 		status: row.status,
 		channel: row.channel ?? "WEB",
-		livekitRoomName: row.livekitRoomName,
+		roomName: row.roomName,
 		startedAt: row.startedAt ? new Date(row.startedAt).toISOString() : null,
 		endedAt: row.endedAt ? new Date(row.endedAt).toISOString() : null,
 		durationMs: row.durationMs ?? null,

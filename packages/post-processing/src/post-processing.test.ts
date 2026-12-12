@@ -1,7 +1,7 @@
 /**
  * Lightweight unit-style checks for section-based post-processing (no DB, no
  * network). Run with:
- *   npx tsx packages/api/modules/sessions/lib/post-processing/post-processing.test.ts [out.pdf]
+ *   npx tsx packages/post-processing/src/post-processing.test.ts [out.pdf]
  * When a path is given, the smoke-test PDF is written there for inspection.
  */
 import { writeFileSync } from "node:fs";
@@ -39,8 +39,17 @@ assert(
 	"unknown tokens are left untouched",
 );
 assert(
-	getFeatureOutputs("proctoring").variables.length === 0,
-	"proctoring has no output",
+	getFeatureOutputs("proctoring").variables[0]?.name === "proctoring_events",
+	"proctoring exposes proctoring_events",
+);
+assert(
+	getFeatureOutputs("proactive_response").variables[0]?.name ===
+		"proactive_interventions",
+	"proactive response exposes proactive_interventions",
+);
+assert(
+	getFeatureOutputs("location_tracking").variables[0]?.name === "location",
+	"location tracking exposes location",
 );
 assert(
 	getFeatureOutputs("face_verification").variables[0]?.name === "face_image",

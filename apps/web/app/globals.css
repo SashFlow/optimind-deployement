@@ -318,3 +318,13 @@ input[cmdk-input] {
 	transform-origin: center center;
 	will-change: transform;
 }
+
+/* Hide default reCAPTCHA v3 badge; disclosure is shown on auth forms. */
+.grecaptcha-badge {
+	visibility: hidden !important;
+}
+
+
+#nd-sidebar {
+  max-width: 270px;
+}

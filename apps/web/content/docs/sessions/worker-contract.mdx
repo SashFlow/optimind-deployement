@@ -36,8 +36,8 @@ are already merged into `config.instructions` under `## About the user`.
 
 Parse this from the LiveKit job metadata when the worker joins.
 
-When `config.session_modalities.location_tracking` is `"optional"` or `"mandatory"`, the
-web prejoin lobby may ask for browser geolocation **before** the call starts. If granted,
+When `config.session_modalities.location_tracking` is `"mandatory"`, the
+web prejoin lobby asks for browser geolocation **before** the call starts. If granted,
 coordinates are included once under `contact_metadata.location`:
 
 ```ts
@@ -95,7 +95,7 @@ idle face loop on `turn_end` / audio end.
 ```http
 PATCH /api/internal/sessions/{session_id}/lifecycle
 X-Worker-Api-Key: ...
-{ "status": "ACTIVE", "livekitJobId": "...", "livekitWorkerId": "..." }
+{ "status": "ACTIVE", "jobId": "...", "workerId": "..." }
 ```
 
 If `recording_enabled` is true, start egress **via the API** (so an `EgressJob` row exists):
@@ -141,7 +141,7 @@ X-Worker-Api-Key: ...
 
 Keep LiveKit **text input enabled** (`lk.chat`) so typed web chat enters `session.history` alongside spoken turns.
 
-On `AgentSession` `close`, snapshot `session.history.to_dict()` / usage / metrics locally. **Do not** POST a stub report like `{ "metrics_flush": true }` — that can overwrite a good `livekitSessionReport` and wipe transcript extraction.
+On `AgentSession` `close`, snapshot `session.history.to_dict()` / usage / metrics / traces / logs locally. **Do not** POST a stub report like `{ "metrics_flush": true }` as the only final payload — send the full report so transcript extraction runs. Mid-session observability flushes that only carry `metrics` / `traces` / `logs` are fine; those append without wiping chat history.
 
 Inside `on_session_end`:
 
@@ -163,12 +163,16 @@ X-Worker-Api-Key: ...
   },
   "usage": { "model_usage": [ /* LLM/STT/TTS summaries */ ] },
   "metrics": [ /* optional plugin metric dumps */ ],
+  "traces": [ /* optional OpenTelemetry / pipeline spans */ ],
+  "logs": [ /* optional runtime log records */ ],
   "collectedData": [
     { "key": "dob", "value": "1990-01-01", "label": "Date of birth", "fieldType": "string", "required": true }
   ],
   "isFinal": true
 }
 ```
+
+The API splits the payload into individual `AgentSession` columns: `reportChatHistory`, `reportMetrics`, `reportEvents`, `reportUsage`, `reportTraces`, `reportLogs`, and `reportMeta` (remaining SessionReport keys). Nested `traces` / `logs` / `metrics` inside `report` are accepted; top-level keys win when both are present.
 
 `usage` may be either an object (`{ model_usage: [...] }`) or a raw array of model usage rows.
 
@@ -191,8 +195,7 @@ endpoint is involved. Unsupported conversation providers ignore the flag.
 ### End-user files
 
 Push any file produced during the session (documents, images, summaries) for the session's end user.
-Questionnaire agents can upload a curated `User_response.json` this way — see
-[User responses](/docs/sessions/user-responses).
+Questionnaire agents can upload a curated `User_response.json` this way.
 
 ```http
 POST /api/internal/sessions/{session_id}/files
@@ -292,23 +295,20 @@ Payload (JSON string):
 
 Opens the ID capture overlay. No payload required. Response: `{ "started": true }`.
 
-Registered only when `session_modalities.proctoring.id_verification` is true. See
-[ID verification](/docs/sessions/id-verification).
+Registered only when `session_modalities.proctoring.id_verification` is true.
 
 ### `start_face_capture` (agent → candidate)
 
 Opens the face capture overlay. No payload required. Response: `{ "started": true }`.
 
-Registered only when `session_modalities.proctoring.face_verification` is true. See
-[Face capture](/docs/sessions/face-capture).
+Registered only when `session_modalities.proctoring.face_verification` is true.
 
 ### `start_body_capture` (agent → candidate)
 
 Opens the body capture overlay. No payload required. Response: `{ "started": true }`.
 
 Registered only when `session_modalities.proctoring.body_verification` is true. Framing
-interval is `session_modalities.proctoring.body_capture_interval_seconds` (default 5). See
-[Body capture](/docs/sessions/body-capture).
+interval is `session_modalities.proctoring.body_capture_interval_seconds` (default 5).
 
 ### `start_otp_input` (agent → candidate)
 
@@ -320,8 +320,7 @@ Opens the OTP entry popover. Optional payload:
 
 Response: `{ "started": true }`.
 
-Registered only when `session_modalities.otp_input.enabled` is true. See
-[OTP input](/docs/sessions/otp-input).
+Registered only when `session_modalities.otp_input.enabled` is true.
 
 ### `start_confirmation` (agent → candidate)
 
@@ -336,8 +335,7 @@ Opens the checkbox confirmation popover. Optional payload:
 
 Response: `{ "started": true }`.
 
-Registered only when `session_modalities.confirmation_input.enabled` is true. See
-[Confirmation input](/docs/sessions/confirmation-input).
+Registered only when `session_modalities.confirmation_input.enabled` is true.
 
 ### `start_memory_test` (agent → candidate)
 
@@ -353,8 +351,7 @@ Opens the timed memory-encoding image grid. Optional payload:
 
 Response: `{ "started": true }`.
 
-Registered only when `session_modalities.memory_test.enabled` is true. See
-[Memory test](/docs/sessions/memory-test).
+Registered only when `session_modalities.memory_test.enabled` is true.
 
 ### `start_drawing_test` (agent → candidate)
 
@@ -368,8 +365,7 @@ Opens the clock-drawing canvas. Optional payload:
 
 Response: `{ "started": true }`.
 
-Registered only when `session_modalities.drawing_test.enabled` is true. See
-[Drawing test](/docs/sessions/drawing-test).
+Registered only when `session_modalities.drawing_test.enabled` is true.
 
 ### `start_aadhaar_otp_input` (agent → candidate)
 
@@ -387,8 +383,7 @@ Payload:
 
 Response: `{ "started": true }` (or `{ "started": false, "error": "..." }`).
 
-Registered only when `session_modalities.otp_input.enabled` is true. See
-[OTP input](/docs/sessions/otp-input) (Aadhaar section).
+Registered only when `session_modalities.otp_input.enabled` is true.
 
 ## Callbacks / reschedule
 
@@ -409,12 +404,13 @@ Response: `{ ok, callbackId, contactId, nextAttemptAt, status }`. Creates a `Cal
 
 The report / terminal lifecycle handlers:
 
-- merges into `livekitSessionReport` (never replaces a full report with a metrics-only stub)
+- splits and merges into per-field columns (`reportChatHistory`, `reportMetrics`, `reportEvents`, `reportUsage`, `reportTraces`, `reportLogs`, `reportMeta`) — metrics/traces/logs-only flushes append without wiping chat history
 - extracts `chat_history.items` → `Transcript` + `TranscriptSegment` (spoken + typed chat)
 - upserts `SessionUsage` from `usage` / `usage.model_usage`
 - materializes `report.events` → `SessionEvent` (`agent.event.*`)
 - materializes function call items → `ToolCallRecord`
 - appends `metrics[]` → `SessionEvent` (`agent.metric.*`)
+- stores top-level / nested `traces` → `reportTraces` and `logs` → `reportLogs`
 - stores `collectedData` → `AgentSession.metadata.collectedData`
 - on `COMPLETED`, updates the end user's memories from the transcript (once per session)
 - syncs linked `CampaignSession` outcome / duration / transcript / recording from the agent session
@@ -442,7 +438,7 @@ Handled events:
 
 - `egress_updated` / `egress_ended` → update `EgressJob` status + `fileUrl`
 - `room_finished` → complete open `AgentSession`
-- `room_started` → set `livekitRoomSid`
+- `room_started` → set `roomSid`
 
 ## Env
 

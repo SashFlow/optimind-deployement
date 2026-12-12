@@ -99,9 +99,9 @@ export const cancel = protectedProcedure
 						message: "Egress job is already finished",
 					});
 				}
-				if (job.livekitEgressId) {
+				if (job.externalEgressId) {
 					try {
-						await stopEgress(job.livekitEgressId);
+						await stopEgress(job.externalEgressId);
 					} catch {
 						// Still mark aborted locally if LiveKit stop fails
 					}

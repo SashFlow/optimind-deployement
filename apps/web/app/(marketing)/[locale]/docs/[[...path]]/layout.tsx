@@ -18,7 +18,6 @@ export default async function DocumentationLayout({
 			themeSwitch={{
 				enabled: false,
 			}}
-			i18n
 			nav={{
 				title: <strong>{t("documentation.title")}</strong>,
 				url: "/docs",

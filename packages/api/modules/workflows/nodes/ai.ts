@@ -206,7 +206,7 @@ export async function handleAgent(
 			organizationId: args.run.organizationId,
 			agentId: agent.id,
 			endUserId: endUser.id,
-			livekitRoomName: roomName,
+			roomName: roomName,
 			channel: channel as "WEB" | "SIP" | "PHONE",
 			direction,
 			toNumber: phoneNumber,

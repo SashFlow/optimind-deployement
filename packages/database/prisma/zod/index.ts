@@ -97,7 +97,7 @@ export type AgentTrialScalarFieldEnum = z.infer<typeof AgentTrialScalarFieldEnum
 
 // File: AgentSessionScalarFieldEnum.schema.ts
 
-export const AgentSessionScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'agentId', 'livekitRoomName', 'livekitRoomSid', 'livekitJobId', 'livekitWorkerId', 'channel', 'direction', 'sipTrunkId', 'sipDispatchRuleId', 'sipCallId', 'fromNumber', 'toNumber', 'sipAttrs', 'status', 'startedAt', 'connectedAt', 'endedAt', 'durationMs', 'endReason', 'errorCode', 'errorMessage', 'configSnapshot', 'livekitSessionReport', 'recordingEnabled', 'transcriptStatus', 'endUserId', 'metadata'])
+export const AgentSessionScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'agentId', 'roomName', 'roomSid', 'jobId', 'workerId', 'channel', 'direction', 'sipTrunkId', 'sipDispatchRuleId', 'sipCallId', 'fromNumber', 'toNumber', 'sipAttrs', 'status', 'startedAt', 'connectedAt', 'endedAt', 'durationMs', 'endReason', 'errorCode', 'errorMessage', 'configSnapshot', 'reportChatHistory', 'reportMetrics', 'reportEvents', 'reportUsage', 'reportTraces', 'reportLogs', 'reportMeta', 'recordingEnabled', 'transcriptStatus', 'endUserId', 'metadata'])
 
 export type AgentSessionScalarFieldEnum = z.infer<typeof AgentSessionScalarFieldEnumSchema>;
 
@@ -109,13 +109,13 @@ export type SessionEventScalarFieldEnum = z.infer<typeof SessionEventScalarField
 
 // File: TranscriptScalarFieldEnum.schema.ts
 
-export const TranscriptScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'sessionId', 'agentId', 'language', 'status', 'fullText', 'wordCount', 'storageUri', 'retentionExpiresAt'])
+export const TranscriptScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'sessionId', 'agentId', 'language', 'status', 'fullText', 'wordCount'])
 
 export type TranscriptScalarFieldEnum = z.infer<typeof TranscriptScalarFieldEnumSchema>;
 
 // File: TranscriptSegmentScalarFieldEnum.schema.ts
 
-export const TranscriptSegmentScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'transcriptId', 'sessionId', 'sequence', 'role', 'speakerIdentity', 'text', 'startMs', 'endMs', 'confidence', 'isFinal', 'interrupted', 'livekitMessageId', 'metrics'])
+export const TranscriptSegmentScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'transcriptId', 'sessionId', 'sequence', 'role', 'speakerIdentity', 'text', 'startMs', 'endMs', 'confidence', 'isFinal', 'interrupted', 'messageId', 'metrics'])
 
 export type TranscriptSegmentScalarFieldEnum = z.infer<typeof TranscriptSegmentScalarFieldEnumSchema>;
 
@@ -139,13 +139,13 @@ export type CampaignContactScalarFieldEnum = z.infer<typeof CampaignContactScala
 
 // File: CampaignAccessLinkScalarFieldEnum.schema.ts
 
-export const CampaignAccessLinkScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'campaignId', 'contactId', 'kind', 'token', 'enabled', 'label', 'contextOverrides', 'expiresAt', 'maxUses', 'useCount', 'metadata'])
+export const CampaignAccessLinkScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'campaignId', 'contactId', 'kind', 'token', 'enabled', 'label', 'expiresAt', 'maxUses', 'useCount', 'metadata'])
 
 export type CampaignAccessLinkScalarFieldEnum = z.infer<typeof CampaignAccessLinkScalarFieldEnumSchema>;
 
 // File: CampaignSessionScalarFieldEnum.schema.ts
 
-export const CampaignSessionScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'campaignId', 'contactId', 'accessLinkId', 'channel', 'direction', 'status', 'startedAt', 'endedAt', 'contextSnapshot', 'outcome', 'summary', 'transcript', 'messages', 'recordingUrl', 'durationSeconds', 'livekitRoomName', 'livekitRoomSid', 'parentSessionId', 'egressId', 'egressStatus', 'agentSessionId', 'metadata'])
+export const CampaignSessionScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'campaignId', 'contactId', 'accessLinkId', 'channel', 'direction', 'status', 'startedAt', 'endedAt', 'contextSnapshot', 'outcome', 'summary', 'transcript', 'messages', 'recordingUrl', 'durationSeconds', 'roomName', 'roomSid', 'parentSessionId', 'egressId', 'egressStatus', 'agentSessionId', 'metadata'])
 
 export type CampaignSessionScalarFieldEnum = z.infer<typeof CampaignSessionScalarFieldEnumSchema>;
 
@@ -223,25 +223,25 @@ export type PhoneNumberScalarFieldEnum = z.infer<typeof PhoneNumberScalarFieldEn
 
 // File: SipTrunkScalarFieldEnum.schema.ts
 
-export const SipTrunkScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'name', 'direction', 'livekitTrunkId', 'plivoTrunkId', 'plivoUriId', 'plivoCredentialId', 'authUsername', 'hasCredentials', 'numbers', 'metadata'])
+export const SipTrunkScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'name', 'direction', 'rtcTrunkId', 'plivoTrunkId', 'plivoUriId', 'plivoCredentialId', 'authUsername', 'hasCredentials', 'numbers', 'metadata'])
 
 export type SipTrunkScalarFieldEnum = z.infer<typeof SipTrunkScalarFieldEnumSchema>;
 
 // File: DispatchRuleScalarFieldEnum.schema.ts
 
-export const DispatchRuleScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'sipTrunkId', 'agentId', 'campaignId', 'name', 'livekitDispatchRuleId', 'roomPrefix', 'ruleConfig', 'metadata'])
+export const DispatchRuleScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'sipTrunkId', 'agentId', 'campaignId', 'name', 'rtcDispatchRuleId', 'roomPrefix', 'ruleConfig', 'metadata'])
 
 export type DispatchRuleScalarFieldEnum = z.infer<typeof DispatchRuleScalarFieldEnumSchema>;
 
 // File: EgressJobScalarFieldEnum.schema.ts
 
-export const EgressJobScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'campaignSessionId', 'agentSessionId', 'agentId', 'livekitEgressId', 'type', 'status', 'roomName', 'outputUrls', 'destination', 'fileUrl', 'startedAt', 'endedAt', 'durationMs', 'sizeBytes', 'errorMessage', 'metadata'])
+export const EgressJobScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'campaignSessionId', 'agentSessionId', 'agentId', 'externalEgressId', 'type', 'status', 'roomName', 'outputUrls', 'destination', 'fileUrl', 'startedAt', 'endedAt', 'durationMs', 'sizeBytes', 'errorMessage', 'metadata'])
 
 export type EgressJobScalarFieldEnum = z.infer<typeof EgressJobScalarFieldEnumSchema>;
 
 // File: SessionUsageScalarFieldEnum.schema.ts
 
-export const SessionUsageScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'sessionId', 'agentId', 'modality', 'provider', 'model', 'unitSource', 'inputTokens', 'inputCachedTokens', 'inputCachedAudioTokens', 'inputCachedTextTokens', 'inputCachedImageTokens', 'inputAudioTokens', 'inputTextTokens', 'inputImageTokens', 'outputTokens', 'outputAudioTokens', 'outputTextTokens', 'providerSessionDurationMs', 'charactersCount', 'audioDurationMs', 'totalRequests', 'videoDurationMs', 'callDurationMs', 'billableMinutes', 'participantMinutes', 'egressMinutes', 'egressBytes', 'raw', 'capturedAt', 'isFinal'])
+export const SessionUsageScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'sessionId', 'agentId', 'modality', 'provider', 'model', 'unitSource', 'inputTokens', 'inputCachedTokens', 'inputCachedAudioTokens', 'inputCachedTextTokens', 'inputCachedImageTokens', 'inputAudioTokens', 'inputTextTokens', 'inputImageTokens', 'outputTokens', 'outputAudioTokens', 'outputTextTokens', 'providerSessionDurationMs', 'charactersCount', 'audioDurationMs', 'totalRequests', 'callDurationMs', 'billableMinutes', 'egressMinutes', 'raw', 'capturedAt', 'isFinal'])
 
 export type SessionUsageScalarFieldEnum = z.infer<typeof SessionUsageScalarFieldEnumSchema>;
 
@@ -775,10 +775,10 @@ export const AgentSessionSchema = z.object({
   updatedAt: z.date(),
   organizationId: z.string(),
   agentId: z.string(),
-  livekitRoomName: z.string(),
-  livekitRoomSid: z.string().nullish(),
-  livekitJobId: z.string().nullish(),
-  livekitWorkerId: z.string().nullish(),
+  roomName: z.string(),
+  roomSid: z.string().nullish(),
+  jobId: z.string().nullish(),
+  workerId: z.string().nullish(),
   channel: AgentSessionChannelSchema.default("WEB"),
   direction: AgentSessionDirectionSchema.default("NONE"),
   sipTrunkId: z.string().nullish(),
@@ -796,7 +796,13 @@ export const AgentSessionSchema = z.object({
   errorCode: z.string().nullish(),
   errorMessage: z.string().nullish(),
   configSnapshot: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").default("{}"),
-  livekitSessionReport: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
+  reportChatHistory: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
+  reportMetrics: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
+  reportEvents: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
+  reportUsage: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
+  reportTraces: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
+  reportLogs: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
+  reportMeta: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
   recordingEnabled: z.boolean(),
   transcriptStatus: TranscriptStatusSchema.default("PENDING"),
   endUserId: z.string().nullish(),
@@ -836,8 +842,6 @@ export const TranscriptSchema = z.object({
   status: TranscriptStatusSchema.default("PENDING"),
   fullText: z.string(),
   wordCount: z.number().int(),
-  storageUri: z.string().nullish(),
-  retentionExpiresAt: z.date().nullish(),
 });
 
 export type TranscriptType = z.infer<typeof TranscriptSchema>;
@@ -859,7 +863,7 @@ export const TranscriptSegmentSchema = z.object({
   confidence: z.number().nullish(),
   isFinal: z.boolean(),
   interrupted: z.boolean(),
-  livekitMessageId: z.string().nullish(),
+  messageId: z.string().nullish(),
   metrics: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").default("{}"),
 });
 
@@ -963,7 +967,6 @@ export const CampaignAccessLinkSchema = z.object({
   token: z.string(),
   enabled: z.boolean().default(true),
   label: z.string().nullish(),
-  contextOverrides: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").default("{}"),
   expiresAt: z.date().nullish(),
   maxUses: z.number().int().nullish(),
   useCount: z.number().int(),
@@ -995,8 +998,8 @@ export const CampaignSessionSchema = z.object({
   messages: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
   recordingUrl: z.string().nullish(),
   durationSeconds: z.number().int().nullish(),
-  livekitRoomName: z.string().nullish(),
-  livekitRoomSid: z.string().nullish(),
+  roomName: z.string().nullish(),
+  roomSid: z.string().nullish(),
   parentSessionId: z.string().nullish(),
   egressId: z.string().nullish(),
   egressStatus: z.string().nullish(),
@@ -1239,7 +1242,7 @@ export const SipTrunkSchema = z.object({
   organizationId: z.string(),
   name: z.string(),
   direction: SipTrunkDirectionSchema,
-  livekitTrunkId: z.string().nullish(),
+  rtcTrunkId: z.string().nullish(),
   plivoTrunkId: z.string().nullish(),
   plivoUriId: z.string().nullish(),
   plivoCredentialId: z.string().nullish(),
@@ -1263,7 +1266,7 @@ export const DispatchRuleSchema = z.object({
   agentId: z.string().nullish(),
   campaignId: z.string().nullish(),
   name: z.string(),
-  livekitDispatchRuleId: z.string().nullish(),
+  rtcDispatchRuleId: z.string().nullish(),
   roomPrefix: z.string().nullish(),
   ruleConfig: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").default("{}"),
   metadata: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").default("{}"),
@@ -1282,7 +1285,7 @@ export const EgressJobSchema = z.object({
   campaignSessionId: z.string().nullish(),
   agentSessionId: z.string().nullish(),
   agentId: z.string().nullish(),
-  livekitEgressId: z.string().nullish(),
+  externalEgressId: z.string().nullish(),
   type: EgressJobTypeSchema,
   status: EgressJobStatusSchema.default("STARTING"),
   roomName: z.string().nullish(),
@@ -1328,12 +1331,9 @@ export const SessionUsageSchema = z.object({
   charactersCount: z.number().int(),
   audioDurationMs: z.number().int(),
   totalRequests: z.number().int(),
-  videoDurationMs: z.number().int(),
   callDurationMs: z.number().int(),
   billableMinutes: z.number().int(),
-  participantMinutes: z.number().int(),
   egressMinutes: z.number().int(),
-  egressBytes: z.number().int(),
   raw: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").default("{}"),
   capturedAt: z.date(),
   isFinal: z.boolean(),

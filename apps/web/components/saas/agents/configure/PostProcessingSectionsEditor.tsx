@@ -2,6 +2,7 @@
 
 import { Button } from "@repo/ui/button";
 import { Input } from "@repo/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/popover";
 import { Switch } from "@repo/ui/switch";
 import { cn } from "@repo/ui/utils";
 import {
@@ -22,12 +23,14 @@ import {
 import {
 	ArrowDownIcon,
 	ArrowUpIcon,
+	HelpCircleIcon,
 	PlusIcon,
 	Trash2Icon,
 	TriangleAlertIcon,
 } from "lucide-react";
 import { useMemo } from "react";
 import { ConfigureMarkdownEditor } from "@/components/saas/agents/configure/ConfigureMarkdownEditor";
+import { ConfigureToggleRow } from "@/components/saas/agents/configure/ConfigureToggleRow";
 import type { TemplateToken } from "@/components/saas/agents/configure/TemplateTokenMenu";
 import { VariableTokenBadge } from "@/components/saas/agents/configure/VariableTokenBadge";
 import type { AgentConfigDocument } from "@/lib/agent-config";
@@ -42,10 +45,24 @@ type PostProcessingSectionsEditorProps = {
 const APPENDIX_OPTIONS: {
 	key: keyof PostProcessingConfig["appendices"];
 	label: string;
+	description: string;
 }[] = [
-	{ key: "recordings", label: "Recordings list" },
-	{ key: "transcript", label: "Full transcript" },
-	{ key: "user_responses", label: "User responses" },
+	{
+		key: "recordings",
+		label: "Recordings list",
+		description: "Append the session’s recordings list to the PDF report.",
+	},
+	{
+		key: "transcript",
+		label: "Full transcript",
+		description:
+			"Append the full conversation transcript to the PDF report.",
+	},
+	{
+		key: "user_responses",
+		label: "User responses",
+		description: "Append collected user responses to the PDF report.",
+	},
 ];
 
 export function PostProcessingSectionsEditor({
@@ -225,6 +242,45 @@ export function PostProcessingSectionsEditor({
 									>
 										<Trash2Icon />
 									</Button>
+									<Popover>
+										<PopoverTrigger asChild>
+											<Button
+												type="button"
+												variant="ghost"
+												size="icon"
+												aria-label="Report components help"
+												className="text-muted-foreground"
+											>
+												<HelpCircleIcon />
+											</Button>
+										</PopoverTrigger>
+										<PopoverContent
+											align="end"
+											className="w-80 space-y-2 p-3"
+										>
+											<p className="text-xs font-medium">
+												Report components
+											</p>
+											<p className="text-[11px] text-muted-foreground">
+												Name these in your instructions
+												to control the section layout on
+												the session page and in the PDF.
+											</p>
+											<ul className="grid gap-1">
+												{BLOCK_TYPE_DOCS.map((doc) => (
+													<li
+														key={doc.type}
+														className="text-[11px] text-muted-foreground"
+													>
+														<code className="rounded bg-muted px-1 py-0.5 text-foreground">
+															{doc.type}
+														</code>{" "}
+														{doc.summary}
+													</li>
+												))}
+											</ul>
+										</PopoverContent>
+									</Popover>
 								</div>
 								<ConfigureMarkdownEditor
 									value={section.instructions}
@@ -305,7 +361,7 @@ export function PostProcessingSectionsEditor({
 				))}
 			</div>
 
-			<div className="space-y-2 rounded-lg border bg-muted/20 p-3">
+			{/* <div className="space-y-2 rounded-lg border bg-muted/20 p-3">
 				<p className="text-xs font-medium">Session outputs</p>
 				<p className="text-[11px] text-muted-foreground">
 					Reference these in a section's instructions. Images, video
@@ -339,9 +395,9 @@ export function PostProcessingSectionsEditor({
 						</li>
 					))}
 				</ul>
-			</div>
+			</div> */}
 
-			<div className="space-y-2 rounded-lg border bg-muted/20 p-3">
+			{/* <div className="space-y-2 rounded-lg border bg-muted/20 p-3">
 				<p className="text-xs font-medium">Report components</p>
 				<p className="text-[11px] text-muted-foreground">
 					Each section's result is built from these components, on the
@@ -361,55 +417,44 @@ export function PostProcessingSectionsEditor({
 						</li>
 					))}
 				</ul>
-			</div>
+			</div> */}
 
 			<div className="space-y-2">
 				<p className="text-xs font-medium">Identity checks</p>
-				<div className="flex flex-wrap gap-x-6 gap-y-2">
-					<div className="flex items-center gap-2 text-xs">
-						<Switch
-							checked={value.face_matching}
-							onCheckedChange={(checked) =>
-								onChange({
-									...value,
-									face_matching: checked,
-								})
-							}
-							aria-label="Face matching"
-						/>
-						<span>
-							Face matching
-							<span className="ml-1 text-muted-foreground">
-								(ID photo vs face capture)
-							</span>
-						</span>
-					</div>
+				<div className="rounded-lg border bg-background/60 px-3">
+					<ConfigureToggleRow
+						label="Face matching"
+						description="Compare the ID photo against the face capture for this session."
+						checked={value.face_matching}
+						onCheckedChange={(checked) =>
+							onChange({
+								...value,
+								face_matching: checked,
+							})
+						}
+					/>
 				</div>
 			</div>
 
 			<div className="space-y-2">
 				<p className="text-xs font-medium">Also include in the PDF</p>
-				<div className="flex flex-wrap gap-x-6 gap-y-2">
+				<div className="rounded-lg border bg-background/60 px-3">
 					{APPENDIX_OPTIONS.map((option) => (
-						<div
+						<ConfigureToggleRow
 							key={option.key}
-							className="flex items-center gap-2 text-xs"
-						>
-							<Switch
-								checked={value.appendices[option.key]}
-								onCheckedChange={(checked) =>
-									onChange({
-										...value,
-										appendices: {
-											...value.appendices,
-											[option.key]: checked,
-										},
-									})
-								}
-								aria-label={option.label}
-							/>
-							{option.label}
-						</div>
+							label={option.label}
+							description={option.description}
+							checked={value.appendices[option.key]}
+							onCheckedChange={(checked) =>
+								onChange({
+									...value,
+									appendices: {
+										...value.appendices,
+										[option.key]: checked,
+									},
+								})
+							}
+						/>
 					))}
 				</div>
 			</div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { config } from "@repo/config";
 import {
 	Dialog,
 	DialogContent,
@@ -33,7 +34,7 @@ export function AccountSettingsDialog({
 					<ChangeNameForm />
 					<ChangeEmailForm />
 					<ChangePasswordForm />
-					<TwoFactorBlock />
+					{config.auth.enableTwoFactor ? <TwoFactorBlock /> : null}
 					<DeleteAccountForm />
 				</div>
 			</DialogContent>

@@ -1,16 +1,32 @@
 "use client";
 
+import {
+	getPrebuiltCatalogItem,
+	isPrebuiltToolEnabled,
+	PREBUILT_TOOL_CATALOG,
+	type PrebuiltToolKey,
+	setPrebuiltToolEnabled,
+	setPrebuiltToolOverride,
+	syncSessionModalitiesFromPrebuiltTools,
+} from "@repo/api/modules/tools/lib/prebuilt-tools";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/tabs";
 import { cn } from "@repo/ui/utils";
+import type { OutputFeatureKey } from "@repo/utils";
 import {
 	CodeIcon,
+	EyeIcon,
 	FunctionSquareIcon,
+	PencilIcon,
 	PlusIcon,
 	WrenchIcon,
 } from "lucide-react";
 import * as React from "react";
+import { FeatureOutputHint } from "@/components/saas/agents/configure/FeatureOutputHint";
 import { CreateApiToolDialog } from "@/components/saas/agents/tools/CreateApiToolDialog";
 import { CreatePythonToolDialog } from "@/components/saas/agents/tools/CreatePythonToolDialog";
+import { OverridePrebuiltToolDialog } from "@/components/saas/agents/tools/OverridePrebuiltToolDialog";
+import { PrebuiltToolsPickerDialog } from "@/components/saas/agents/tools/PrebuiltToolsPickerDialog";
+import { PrebuiltToolUiPreviewDialog } from "@/components/saas/agents/tools/PrebuiltToolUiPreviewDialog";
 import type {
 	AgentConfigDocument,
 	ToolsByPhaseConfig,
@@ -33,6 +49,7 @@ const PHASES: { value: ToolPhase; label: string }[] = [
 const TOOL_CATEGORIES = [
 	{ id: "api" as const, label: "API", icon: CodeIcon },
 	{ id: "function" as const, label: "Function", icon: FunctionSquareIcon },
+	{ id: "pre-built" as const, label: "Pre-built", icon: WrenchIcon },
 ];
 
 const BUILTIN_TOOLS = [
@@ -77,6 +94,8 @@ function ToolToggleRow({
 	actions,
 	disabled,
 	disabledHint,
+	hintDescription,
+	hintFeature,
 }: {
 	label: string;
 	description?: string;
@@ -85,6 +104,8 @@ function ToolToggleRow({
 	actions?: React.ReactNode;
 	disabled?: boolean;
 	disabledHint?: string;
+	hintDescription?: string;
+	hintFeature?: OutputFeatureKey;
 }) {
 	return (
 		<div
@@ -97,24 +118,44 @@ function ToolToggleRow({
 						: "border-border/80 bg-background",
 			)}
 		>
-			<button
-				type="button"
-				onClick={onToggle}
-				disabled={disabled}
-				className="min-w-0 flex-1 text-left disabled:cursor-not-allowed"
-			>
-				<p className="text-sm font-medium">{label}</p>
-				{description ? (
-					<p className="text-xs text-muted-foreground capitalize">
-						{description}
-					</p>
+			<div className="min-w-0 flex-1">
+				<div className="flex items-center gap-1">
+					<button
+						type="button"
+						onClick={onToggle}
+						disabled={disabled}
+						className="min-w-0 truncate text-left text-sm font-medium disabled:cursor-not-allowed"
+					>
+						{label}
+					</button>
+					{(hintDescription || hintFeature) && (
+						<FeatureOutputHint
+							label={label}
+							description={hintDescription}
+							feature={hintFeature}
+						/>
+					)}
+				</div>
+				{description || (disabled && disabledHint) ? (
+					<button
+						type="button"
+						onClick={onToggle}
+						disabled={disabled}
+						className="mt-0 block w-full text-left disabled:cursor-not-allowed"
+					>
+						{description ? (
+							<p className="text-xs text-muted-foreground capitalize">
+								{description}
+							</p>
+						) : null}
+						{disabled && disabledHint ? (
+							<p className="mt-0.5 text-xs text-muted-foreground normal-case">
+								{disabledHint}
+							</p>
+						) : null}
+					</button>
 				) : null}
-				{disabled && disabledHint ? (
-					<p className="mt-0.5 text-xs text-muted-foreground normal-case">
-						{disabledHint}
-					</p>
-				) : null}
-			</button>
+			</div>
 			<div className="flex shrink-0 items-center gap-2">
 				{actions}
 				<button
@@ -146,6 +187,12 @@ export function ToolsPhasePanel({
 	const [activePhase, setActivePhase] = React.useState<ToolPhase>("on_call");
 	const [apiDialogOpen, setApiDialogOpen] = React.useState(false);
 	const [pythonDialogOpen, setPythonDialogOpen] = React.useState(false);
+	const [prebuiltPickerOpen, setPrebuiltPickerOpen] = React.useState(false);
+	const [overrideKey, setOverrideKey] =
+		React.useState<PrebuiltToolKey | null>(null);
+	const [previewKey, setPreviewKey] = React.useState<PrebuiltToolKey | null>(
+		null,
+	);
 	const [editingTool, setEditingTool] = React.useState<ToolDefinition | null>(
 		null,
 	);
@@ -153,6 +200,11 @@ export function ToolsPhasePanel({
 	const createTool = useCreateToolMutation(organizationId, agentId);
 	const updateTool = useUpdateToolMutation(organizationId, agentId);
 	const isToolMutationPending = createTool.isPending || updateTool.isPending;
+
+	const prebuiltTools = config.prebuilt_tools ?? {};
+	const enabledPrebuiltKeys = PREBUILT_TOOL_CATALOG.filter((item) =>
+		isPrebuiltToolEnabled(prebuiltTools, item.key),
+	).map((item) => item.key);
 
 	function updatePhaseTools(
 		phase: ToolPhase,
@@ -180,6 +232,38 @@ export function ToolsPhasePanel({
 		});
 	}
 
+	function updatePrebuiltTool(key: PrebuiltToolKey, enabled: boolean) {
+		const nextPrebuilt = setPrebuiltToolEnabled(
+			prebuiltTools,
+			key,
+			enabled,
+		);
+		const session_modalities = syncSessionModalitiesFromPrebuiltTools(
+			config.session_modalities as unknown as Record<string, unknown>,
+			nextPrebuilt,
+		) as AgentConfigDocument["session_modalities"];
+		onConfigChange({
+			prebuilt_tools: nextPrebuilt,
+			session_modalities,
+		});
+	}
+
+	function savePrebuiltOverride(override: {
+		name: string;
+		description: string;
+		script: string;
+	}) {
+		if (!overrideKey) {
+			return;
+		}
+		const nextPrebuilt = setPrebuiltToolOverride(
+			prebuiltTools,
+			overrideKey,
+			override,
+		);
+		onConfigChange({ prebuilt_tools: nextPrebuilt });
+	}
+
 	async function handleSubmitTool(input: ToolCreateInput) {
 		if (editingTool) {
 			return updateTool.mutateAsync({
@@ -201,6 +285,10 @@ export function ToolsPhasePanel({
 		}
 		if (categoryId === "function") {
 			setPythonDialogOpen(true);
+		}
+		if (categoryId === "pre-built") {
+			setActivePhase("on_call");
+			setPrebuiltPickerOpen(true);
 		}
 	}
 
@@ -232,8 +320,8 @@ export function ToolsPhasePanel({
 			<div className="border-b px-4 py-4 md:px-5">
 				<h3 className="text-sm font-semibold">Agent tools</h3>
 				<p className="mt-0.5 text-xs text-muted-foreground">
-					Enable tools for this agent and add API or Python functions
-					per call phase.
+					Enable tools for this agent and add API, Python, or prebuilt
+					session tools per call phase.
 				</p>
 			</div>
 
@@ -262,8 +350,12 @@ export function ToolsPhasePanel({
 							config.tools_by_phase[phase.value],
 						);
 						const hasBuiltinSection = phase.value === "on_call";
+						const hasPrebuiltSection = phase.value === "on_call";
 						const hasAnyTools =
-							hasBuiltinSection || orgTools.length > 0;
+							hasBuiltinSection ||
+							(hasPrebuiltSection &&
+								enabledPrebuiltKeys.length > 0) ||
+							orgTools.length > 0;
 
 						return (
 							<TabsContent
@@ -280,7 +372,8 @@ export function ToolsPhasePanel({
 												</div>
 												<p className="text-sm text-muted-foreground">
 													No tools yet. Create an API
-													or Python tool from the
+													or Python tool, or add a
+													prebuilt tool from the
 													panel.
 												</p>
 											</div>
@@ -324,6 +417,89 @@ export function ToolsPhasePanel({
 																					key
 																				],
 																			)
+																		}
+																	/>
+																);
+															},
+														)
+													: null}
+												{hasPrebuiltSection
+													? enabledPrebuiltKeys.map(
+															(key) => {
+																const catalog =
+																	getPrebuiltCatalogItem(
+																		key,
+																	);
+																const entry =
+																	prebuiltTools[
+																		key
+																	];
+																const label =
+																	entry?.name?.trim() ||
+																	catalog.label;
+																const hasOverride =
+																	Boolean(
+																		entry?.name ||
+																			entry?.description ||
+																			entry?.script,
+																	);
+																return (
+																	<ToolToggleRow
+																		key={
+																			key
+																		}
+																		label={
+																			label
+																		}
+																		description={
+																			hasOverride
+																				? "Pre-built · overridden"
+																				: "Pre-built"
+																		}
+																		hintDescription={
+																			catalog.summary
+																		}
+																		hintFeature={
+																			catalog.featureOutput as
+																				| OutputFeatureKey
+																				| undefined
+																		}
+																		enabled
+																		onToggle={() =>
+																			updatePrebuiltTool(
+																				key,
+																				false,
+																			)
+																		}
+																		actions={
+																			<>
+																				<button
+																					type="button"
+																					title="Preview UI"
+																					aria-label={`Preview ${label} UI`}
+																					className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+																					onClick={() =>
+																						setPreviewKey(
+																							key,
+																						)
+																					}
+																				>
+																					<EyeIcon className="size-3.5" />
+																				</button>
+																				<button
+																					type="button"
+																					title="Override"
+																					aria-label={`Override ${label}`}
+																					className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+																					onClick={() =>
+																						setOverrideKey(
+																							key,
+																						)
+																					}
+																				>
+																					<PencilIcon className="size-3.5" />
+																				</button>
+																			</>
 																		}
 																	/>
 																);
@@ -417,6 +593,34 @@ export function ToolsPhasePanel({
 				tool={editingTool?.tool_type === "python" ? editingTool : null}
 				onSubmit={handleSubmitTool}
 				isPending={isToolMutationPending}
+			/>
+			<PrebuiltToolsPickerDialog
+				open={prebuiltPickerOpen}
+				onOpenChange={setPrebuiltPickerOpen}
+				prebuiltTools={prebuiltTools}
+				onToggle={updatePrebuiltTool}
+			/>
+			<OverridePrebuiltToolDialog
+				open={overrideKey != null}
+				onOpenChange={(open) => {
+					if (!open) {
+						setOverrideKey(null);
+					}
+				}}
+				toolKey={overrideKey}
+				entry={
+					overrideKey ? (prebuiltTools[overrideKey] ?? null) : null
+				}
+				onSave={savePrebuiltOverride}
+			/>
+			<PrebuiltToolUiPreviewDialog
+				open={previewKey != null}
+				onOpenChange={(open) => {
+					if (!open) {
+						setPreviewKey(null);
+					}
+				}}
+				toolKey={previewKey}
 			/>
 		</div>
 	);

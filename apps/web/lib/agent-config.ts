@@ -1,4 +1,12 @@
 import {
+	migrateModalitiesToPrebuiltTools,
+	normalizePrebuiltTools,
+	type PrebuiltToolEntry as SharedPrebuiltToolEntry,
+	type PrebuiltToolKey as SharedPrebuiltToolKey,
+	type PrebuiltToolsConfig as SharedPrebuiltToolsConfig,
+	syncSessionModalitiesFromPrebuiltTools,
+} from "@repo/api/modules/tools/lib/prebuilt-tools";
+import {
 	createDefaultPostProcessingConfig,
 	type PostProcessingConfig,
 	resolvePostProcessingConfig,
@@ -152,7 +160,7 @@ export type AgentVariableDefinition = {
 
 export type SessionTrackRequirement = "mandatory" | "optional";
 
-export type SessionLocationTracking = "disabled" | "optional" | "mandatory";
+export type SessionLocationTracking = "disabled" | "mandatory";
 
 export type SessionCallType = "phone" | "web" | "both";
 
@@ -174,9 +182,17 @@ export type SessionOtpInputConfig = {
 	enabled: boolean;
 };
 
+export type SessionAadhaarOtpInputConfig = {
+	enabled: boolean;
+};
+
 export type SessionConfirmationInputConfig = {
 	enabled: boolean;
 };
+
+export type PrebuiltToolKey = SharedPrebuiltToolKey;
+export type PrebuiltToolEntry = SharedPrebuiltToolEntry;
+export type PrebuiltToolsConfig = SharedPrebuiltToolsConfig;
 
 export type SessionMemoryTestConfig = {
 	enabled: boolean;
@@ -198,6 +214,8 @@ export type SessionModalitiesConfig = {
 	memory: boolean;
 	proctoring: SessionProctoringConfig;
 	otp_input: SessionOtpInputConfig;
+	/** Agent can open Aadhaar eKYC OTP via RPC (independent of generic OTP). */
+	aadhaar_otp_input: SessionAadhaarOtpInputConfig;
 	/** Agent can open an on-screen checkbox confirmation via RPC. */
 	confirmation_input: SessionConfirmationInputConfig;
 	/** Agent can open a timed image-encoding memory test via RPC. */
@@ -205,8 +223,8 @@ export type SessionModalitiesConfig = {
 	/** Agent can open a clock-drawing canvas via RPC. */
 	drawing_test: SessionDrawingTestConfig;
 	/**
-	 * Browser geolocation before join: disabled (hidden), optional (can skip),
-	 * or mandatory (must grant to start).
+	 * Browser geolocation before join: disabled (hidden) or mandatory
+	 * (must grant to start).
 	 */
 	location_tracking: SessionLocationTracking;
 	/** After-call analysis: user-defined sections over session outputs. */
@@ -251,6 +269,11 @@ export type AgentConfigDocument = {
 	};
 	session_modalities: SessionModalitiesConfig;
 	tools: string[];
+	/**
+	 * Session UI + RPC tools (face/id/body capture, OTP, cognition, etc.).
+	 * Enabling a tool auto-syncs the matching session_modalities UI flags.
+	 */
+	prebuilt_tools: PrebuiltToolsConfig;
 	tools_config: {
 		end_call: boolean;
 		reschedule: boolean;
@@ -447,6 +470,9 @@ export function createDefaultAgentConfig(): AgentConfigDocument {
 			otp_input: {
 				enabled: false,
 			},
+			aadhaar_otp_input: {
+				enabled: false,
+			},
 			confirmation_input: {
 				enabled: false,
 			},
@@ -460,6 +486,7 @@ export function createDefaultAgentConfig(): AgentConfigDocument {
 			post_processing: createDefaultPostProcessingConfig(),
 		},
 		tools: [],
+		prebuilt_tools: {},
 		tools_config: {
 			end_call: true,
 			reschedule: false,
@@ -582,53 +609,76 @@ export function normalizeAgentConfig(
 					: defaults.background_audio.clip),
 		},
 		call_ending: { ...defaults.call_ending, ...(c.call_ending ?? {}) },
-		session_modalities: {
-			...defaults.session_modalities,
-			...(c.session_modalities ?? {}),
-			proctoring: {
-				...defaults.session_modalities.proctoring,
-				...(c.session_modalities?.proctoring ?? {}),
-				body_capture_interval_seconds: (() => {
-					const raw =
-						c.session_modalities?.proctoring
-							?.body_capture_interval_seconds ??
-						defaults.session_modalities.proctoring
-							.body_capture_interval_seconds;
-					return Math.min(
-						30,
-						Math.max(2, Math.round(Number(raw) || 5)),
-					);
-				})(),
-			},
-			otp_input: {
-				...defaults.session_modalities.otp_input,
-				...(c.session_modalities?.otp_input ?? {}),
-			},
-			confirmation_input: {
-				...defaults.session_modalities.confirmation_input,
-				...(c.session_modalities?.confirmation_input ?? {}),
-			},
-			memory_test: {
-				...defaults.session_modalities.memory_test,
-				...(c.session_modalities?.memory_test ?? {}),
-			},
-			drawing_test: {
-				...defaults.session_modalities.drawing_test,
-				...(c.session_modalities?.drawing_test ?? {}),
-			},
-			location_tracking:
-				c.session_modalities?.location_tracking === "optional" ||
-				c.session_modalities?.location_tracking === "mandatory" ||
-				c.session_modalities?.location_tracking === "disabled"
-					? c.session_modalities.location_tracking
-					: defaults.session_modalities.location_tracking,
-			// Also maps configs saved before user-defined sections onto presets.
-			post_processing: c.session_modalities?.post_processing
-				? resolvePostProcessingConfig(
-						c.session_modalities.post_processing,
-					)
-				: defaults.session_modalities.post_processing,
-		},
+		session_modalities: (() => {
+			const prebuilt = migrateModalitiesToPrebuiltTools(
+				normalizePrebuiltTools(c.prebuilt_tools),
+				(c.session_modalities ?? null) as Record<
+					string,
+					unknown
+				> | null,
+			);
+			const base = {
+				...defaults.session_modalities,
+				...(c.session_modalities ?? {}),
+				proctoring: {
+					...defaults.session_modalities.proctoring,
+					...(c.session_modalities?.proctoring ?? {}),
+					body_capture_interval_seconds: (() => {
+						const raw =
+							c.session_modalities?.proctoring
+								?.body_capture_interval_seconds ??
+							defaults.session_modalities.proctoring
+								.body_capture_interval_seconds;
+						return Math.min(
+							30,
+							Math.max(2, Math.round(Number(raw) || 5)),
+						);
+					})(),
+				},
+				otp_input: {
+					...defaults.session_modalities.otp_input,
+					...(c.session_modalities?.otp_input ?? {}),
+				},
+				aadhaar_otp_input: {
+					...defaults.session_modalities.aadhaar_otp_input,
+					...(c.session_modalities?.aadhaar_otp_input ?? {}),
+				},
+				confirmation_input: {
+					...defaults.session_modalities.confirmation_input,
+					...(c.session_modalities?.confirmation_input ?? {}),
+				},
+				memory_test: {
+					...defaults.session_modalities.memory_test,
+					...(c.session_modalities?.memory_test ?? {}),
+				},
+				drawing_test: {
+					...defaults.session_modalities.drawing_test,
+					...(c.session_modalities?.drawing_test ?? {}),
+				},
+				location_tracking:
+					c.session_modalities?.location_tracking === "mandatory" ||
+					// Legacy "optional" becomes mandatory (location was requested).
+					c.session_modalities?.location_tracking === "optional"
+						? "mandatory"
+						: c.session_modalities?.location_tracking === "disabled"
+							? "disabled"
+							: defaults.session_modalities.location_tracking,
+				// Also maps configs saved before user-defined sections onto presets.
+				post_processing: c.session_modalities?.post_processing
+					? resolvePostProcessingConfig(
+							c.session_modalities.post_processing,
+						)
+					: defaults.session_modalities.post_processing,
+			};
+			return syncSessionModalitiesFromPrebuiltTools(
+				base as unknown as Record<string, unknown>,
+				prebuilt,
+			) as typeof base;
+		})(),
+		prebuilt_tools: migrateModalitiesToPrebuiltTools(
+			normalizePrebuiltTools(c.prebuilt_tools),
+			(c.session_modalities ?? null) as Record<string, unknown> | null,
+		),
 		tools_config: { ...defaults.tools_config, ...(c.tools_config ?? {}) },
 		before_session_start: {
 			...defaults.before_session_start,

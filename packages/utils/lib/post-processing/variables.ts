@@ -132,6 +132,30 @@ export const OUTPUT_VARIABLES: readonly OutputVariable[] = [
 		feature: "memory",
 	},
 	{
+		name: "proctoring_events",
+		label: "Proctoring events",
+		kind: "json",
+		description:
+			"Camera proctoring violations and related signals from the session (type, action, time, details).",
+		feature: "proctoring",
+	},
+	{
+		name: "proactive_interventions",
+		label: "Proactive interventions",
+		kind: "json",
+		description:
+			"Proctoring events that triggered an agent reply (action say or generate_reply).",
+		feature: "proactive_response",
+	},
+	{
+		name: "location",
+		label: "Session location",
+		kind: "json",
+		description:
+			"Browser geolocation captured once in the prejoin lobby (latitude, longitude, accuracy, capturedAt).",
+		feature: "location_tracking",
+	},
+	{
 		name: "id_card_image",
 		label: "ID card image",
 		kind: "image",
@@ -227,8 +251,10 @@ export type FeatureOutputs = {
 };
 
 const FEATURE_NOTES: Partial<Record<OutputFeatureKey, string>> = {
-	proctoring: "Violations are shown live and are not saved to the session.",
-	proactive_response: "Interventions are not saved to the session.",
+	proctoring:
+		"Violations are toasted live and saved as session events for post-processing.",
+	proactive_response:
+		"When enabled, violations can trigger agent replies; those interventions are saved with the events.",
 	otp_input:
 		"The entered code is not saved. Aadhaar eKYC is saved only when the Aadhaar OTP flow is used.",
 	confirmation_input:
@@ -236,7 +262,8 @@ const FEATURE_NOTES: Partial<Record<OutputFeatureKey, string>> = {
 	memory_test:
 		"Uploads memory-test.json with the images shown during encoding. Verbal recall is scored from the transcript in post-processing.",
 	drawing_test: "Uploads clock-drawing.png when the candidate submits.",
-	location_tracking: "Coordinates are not saved to the session.",
+	location_tracking:
+		"Coordinates are saved once on the session when the candidate grants location in the lobby.",
 	recording: "Requires session recording to be enabled.",
 };
 
@@ -299,10 +326,7 @@ export function isOutputFeatureEnabled(
 		case "drawing_test":
 			return asRecord(modalities.drawing_test).enabled === true;
 		case "location_tracking":
-			return (
-				modalities.location_tracking === "optional" ||
-				modalities.location_tracking === "mandatory"
-			);
+			return modalities.location_tracking === "mandatory";
 	}
 }
 

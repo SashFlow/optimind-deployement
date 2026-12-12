@@ -13,7 +13,12 @@ import {
 import { Switch } from "@repo/ui/switch";
 import { Textarea } from "@repo/ui/textarea";
 import type { OutputFeatureKey } from "@repo/utils";
-import { BellOffIcon, ClockIcon, TriangleAlertIcon } from "lucide-react";
+import {
+	BellOffIcon,
+	ClockIcon,
+	GlobeIcon,
+	TriangleAlertIcon,
+} from "lucide-react";
 import * as React from "react";
 import { ConfigureRadioCard } from "@/components/saas/agents/configure/ConfigureRadioCard";
 import { FeatureOutputHint } from "@/components/saas/agents/configure/FeatureOutputHint";
@@ -28,7 +33,10 @@ import {
 	useTimezonesQuery,
 } from "@/services/api/hooks";
 
+const NONE_VALUE = "none";
+
 const DURATION_OPTIONS = [
+	{ value: NONE_VALUE, label: "None" },
 	{ value: "240", label: "4 minutes" },
 	{ value: "300", label: "5 minutes" },
 	{ value: "480", label: "8 minutes" },
@@ -36,11 +44,20 @@ const DURATION_OPTIONS = [
 ];
 
 const INACTIVITY_OPTIONS = [
+	{ value: NONE_VALUE, label: "None" },
 	{ value: "5", label: "5 seconds" },
 	{ value: "10", label: "10 seconds" },
 	{ value: "20", label: "20 seconds" },
 	{ value: "30", label: "30 seconds" },
 ];
+
+function secondsSelectValue(value: number | null | undefined): string {
+	return value == null ? NONE_VALUE : String(value);
+}
+
+function parseSecondsSelectValue(value: string): number | null {
+	return value === NONE_VALUE ? null : Number(value);
+}
 
 type CallSessionSectionProps = {
 	config: AgentConfigDocument;
@@ -84,13 +101,17 @@ function ToggleField({
 		<div className="space-y-3 border-b py-3 last:border-b-0">
 			<div className="flex items-start justify-between gap-4">
 				<div className="min-w-0 flex-1">
-					<p className="text-sm font-medium">{label}</p>
+					<div className="flex items-center gap-1.5">
+						<p className="text-sm font-medium">{label}</p>
+						{output ? (
+							<FeatureOutputHint label={label} feature={output} />
+						) : null}
+					</div>
 					{description ? (
 						<p className="mt-0.5 text-xs text-muted-foreground">
 							{description}
 						</p>
 					) : null}
-					{output ? <FeatureOutputHint feature={output} /> : null}
 				</div>
 				<Switch
 					checked={checked}
@@ -116,19 +137,21 @@ export function CallSessionSection({
 	);
 	const durationOptions = anamDurationLimited
 		? DURATION_OPTIONS.filter(
-				(opt) => Number(opt.value) <= ANAM_AVATAR_MAX_DURATION_SECONDS,
+				(opt) =>
+					opt.value !== NONE_VALUE &&
+					Number(opt.value) <= ANAM_AVATAR_MAX_DURATION_SECONDS,
 			)
 		: DURATION_OPTIONS;
 
-	const maxDuration = String(
-		anamDurationLimited
-			? Math.min(
+	const maxDuration = anamDurationLimited
+		? String(
+				Math.min(
 					config.call_ending.max_duration_seconds ??
 						ANAM_AVATAR_MAX_DURATION_SECONDS,
 					ANAM_AVATAR_MAX_DURATION_SECONDS,
-				)
-			: (config.call_ending.max_duration_seconds ?? "480"),
-	);
+				),
+			)
+		: secondsSelectValue(config.call_ending.max_duration_seconds);
 
 	React.useEffect(() => {
 		if (!anamDurationLimited) {
@@ -144,11 +167,11 @@ export function CallSessionSection({
 			});
 		}
 	}, [anamDurationLimited, config.call_ending.max_duration_seconds]);
-	const inactivityWarning = String(
-		config.call_ending.inactivity_warning_seconds ?? "20",
+	const inactivityWarning = secondsSelectValue(
+		config.call_ending.inactivity_warning_seconds,
 	);
-	const inactivityEnd = String(
-		config.call_ending.inactivity_end_seconds ?? "25",
+	const inactivityEnd = secondsSelectValue(
+		config.call_ending.inactivity_end_seconds,
 	);
 
 	function addKeywords() {
@@ -358,69 +381,17 @@ export function CallSessionSection({
 							/>
 						</div>
 					</ToggleField>
-					<ToggleField
-						label="ID verification"
-						output="id_verification"
-						description="Allow the agent to request ID card capture during the session (via a tool call). Independent of proctoring."
-						checked={
-							config.session_modalities.proctoring.id_verification
-						}
-						onCheckedChange={(id_verification) =>
-							onConfigChange({
-								session_modalities: {
-									...config.session_modalities,
-									proctoring: {
-										...config.session_modalities.proctoring,
-										id_verification,
-									},
-								},
-							})
-						}
-					/>
-					<ToggleField
-						label="Face verification"
-						output="face_verification"
-						description="Allow the agent to request face capture during the session (via a tool call). Independent of proctoring."
-						checked={
-							config.session_modalities.proctoring
-								.face_verification === true
-						}
-						onCheckedChange={(face_verification) =>
-							onConfigChange({
-								session_modalities: {
-									...config.session_modalities,
-									proctoring: {
-										...config.session_modalities.proctoring,
-										face_verification,
-									},
-								},
-							})
-						}
-					/>
-					<ToggleField
-						label="Body verification"
-						output="body_verification"
-						description="Allow the agent to request body capture during the session (via a tool call). Sends framing tips to the agent while scanning. Independent of proctoring."
-						checked={
-							config.session_modalities.proctoring
-								.body_verification === true
-						}
-						onCheckedChange={(body_verification) =>
-							onConfigChange({
-								session_modalities: {
-									...config.session_modalities,
-									proctoring: {
-										...config.session_modalities.proctoring,
-										body_verification,
-									},
-								},
-							})
-						}
-					>
-						<div className="space-y-2">
-							<Label className="text-sm font-medium">
-								Framing context interval (seconds)
-							</Label>
+					{config.session_modalities.proctoring.body_verification ? (
+						<div className="space-y-2 border-b py-3">
+							<div className="flex items-center gap-1.5">
+								<Label className="text-sm font-medium">
+									Body framing context interval (seconds)
+								</Label>
+								<FeatureOutputHint
+									label="Body framing context interval"
+									feature="body_verification"
+								/>
+							</div>
 							<Input
 								type="number"
 								min={2}
@@ -457,131 +428,30 @@ export function CallSessionSection({
 								}}
 							/>
 							<p className="text-xs text-muted-foreground">
-								How often to send body framing guidance to the
-								agent while capture is active (2–30 seconds).
+								How often to send body framing guidance while
+								Body Capture is active (2–30 seconds).
 							</p>
 						</div>
-					</ToggleField>
+					) : null}
 					<ToggleField
-						label="OTP input"
-						output="otp_input"
-						description="Allow the agent to open an OTP entry popover during the session (via a tool call)."
+						label="Location tracking"
+						output="location_tracking"
+						description="Require browser location permission in the prejoin lobby before the call starts. Coordinates are sent once with session metadata."
 						checked={
-							config.session_modalities.otp_input?.enabled ===
-							true
+							config.session_modalities.location_tracking ===
+							"mandatory"
 						}
 						onCheckedChange={(enabled) =>
 							onConfigChange({
 								session_modalities: {
 									...config.session_modalities,
-									otp_input: {
-										enabled,
-									},
+									location_tracking: enabled
+										? "mandatory"
+										: "disabled",
 								},
 							})
 						}
 					/>
-					<ToggleField
-						label="Confirmation input"
-						output="confirmation_input"
-						description="Allow the agent to open a checkbox confirmation (“I accept”) for answers or declarations via a tool call."
-						checked={
-							config.session_modalities.confirmation_input
-								?.enabled === true
-						}
-						onCheckedChange={(enabled) =>
-							onConfigChange({
-								session_modalities: {
-									...config.session_modalities,
-									confirmation_input: {
-										enabled,
-									},
-								},
-							})
-						}
-					/>
-					<ToggleField
-						label="Memory test"
-						output="memory_test"
-						description="Allow the agent to show a timed image grid for the candidate to remember (encoding), then ask for verbal recall later."
-						checked={
-							config.session_modalities.memory_test?.enabled ===
-							true
-						}
-						onCheckedChange={(enabled) =>
-							onConfigChange({
-								session_modalities: {
-									...config.session_modalities,
-									memory_test: {
-										enabled,
-									},
-								},
-							})
-						}
-					/>
-					<ToggleField
-						label="Drawing test"
-						output="drawing_test"
-						description="Allow the agent to open a canvas so the candidate can draw a wall clock for cognitive assessment."
-						checked={
-							config.session_modalities.drawing_test?.enabled ===
-							true
-						}
-						onCheckedChange={(enabled) =>
-							onConfigChange({
-								session_modalities: {
-									...config.session_modalities,
-									drawing_test: {
-										enabled,
-									},
-								},
-							})
-						}
-					/>
-					<div className="space-y-2 border-b py-3 last:border-b-0">
-						<Label className="text-sm font-medium">
-							Location tracking
-						</Label>
-						<p className="text-xs text-muted-foreground">
-							Ask for browser location permission in the prejoin
-							lobby before the call starts. Coordinates are sent
-							once with session metadata.
-						</p>
-						<FeatureOutputHint feature="location_tracking" />
-						<Select
-							value={
-								config.session_modalities.location_tracking ??
-								"disabled"
-							}
-							onValueChange={(value) =>
-								value &&
-								onConfigChange({
-									session_modalities: {
-										...config.session_modalities,
-										location_tracking: value as
-											| "disabled"
-											| "optional"
-											| "mandatory",
-									},
-								})
-							}
-						>
-							<SelectTrigger className="w-full bg-background">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="disabled">
-									Disabled
-								</SelectItem>
-								<SelectItem value="optional">
-									Optional
-								</SelectItem>
-								<SelectItem value="mandatory">
-									Mandatory
-								</SelectItem>
-							</SelectContent>
-						</Select>
-					</div>
 				</div>
 			</div>
 
@@ -602,7 +472,8 @@ export function CallSessionSection({
 								onConfigChange({
 									call_ending: {
 										...config.call_ending,
-										max_duration_seconds: Number(value),
+										max_duration_seconds:
+											parseSecondsSelectValue(value),
 									},
 								})
 							}
@@ -645,6 +516,9 @@ export function CallSessionSection({
 							}
 							placeholder="Select timezone"
 							isLoading={timezonesQuery.isLoading}
+							icon={
+								<GlobeIcon className="size-4 shrink-0 text-muted-foreground" />
+							}
 						/>
 					</div>
 					<div className="space-y-2">
@@ -659,7 +533,7 @@ export function CallSessionSection({
 									call_ending: {
 										...config.call_ending,
 										inactivity_warning_seconds:
-											Number(value),
+											parseSecondsSelectValue(value),
 									},
 								})
 							}
@@ -691,7 +565,8 @@ export function CallSessionSection({
 								onConfigChange({
 									call_ending: {
 										...config.call_ending,
-										inactivity_end_seconds: Number(value),
+										inactivity_end_seconds:
+											parseSecondsSelectValue(value),
 									},
 								})
 							}

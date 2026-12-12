@@ -9,7 +9,6 @@ import {
 	type DataCollectionFieldsEditorHandle,
 } from "@/components/saas/agents/configure/DataCollectionFieldsEditor";
 import { McpServersEditor } from "@/components/saas/agents/configure/McpServersEditor";
-import { PostProcessingSectionsEditor } from "@/components/saas/agents/configure/PostProcessingSectionsEditor";
 import {
 	VariablesEditor,
 	type VariablesEditorHandle,
@@ -153,55 +152,6 @@ export function AdvancedSection({
 						mcp={config.mcp}
 						onChange={(mcp) => onConfigChange({ mcp })}
 					/>
-				</ConfigureSectionToggle>
-			</div>
-
-			<div className="px-4 py-4 md:px-5">
-				<ConfigureSectionToggle
-					title="Post Processing"
-					description="After a call ends, analyse the session's outputs (transcript, recordings, captures) in sections you define. Each section becomes part of the session report."
-					checked={
-						config.session_modalities.post_processing.enabled ===
-						true
-					}
-					onCheckedChange={(enabled) =>
-						onConfigChange({
-							session_modalities: {
-								...config.session_modalities,
-								post_processing: {
-									...config.session_modalities
-										.post_processing,
-									enabled,
-								},
-							},
-						})
-					}
-				>
-					<div className="space-y-4">
-						<p className="text-xs text-muted-foreground">
-							Uses model{" "}
-							<code className="rounded bg-muted px-1 py-0.5 text-[11px]">
-								{
-									config.session_modalities.post_processing
-										.model
-								}
-							</code>
-							. Results appear on the session dashboard with a
-							downloadable PDF report.
-						</p>
-						<PostProcessingSectionsEditor
-							value={config.session_modalities.post_processing}
-							onChange={(post_processing) =>
-								onConfigChange({
-									session_modalities: {
-										...config.session_modalities,
-										post_processing,
-									},
-								})
-							}
-							agentConfig={config}
-						/>
-					</div>
 				</ConfigureSectionToggle>
 			</div>
 		</div>

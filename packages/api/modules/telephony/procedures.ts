@@ -188,7 +188,7 @@ export const provisionInboundSip = protectedProcedure
 			organizationId: input.organizationId,
 			name: input.name,
 			direction: "INBOUND",
-			livekitTrunkId: livekitTrunk.sipTrunkId,
+			rtcTrunkId: livekitTrunk.sipTrunkId,
 			plivoTrunkId: plivoTrunk.trunk_id,
 			plivoUriId: uri.uri_uuid,
 			numbers: input.numbers,
@@ -261,7 +261,7 @@ export const provisionOutboundSip = protectedProcedure
 			organizationId: input.organizationId,
 			name: input.name,
 			direction: "OUTBOUND",
-			livekitTrunkId: livekitTrunk.sipTrunkId,
+			rtcTrunkId: livekitTrunk.sipTrunkId,
 			plivoTrunkId: plivoTrunk.trunk_id,
 			plivoCredentialId: credential.credential_uuid,
 			authUsername: input.authUsername,
@@ -322,8 +322,8 @@ export const createDispatch = protectedProcedure
 		let trunkIds: string[] | undefined;
 		if (input.sipTrunkId) {
 			const trunk = await getSipTrunkById(input.sipTrunkId);
-			if (trunk?.livekitTrunkId) {
-				trunkIds = [trunk.livekitTrunkId];
+			if (trunk?.rtcTrunkId) {
+				trunkIds = [trunk.rtcTrunkId];
 			}
 		}
 
@@ -340,7 +340,7 @@ export const createDispatch = protectedProcedure
 			sipTrunkId: input.sipTrunkId,
 			agentId: input.agentId,
 			campaignId: input.campaignId,
-			livekitDispatchRuleId: remote.sipDispatchRuleId,
+			rtcDispatchRuleId: remote.sipDispatchRuleId,
 			roomPrefix: input.roomPrefix,
 			ruleConfig: { agentName: input.agentName },
 		});
@@ -390,11 +390,11 @@ export const deleteRule = protectedProcedure
 			throw new ORPCError("NOT_FOUND");
 		}
 		await requireOrgMembership(rule.organizationId, context.user.id);
-		if (rule.livekitDispatchRuleId) {
-			await deleteSipDispatchRule(rule.livekitDispatchRuleId);
+		if (rule.rtcDispatchRuleId) {
+			await deleteSipDispatchRule(rule.rtcDispatchRuleId);
 		}
 		await updateDispatchRule(input.id, {
-			livekitDispatchRuleId: null,
+			rtcDispatchRuleId: null,
 			metadata: { deleted: true },
 		});
 		await recordAudit({
@@ -406,7 +406,7 @@ export const deleteRule = protectedProcedure
 			resourceId: rule.id,
 			before: {
 				name: rule.name,
-				livekitDispatchRuleId: rule.livekitDispatchRuleId,
+				rtcDispatchRuleId: rule.rtcDispatchRuleId,
 			},
 		});
 		return { success: true };
@@ -478,13 +478,13 @@ export const startOutbound = protectedProcedure
 		let sipParticipant = null;
 		if (input.phoneNumber && input.sipTrunkId) {
 			const trunk = await getSipTrunkById(input.sipTrunkId);
-			if (!trunk?.livekitTrunkId) {
+			if (!trunk?.rtcTrunkId) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "SIP trunk missing LiveKit id",
 				});
 			}
 			sipParticipant = await createSipParticipant({
-				trunkId: trunk.livekitTrunkId,
+				trunkId: trunk.rtcTrunkId,
 				phoneNumber: input.phoneNumber,
 				roomName,
 			});
@@ -536,7 +536,7 @@ export const startEgress = protectedProcedure
 			campaignSessionId: input.campaignSessionId,
 			agentSessionId: input.agentSessionId,
 			agentId: input.agentId,
-			livekitEgressId: remote.egressId,
+			externalEgressId: remote.egressId,
 			roomName: input.roomName,
 			status: "ACTIVE",
 			startedAt: new Date(),
@@ -562,14 +562,14 @@ export const stopEgressJob = protectedProcedure
 		tags: ["Telephony"],
 		summary: "Stop egress",
 	})
-	.input(z.object({ id: z.string(), livekitEgressId: z.string() }))
+	.input(z.object({ id: z.string(), externalEgressId: z.string() }))
 	.handler(async ({ input, context }) => {
 		const existing = await getEgressJobById(input.id);
 		if (!existing) {
 			throw new ORPCError("NOT_FOUND");
 		}
 		await requireOrgMembership(existing.organizationId, context.user.id);
-		const remote = await stopEgress(input.livekitEgressId);
+		const remote = await stopEgress(input.externalEgressId);
 		const job = await updateEgressJob(input.id, { status: "COMPLETE" });
 		return { job, remote };
 	});
@@ -601,11 +601,11 @@ export const deleteTrunk = protectedProcedure
 			throw new ORPCError("NOT_FOUND");
 		}
 		await requireOrgMembership(trunk.organizationId, context.user.id);
-		if (trunk.livekitTrunkId) {
-			await deleteSipTrunk(trunk.livekitTrunkId);
+		if (trunk.rtcTrunkId) {
+			await deleteSipTrunk(trunk.rtcTrunkId);
 		}
 		await updateSipTrunk(input.id, {
-			livekitTrunkId: null,
+			rtcTrunkId: null,
 			metadata: { deleted: true },
 		});
 		await recordAudit({
@@ -618,7 +618,7 @@ export const deleteTrunk = protectedProcedure
 			before: {
 				name: trunk.name,
 				direction: trunk.direction,
-				livekitTrunkId: trunk.livekitTrunkId,
+				rtcTrunkId: trunk.rtcTrunkId,
 			},
 		});
 		return { success: true };

@@ -1,5 +1,6 @@
 "use client";
 import { authClient } from "@repo/auth/client";
+import { config } from "@repo/config";
 import { Button } from "@repo/ui/button";
 import { Card } from "@repo/ui/card";
 import {
@@ -12,14 +13,9 @@ import { FormItem } from "@repo/ui/form";
 import { Input } from "@repo/ui/input";
 import { Label } from "@repo/ui/label";
 import { PasswordInput } from "@repo/ui/password-input";
+import { Switch } from "@repo/ui/switch";
 import { useMutation } from "@tanstack/react-query";
-import {
-	ArrowRightIcon,
-	CheckIcon,
-	ShieldCheckIcon,
-	TabletSmartphoneIcon,
-	XIcon,
-} from "lucide-react";
+import { ArrowRightIcon, CheckIcon, ShieldCheckIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import QRCode from "react-qr-code";
@@ -41,6 +37,7 @@ export function TwoFactorBlock() {
 	const [totpCode, setTotpCode] = useState("");
 
 	const { data: accounts } = useUserAccountsQuery();
+	const isEnabled = Boolean(user?.twoFactorEnabled);
 
 	useEffect(() => {
 		setPassword("");
@@ -55,8 +52,9 @@ export function TwoFactorBlock() {
 		return url.searchParams.get("secret") || null;
 	}, [totpURI]);
 
-	const verifyPassword = async () => {
+	const openPasswordDialog = () => {
 		setDialogView("password");
+		setTotpCode("");
 		setDialogOpen(true);
 	};
 
@@ -140,7 +138,7 @@ export function TwoFactorBlock() {
 	const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
 		e.preventDefault();
 
-		if (user?.twoFactorEnabled) {
+		if (isEnabled) {
 			disableTwoFactorMutation.mutate();
 			return;
 		}
@@ -153,6 +151,10 @@ export function TwoFactorBlock() {
 		verifyTwoFactorMutation.mutate();
 	};
 
+	if (!config.auth.enableTwoFactor) {
+		return null;
+	}
+
 	if (!accounts?.some((account) => account.providerId === "credential")) {
 		return null;
 	}
@@ -162,27 +164,35 @@ export function TwoFactorBlock() {
 			title={t("settings.account.security.twoFactor.title")}
 			description={t("settings.account.security.twoFactor.description")}
 		>
-			{user?.twoFactorEnabled ? (
-				<div className="flex items-start flex-col gap-4">
-					<div className="flex items-center gap-1.5">
-						<ShieldCheckIcon className="size-6 text-green-500" />
-						<p className="text-sm text-foreground">
-							{t("settings.account.security.twoFactor.enabled")}
-						</p>
+			<div className="flex flex-col gap-3">
+				<div className="flex items-center justify-between gap-4">
+					<div className="flex min-w-0 items-center gap-2">
+						{isEnabled ? (
+							<>
+								<ShieldCheckIcon className="size-5 shrink-0 text-green-500" />
+								<p className="text-sm text-foreground">
+									{t(
+										"settings.account.security.twoFactor.enabled",
+									)}
+								</p>
+							</>
+						) : (
+							<p className="text-sm text-muted-foreground">
+								{t(
+									"settings.account.security.twoFactor.enable",
+								)}
+							</p>
+						)}
 					</div>
-					<Button variant="destructive" onClick={verifyPassword}>
-						<XIcon className="mr-1.5 size-4" />
-						{t("settings.account.security.twoFactor.disable")}
-					</Button>
+					<Switch
+						checked={isEnabled}
+						onCheckedChange={() => openPasswordDialog()}
+						aria-label={t(
+							"settings.account.security.twoFactor.title",
+						)}
+					/>
 				</div>
-			) : (
-				<div className="flex justify-start">
-					<Button variant="destructive" onClick={verifyPassword}>
-						<TabletSmartphoneIcon className="mr-1.5 size-4" />
-						{t("settings.account.security.twoFactor.enable")}
-					</Button>
-				</div>
-			)}
+			</div>
 
 			<Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
 				<DialogContent>
@@ -246,7 +256,7 @@ export function TwoFactorBlock() {
 									<QRCode title={totpURI} value={totpURI} />
 
 									{totpURISecret && (
-										<p className="text-xs text-muted-foreground text-center">
+										<p className="text-center text-muted-foreground text-xs">
 											{totpURISecret}
 										</p>
 									)}

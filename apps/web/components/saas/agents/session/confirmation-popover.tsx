@@ -28,6 +28,8 @@ export interface ConfirmationDialogProps {
 	submitting?: boolean;
 	onAccept: () => void;
 	onDecline: () => void;
+	/** Render card only (no fixed backdrop) for nested previews. */
+	embedded?: boolean;
 }
 
 /**
@@ -114,6 +116,7 @@ export function ConfirmationDialog({
 	submitting = false,
 	onAccept,
 	onDecline,
+	embedded = false,
 }: ConfirmationDialogProps) {
 	const parsed = useMemo(() => parseConfirmationPrompt(prompt), [prompt]);
 
@@ -123,6 +126,111 @@ export function ConfirmationDialog({
 			? null
 			: "Review the details below, then confirm to continue.");
 
+	const card = (
+		<div className="bg-background border-input/50 flex max-h-[min(90dvh,40rem)] w-full max-w-lg flex-col overflow-hidden rounded-lg border drop-shadow-md/3">
+			<div className="shrink-0 border-b border-input/40 px-5 pt-5 pb-3">
+				<h2 id="confirmation-title" className="text-lg font-semibold">
+					Please confirm
+				</h2>
+				{subtitle ? (
+					<p className="text-muted-foreground mt-1 text-sm leading-relaxed whitespace-pre-wrap">
+						{subtitle}
+					</p>
+				) : null}
+			</div>
+
+			<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
+				{parsed.raw ? (
+					<p className="text-muted-foreground text-sm leading-relaxed whitespace-pre-wrap">
+						{parsed.raw}
+					</p>
+				) : (
+					<div className="flex flex-col gap-3">
+						<ol className="flex flex-col gap-2.5">
+							{parsed.items.map((item) => (
+								<li
+									key={item.index}
+									className="bg-muted/30 border-input/40 rounded-md border px-3 py-2.5"
+								>
+									<div className="flex gap-2.5">
+										<span className="text-muted-foreground w-5 shrink-0 pt-0.5 text-xs font-medium tabular-nums">
+											{item.index}.
+										</span>
+										<div className="min-w-0 flex-1 space-y-1">
+											<p className="text-foreground text-sm leading-snug">
+												<span className="text-muted-foreground mr-1.5 text-xs font-semibold tracking-wide uppercase">
+													Q
+												</span>
+												{item.question}
+											</p>
+											<p className="text-muted-foreground text-sm leading-snug">
+												<span className="text-foreground/70 mr-1.5 text-xs font-semibold tracking-wide uppercase">
+													A
+												</span>
+												{item.answer}
+											</p>
+										</div>
+									</div>
+								</li>
+							))}
+						</ol>
+
+						{parsed.outro ? (
+							<p className="text-foreground/80 text-sm leading-relaxed whitespace-pre-wrap">
+								{parsed.outro}
+							</p>
+						) : null}
+					</div>
+				)}
+			</div>
+
+			<div className="bg-background shrink-0 space-y-3 border-t border-input/40 px-5 pt-3 pb-5">
+				<label className="flex cursor-pointer items-start gap-3 rounded-md border border-input/60 bg-muted/20 p-3">
+					<Checkbox
+						checked={checked}
+						disabled={submitting}
+						onCheckedChange={(value) =>
+							onCheckedChange(value === true)
+						}
+						className="mt-0.5"
+						aria-labelledby="confirmation-accept-label"
+					/>
+					<span
+						id="confirmation-accept-label"
+						className="text-sm leading-snug"
+					>
+						{acceptLabel}
+					</span>
+				</label>
+
+				<div className="flex items-center justify-end gap-2">
+					<Button
+						type="button"
+						variant="outline"
+						disabled={submitting}
+						onClick={onDecline}
+					>
+						Decline
+					</Button>
+					<Button
+						type="button"
+						disabled={!checked || submitting}
+						onClick={onAccept}
+					>
+						{submitting && (
+							<Loader className="mr-2 size-4 animate-spin" />
+						)}
+						Confirm
+					</Button>
+				</div>
+			</div>
+		</div>
+	);
+
+	if (embedded) {
+		return card;
+	}
+
 	return (
 		<div
 			role="dialog"
@@ -130,107 +238,7 @@ export function ConfirmationDialog({
 			aria-labelledby="confirmation-title"
 			className="bg-background/80 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm"
 		>
-			<div className="bg-background border-input/50 flex max-h-[min(90dvh,40rem)] w-full max-w-lg flex-col overflow-hidden rounded-lg border drop-shadow-md/3">
-				<div className="shrink-0 border-b border-input/40 px-5 pt-5 pb-3">
-					<h2
-						id="confirmation-title"
-						className="text-lg font-semibold"
-					>
-						Please confirm
-					</h2>
-					{subtitle ? (
-						<p className="text-muted-foreground mt-1 text-sm leading-relaxed whitespace-pre-wrap">
-							{subtitle}
-						</p>
-					) : null}
-				</div>
-
-				<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
-					{parsed.raw ? (
-						<p className="text-muted-foreground text-sm leading-relaxed whitespace-pre-wrap">
-							{parsed.raw}
-						</p>
-					) : (
-						<div className="flex flex-col gap-3">
-							<ol className="flex flex-col gap-2.5">
-								{parsed.items.map((item) => (
-									<li
-										key={item.index}
-										className="bg-muted/30 border-input/40 rounded-md border px-3 py-2.5"
-									>
-										<div className="flex gap-2.5">
-											<span className="text-muted-foreground w-5 shrink-0 pt-0.5 text-xs font-medium tabular-nums">
-												{item.index}.
-											</span>
-											<div className="min-w-0 flex-1 space-y-1">
-												<p className="text-foreground text-sm leading-snug">
-													<span className="text-muted-foreground mr-1.5 text-xs font-semibold tracking-wide uppercase">
-														Q
-													</span>
-													{item.question}
-												</p>
-												<p className="text-muted-foreground text-sm leading-snug">
-													<span className="text-foreground/70 mr-1.5 text-xs font-semibold tracking-wide uppercase">
-														A
-													</span>
-													{item.answer}
-												</p>
-											</div>
-										</div>
-									</li>
-								))}
-							</ol>
-
-							{parsed.outro ? (
-								<p className="text-foreground/80 text-sm leading-relaxed whitespace-pre-wrap">
-									{parsed.outro}
-								</p>
-							) : null}
-						</div>
-					)}
-				</div>
-
-				<div className="bg-background shrink-0 space-y-3 border-t border-input/40 px-5 pt-3 pb-5">
-					<label className="flex cursor-pointer items-start gap-3 rounded-md border border-input/60 bg-muted/20 p-3">
-						<Checkbox
-							checked={checked}
-							disabled={submitting}
-							onCheckedChange={(value) =>
-								onCheckedChange(value === true)
-							}
-							className="mt-0.5"
-							aria-labelledby="confirmation-accept-label"
-						/>
-						<span
-							id="confirmation-accept-label"
-							className="text-sm leading-snug"
-						>
-							{acceptLabel}
-						</span>
-					</label>
-
-					<div className="flex items-center justify-end gap-2">
-						<Button
-							type="button"
-							variant="outline"
-							disabled={submitting}
-							onClick={onDecline}
-						>
-							Decline
-						</Button>
-						<Button
-							type="button"
-							disabled={!checked || submitting}
-							onClick={onAccept}
-						>
-							{submitting && (
-								<Loader className="mr-2 size-4 animate-spin" />
-							)}
-							Confirm
-						</Button>
-					</div>
-				</div>
-			</div>
+			{card}
 		</div>
 	);
 }

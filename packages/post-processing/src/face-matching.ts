@@ -1,6 +1,6 @@
 import { logger } from "@repo/logs";
 import type { PostProcessingFaceMatchingResult } from "@repo/utils";
-import { compareFaces, getRekognitionConfig } from "../face-match";
+import { compareFaces, getRekognitionConfig } from "./face-match";
 import { classifySessionFiles } from "./classify-files";
 import { downloadEndUserFile } from "./download";
 

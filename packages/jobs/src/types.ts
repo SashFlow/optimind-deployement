@@ -15,3 +15,18 @@ export type MergeTracksJobData = z.infer<typeof mergeTracksJobDataSchema>;
 export function mergeTracksJobId(sessionId: string): string {
 	return `merge-tracks-${sessionId}`;
 }
+
+export const POST_PROCESSING_QUEUE = "post-processing" as const;
+export const POST_PROCESSING_JOB_NAME = "post-processing" as const;
+
+export const postProcessingJobDataSchema = z.object({
+	sessionId: z.string().min(1),
+	force: z.boolean().optional(),
+});
+
+export type PostProcessingJobData = z.infer<typeof postProcessingJobDataSchema>;
+
+/** BullMQ custom job ids cannot contain `:`. */
+export function postProcessingJobId(sessionId: string): string {
+	return `post-processing-${sessionId}`;
+}

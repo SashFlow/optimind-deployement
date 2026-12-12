@@ -436,6 +436,9 @@ export default function SharedTrialPage() {
 					) : null}
 					<SessionInteractionProvider
 						otpInputEnabled={sessionModalities.otp_input.enabled}
+						aadhaarOtpInputEnabled={
+							sessionModalities.aadhaar_otp_input.enabled
+						}
 						confirmationInputEnabled={
 							sessionModalities.confirmation_input.enabled
 						}

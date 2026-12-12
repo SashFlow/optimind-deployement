@@ -35,13 +35,10 @@ function fontsDir(): string {
 	const here = path.dirname(fileURLToPath(import.meta.url));
 	const candidates = [
 		path.join(here, "fonts"),
+		path.join(process.cwd(), "packages/post-processing/src/fonts"),
 		path.join(
 			process.cwd(),
-			"packages/api/modules/sessions/lib/post-processing/fonts",
-		),
-		path.join(
-			process.cwd(),
-			"node_modules/@repo/api/modules/sessions/lib/post-processing/fonts",
+			"node_modules/@repo/post-processing/src/fonts",
 		),
 	];
 	for (const dir of candidates) {

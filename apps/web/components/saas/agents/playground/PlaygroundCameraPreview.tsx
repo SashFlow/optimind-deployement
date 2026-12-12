@@ -2,7 +2,7 @@
 
 import { Button } from "@repo/ui/button";
 import { cn } from "@repo/ui/utils";
-import { Loader, Video, VideoOff } from "lucide-react";
+import { Video, VideoOff } from "lucide-react";
 import { ProctoringVideoPreview } from "@/components/saas/agents/proctoring/ProctoringVideoPreview";
 import { useProctoringContext } from "@/context/proctoring-provider";
 
@@ -41,9 +41,9 @@ export function PlaygroundCameraPreview({ className }: { className?: string }) {
 						className="absolute inset-0 size-full object-contain"
 					/>
 				) : (
-					<div className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-white/80">
-						<Loader className="size-4 animate-spin" />
-						Waiting for camera…
+					<div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center text-sm text-white/80">
+						<VideoOff className="size-5 opacity-70" />
+						<span>Camera is off</span>
 					</div>
 				)}
 			</div>

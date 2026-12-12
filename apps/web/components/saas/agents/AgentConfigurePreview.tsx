@@ -539,6 +539,9 @@ export function AgentConfigurePreview({
 				) : null}
 				<SessionInteractionProvider
 					otpInputEnabled={sessionModalities.otp_input.enabled}
+					aadhaarOtpInputEnabled={
+						sessionModalities.aadhaar_otp_input.enabled
+					}
 					confirmationInputEnabled={
 						sessionModalities.confirmation_input.enabled
 					}
@@ -611,6 +614,7 @@ export function AgentConfigurePreview({
 		proctoringEnabled,
 		sessionCredentials,
 		sessionModalities.otp_input.enabled,
+		sessionModalities.aadhaar_otp_input.enabled,
 		sessionModalities.confirmation_input.enabled,
 		sessionModalities.memory_test.enabled,
 		sessionModalities.drawing_test.enabled,

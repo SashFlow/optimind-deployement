@@ -1,10 +1,23 @@
 import {
+	composeSessionReport,
 	createSessionEvent,
 	createToolCallRecord,
+	isMetricsOnlyReport as isMetricsOnlyReportFields,
+	mergeSessionReportFields,
+	sessionReportFieldsFromRow,
+	splitSessionReport,
 	type TranscriptSegmentInput,
 	upsertSessionUsage,
 	upsertTranscriptFromHistory,
 } from "@repo/database";
+
+export {
+	composeSessionReport,
+	mergeSessionReportFields,
+	sessionReportFieldsFromRow,
+	splitSessionReport,
+};
+export type { SessionReportFields } from "@repo/database";
 
 type TranscriptRole = TranscriptSegmentInput["role"];
 type UsageModality =
@@ -128,63 +141,20 @@ function extractHistoryItems(report: unknown): unknown[] {
 }
 
 export function isMetricsOnlyReport(report: unknown): boolean {
-	const root = asRecord(report);
-	if (!root) {
-		return true;
-	}
-	if (root.metrics_flush === true) {
-		return true;
-	}
-	const keys = Object.keys(root);
-	if (keys.length === 0) {
-		return true;
-	}
-	if (keys.every((k) => k === "metrics_flush" || k === "metrics")) {
-		return true;
-	}
-	return false;
+	return isMetricsOnlyReportFields(report);
 }
 
+/** @deprecated Prefer mergeSessionReportFields + composeSessionReport. */
 export function mergeSessionReports(
 	existing: unknown,
 	incoming: unknown,
 ): Record<string, unknown> {
-	const prev = asRecord(existing) ?? {};
-	const next = asRecord(incoming) ?? {};
-
-	if (isMetricsOnlyReport(next) && !isMetricsOnlyReport(prev)) {
-		const mergedMetrics = [
-			...(Array.isArray(prev.metrics) ? prev.metrics : []),
-			...(Array.isArray(next.metrics) ? next.metrics : []),
-		];
-		return {
-			...prev,
-			...(mergedMetrics.length ? { metrics: mergedMetrics } : {}),
-			metrics_flush: next.metrics_flush ?? prev.metrics_flush,
-		};
-	}
-
-	const prevHistory = asRecord(prev.chat_history);
-	const nextHistory = asRecord(next.chat_history);
-	const chatHistory =
-		nextHistory &&
-		Array.isArray(nextHistory.items) &&
-		nextHistory.items.length
-			? nextHistory
-			: prevHistory && Array.isArray(prevHistory.items)
-				? prevHistory
-				: (next.chat_history ?? prev.chat_history);
-
-	return {
-		...prev,
-		...next,
-		chat_history: chatHistory,
-		events:
-			Array.isArray(next.events) && next.events.length > 0
-				? next.events
-				: (prev.events ?? next.events),
-		usage: next.usage ?? prev.usage,
-	};
+	const merged = mergeSessionReportFields(
+		splitSessionReport(existing),
+		splitSessionReport(incoming),
+		{ metricsOnly: isMetricsOnlyReport(incoming) },
+	);
+	return composeSessionReport(merged);
 }
 
 export function transcriptSegmentsFromReport(
@@ -274,7 +244,7 @@ export function transcriptSegmentsFromReport(
 			startMs,
 			isFinal: true,
 			interrupted: Boolean(item.row.interrupted),
-			livekitMessageId: str(item.row.id) || undefined,
+			messageId: str(item.row.id) || undefined,
 			metrics: asJson(item.row.metrics),
 		});
 	}

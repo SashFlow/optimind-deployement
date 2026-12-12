@@ -38,6 +38,7 @@ export function useSessionInteractionContext() {
 
 interface SessionInteractionProviderProps {
 	otpInputEnabled?: boolean;
+	aadhaarOtpInputEnabled?: boolean;
 	confirmationInputEnabled?: boolean;
 	memoryTestEnabled?: boolean;
 	drawingTestEnabled?: boolean;
@@ -52,6 +53,7 @@ interface SessionInteractionProviderProps {
  */
 export function SessionInteractionProvider({
 	otpInputEnabled = false,
+	aadhaarOtpInputEnabled = false,
 	confirmationInputEnabled = false,
 	memoryTestEnabled = false,
 	drawingTestEnabled = false,
@@ -62,12 +64,13 @@ export function SessionInteractionProvider({
 	const connectionState = useConnectionState();
 	const isConnected = connectionState === ConnectionState.Connected;
 	const otpEnabled = otpInputEnabled && isConnected;
+	const aadhaarEnabled = aadhaarOtpInputEnabled && isConnected;
 	const confirmationEnabled = confirmationInputEnabled && isConnected;
 	const memoryEnabled = memoryTestEnabled && isConnected;
 	const drawingEnabled = drawingTestEnabled && isConnected;
 	const otp = useOtpInput({ enabled: otpEnabled });
 	const aadhaarOtp = useAadhaarOtpInput({
-		enabled: otpEnabled,
+		enabled: aadhaarEnabled,
 		sessionId,
 		participantToken,
 	});

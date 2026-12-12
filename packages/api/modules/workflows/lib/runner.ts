@@ -528,7 +528,7 @@ export async function resumeAgentSessionWait(sessionId: string) {
 				? (session.metadata as { contactMetadata?: unknown })
 						.contactMetadata
 				: undefined,
-		roomName: session.livekitRoomName,
+		roomName: session.roomName,
 	};
 
 	const sessionReport = {
@@ -544,7 +544,13 @@ export async function resumeAgentSessionWait(sessionId: string) {
 			: null,
 		usages: session.usages,
 		toolCalls: session.toolCalls,
-		livekitSessionReport: session.livekitSessionReport,
+		reportChatHistory: session.reportChatHistory,
+		reportMetrics: session.reportMetrics,
+		reportEvents: session.reportEvents,
+		reportUsage: session.reportUsage,
+		reportTraces: session.reportTraces,
+		reportLogs: session.reportLogs,
+		reportMeta: session.reportMeta,
 		error: session.errorMessage
 			? { code: session.errorCode, message: session.errorMessage }
 			: null,

@@ -1,10 +1,13 @@
-# Track-merge BullMQ worker (FFmpeg + scipy egress-canvas compose + Redis)
+# BullMQ worker: track-merge + post-processing
+# (FFmpeg + scipy egress-canvas compose + Gemini/PDF + Redis)
 #
 #   docker build -f Dockerfile.worker -t optimind-worker .
 #   pnpm docker:build:worker
 #
 # Runtime env (minimum):
-#   REDIS_URL, DATABASE_URL, recordings S3 / GCS credentials, LiveKit creds
+#   REDIS_URL, DATABASE_URL, recordings + end-user S3 / GCS credentials,
+#   LiveKit creds, GOOGLE_GENERATIVE_AI_API_KEY (or GEMINI_API_KEY)
+# Optional: AWS_RECOGNITION_* for face matching
 
 FROM node:22-alpine AS base
 

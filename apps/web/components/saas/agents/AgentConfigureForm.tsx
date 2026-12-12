@@ -24,6 +24,7 @@ import { AdvancedSection } from "@/components/saas/agents/configure/sections/Adv
 import { AvatarSection } from "@/components/saas/agents/configure/sections/AvatarSection";
 import { CallSessionSection } from "@/components/saas/agents/configure/sections/CallSessionSection";
 import { GeneralSection } from "@/components/saas/agents/configure/sections/GeneralSection";
+import { PostProcessingSection } from "@/components/saas/agents/configure/sections/PostProcessingSection";
 import { PromptsSection } from "@/components/saas/agents/configure/sections/PromptsSection";
 import { ToolsSection } from "@/components/saas/agents/configure/sections/ToolsSection";
 import { VoiceSection } from "@/components/saas/agents/configure/sections/VoiceSection";
@@ -51,6 +52,7 @@ const ALL_SECTIONS = [
 	{ value: "avatar", label: "Avatar" },
 	{ value: "call", label: "Call & Session" },
 	{ value: "tools", label: "Tools" },
+	{ value: "post-processing", label: "Post Processing" },
 	{ value: "advanced", label: "Advanced" },
 ] as const;
 
@@ -341,6 +343,18 @@ export function AgentConfigureForm({
 										organizationId={organizationId}
 										agentId={agent.id}
 										webSearchSupported={webSearchSupported}
+										onConfigChange={updateConfig}
+									/>
+								</div>
+							</TabsContent>
+
+							<TabsContent
+								value="post-processing"
+								className={SECTION_TAB_CLASS}
+							>
+								<div className={SECTION_SCROLL_CLASS}>
+									<PostProcessingSection
+										config={config}
 										onConfigChange={updateConfig}
 									/>
 								</div>
