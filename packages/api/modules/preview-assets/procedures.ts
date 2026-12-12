@@ -56,7 +56,8 @@ export const createUploadUrl = protectedProcedure
 		const bucket = config.storage.bucketNames.notes;
 
 		const signedUploadUrl = await getS3SignedUrl(
-			getS3Client(),
+			// pnpm may resolve client-s3 / s3-request-presigner with distinct @smithy copies.
+			getS3Client() as never,
 			new PutObjectCommand({
 				Bucket: bucket,
 				Key: path,

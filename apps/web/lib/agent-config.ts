@@ -655,14 +655,21 @@ export function normalizeAgentConfig(
 					...defaults.session_modalities.drawing_test,
 					...(c.session_modalities?.drawing_test ?? {}),
 				},
-				location_tracking:
-					c.session_modalities?.location_tracking === "mandatory" ||
-					// Legacy "optional" becomes mandatory (location was requested).
-					c.session_modalities?.location_tracking === "optional"
-						? "mandatory"
-						: c.session_modalities?.location_tracking === "disabled"
-							? "disabled"
-							: defaults.session_modalities.location_tracking,
+				location_tracking: (() => {
+					// Raw configs may still have legacy "optional"; typed value does not.
+					const raw = (
+						c.session_modalities as
+							| Record<string, unknown>
+							| undefined
+					)?.location_tracking;
+					if (raw === "mandatory" || raw === "optional") {
+						return "mandatory";
+					}
+					if (raw === "disabled") {
+						return "disabled";
+					}
+					return defaults.session_modalities.location_tracking;
+				})(),
 				// Also maps configs saved before user-defined sections onto presets.
 				post_processing: c.session_modalities?.post_processing
 					? resolvePostProcessingConfig(

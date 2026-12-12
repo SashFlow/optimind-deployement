@@ -49,7 +49,8 @@ export const getSignedUploadUrl: GetSignedUploadUrlHandler = async (
 	const client = getS3Client();
 	try {
 		return await getS3SignedUrl(
-			client,
+			// pnpm may resolve client-s3 / s3-request-presigner with distinct @smithy copies.
+			client as never,
 			new PutObjectCommand({
 				Bucket: bucket,
 				Key: path,
@@ -73,7 +74,8 @@ export const getSignedUrl: GetSignedUrlHander = async (
 	const client = getS3Client();
 	try {
 		return getS3SignedUrl(
-			client,
+			// pnpm may resolve client-s3 / s3-request-presigner with distinct @smithy copies.
+			client as never,
 			new GetObjectCommand({ Bucket: bucket, Key: path }),
 			{ expiresIn },
 		);

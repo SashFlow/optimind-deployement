@@ -332,7 +332,8 @@ export async function createCampaignAccessLink(data: {
 			contactId: data.contactId,
 			token: createId(),
 			label: data.label,
-			contextOverrides: data.contextOverrides ?? {},
+			// Column renamed/merged into metadata by unused_cleanup migration.
+			metadata: data.contextOverrides ?? {},
 			expiresAt: data.expiresAt,
 			maxUses: data.maxUses,
 		},

@@ -45,7 +45,8 @@ export async function createKnowledgeSignedUploadUrl(input: {
 	contentType: string;
 }) {
 	return getS3SignedUrl(
-		getKnowledgeS3Client(),
+		// pnpm may resolve client-s3 / s3-request-presigner with distinct @smithy copies.
+		getKnowledgeS3Client() as never,
 		new PutObjectCommand({
 			Bucket: input.bucket,
 			Key: input.key,

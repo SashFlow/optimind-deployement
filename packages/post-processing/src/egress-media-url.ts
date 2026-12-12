@@ -398,7 +398,8 @@ export async function resolveEgressPlayableUrl(
 		const contentType = inferEgressContentType(job, objectRef.key);
 		try {
 			return await getS3SignedUrl(
-				client,
+				// pnpm may resolve client-s3 / s3-request-presigner with distinct @smithy copies.
+				client as never,
 				new GetObjectCommand({
 					Bucket: objectRef.bucket,
 					Key: objectRef.key,
