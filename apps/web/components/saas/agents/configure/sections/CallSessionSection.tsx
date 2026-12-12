@@ -381,7 +381,7 @@ export function CallSessionSection({
 							/>
 						</div>
 					</ToggleField>
-					{config.session_modalities.proctoring.body_verification ? (
+					{/* {config.session_modalities.proctoring.body_verification ? (
 						<div className="space-y-2 border-b py-3">
 							<div className="flex items-center gap-1.5">
 								<Label className="text-sm font-medium">
@@ -432,7 +432,7 @@ export function CallSessionSection({
 								Body Capture is active (2–30 seconds).
 							</p>
 						</div>
-					) : null}
+					) : null} */}
 					<ToggleField
 						label="Location tracking"
 						output="location_tracking"

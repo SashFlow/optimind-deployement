@@ -1136,11 +1136,10 @@ export function SessionPostProcessingPanel({
 			onClick={() => rerunMutation.mutate({ id: session.id })}
 		>
 			{isRunning ? (
-				<LoaderCircleIcon className="size-3 animate-spin mr-1" />
+				<LoaderCircleIcon className="size-3 animate-spin" />
 			) : (
-				<RefreshCwIcon className="size-3 mr-1" />
+				<RefreshCwIcon className="size-3" />
 			)}
-			Regenerate
 		</Button>
 	);
 
@@ -1214,8 +1213,7 @@ export function SessionPostProcessingPanel({
 				target="_blank"
 				rel="noreferrer"
 			>
-				<DownloadIcon className="size-3 mr-1" />
-				PDF
+				<DownloadIcon className="size-3" />
 			</a>
 		</Button>
 	) : null;
@@ -1240,15 +1238,11 @@ export function SessionPostProcessingPanel({
 							<CardTitle className="text-base font-bold leading-none">
 								Post Processing
 							</CardTitle>
-							<p className="mt-1 text-xs text-muted-foreground">
-								AI-generated analysis. Review before relying on
-								it.
-							</p>
-						</div>
-						<div className="flex items-center gap-2">
 							<PostProcessingStatusBadge
 								status={sectioned.status}
 							/>
+						</div>
+						<div className="flex items-center gap-2">
 							{regenerateButton}
 							{reportButton}
 						</div>
@@ -1486,20 +1480,13 @@ export function SessionPostProcessingPanel({
 		<div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 md:p-6">
 			<Card className="shadow-xs">
 				<CardHeader className="flex-row items-center justify-between space-y-0">
-					<div>
+					<div className="flex-col gap-4">
 						<CardTitle className="text-base font-bold leading-none">
 							Post Processing
 						</CardTitle>
-						<p className="mt-1 text-xs text-muted-foreground">
-							AI estimates only — not clinical measurements.
-							{result.videoUnavailable ||
-							result.body?.videoUnavailable
-								? " Prior run had no session video."
-								: ""}
-						</p>
+						<PostProcessingStatusBadge status={result.status} />
 					</div>
 					<div className="flex items-center gap-2">
-						<PostProcessingStatusBadge status={result.status} />
 						{regenerateButton}
 						{reportButton}
 					</div>

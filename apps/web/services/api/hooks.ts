@@ -538,6 +538,39 @@ export function useUpdateToolMutation(
 	});
 }
 
+export function useDeleteToolMutation(
+	organizationId: string,
+	agentId: string,
+	options?: Pick<
+		UseMutationOptions<{ success: true }, Error, { id: string }>,
+		"onSuccess" | "onError"
+	>,
+) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: async (input: { id: string }) => {
+			return orpcClient.tools.delete({
+				organizationId,
+				id: input.id,
+			});
+		},
+		onSuccess: async (data, variables, onMutateResult, context) => {
+			await queryClient.invalidateQueries({
+				queryKey: orpc.tools.list.key({
+					input: { organizationId, agentId },
+				}),
+			});
+			await options?.onSuccess?.(
+				data,
+				variables,
+				onMutateResult,
+				context,
+			);
+		},
+		onError: options?.onError,
+	});
+}
+
 export type AgentVersionSummary = {
 	id: string;
 	is_draft: boolean;

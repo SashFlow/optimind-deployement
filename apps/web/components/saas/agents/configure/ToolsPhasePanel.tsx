@@ -18,15 +18,18 @@ import {
 	FunctionSquareIcon,
 	PencilIcon,
 	PlusIcon,
+	Trash2Icon,
 	WrenchIcon,
 } from "lucide-react";
 import * as React from "react";
+import { toast } from "sonner";
 import { FeatureOutputHint } from "@/components/saas/agents/configure/FeatureOutputHint";
 import { CreateApiToolDialog } from "@/components/saas/agents/tools/CreateApiToolDialog";
 import { CreatePythonToolDialog } from "@/components/saas/agents/tools/CreatePythonToolDialog";
 import { OverridePrebuiltToolDialog } from "@/components/saas/agents/tools/OverridePrebuiltToolDialog";
 import { PrebuiltToolsPickerDialog } from "@/components/saas/agents/tools/PrebuiltToolsPickerDialog";
 import { PrebuiltToolUiPreviewDialog } from "@/components/saas/agents/tools/PrebuiltToolUiPreviewDialog";
+import { useConfirmationAlert } from "@/components/saas/shared/ConfirmationAlertProvider";
 import type {
 	AgentConfigDocument,
 	ToolsByPhaseConfig,
@@ -34,6 +37,7 @@ import type {
 import { syncToolsFromPhases } from "@/lib/agent-config";
 import {
 	useCreateToolMutation,
+	useDeleteToolMutation,
 	useUpdateToolMutation,
 } from "@/services/api/hooks";
 import type { ToolCreateInput, ToolDefinition } from "@/services/api/types";
@@ -197,9 +201,12 @@ export function ToolsPhasePanel({
 		null,
 	);
 
+	const { confirm } = useConfirmationAlert();
 	const createTool = useCreateToolMutation(organizationId, agentId);
 	const updateTool = useUpdateToolMutation(organizationId, agentId);
-	const isToolMutationPending = createTool.isPending || updateTool.isPending;
+	const deleteTool = useDeleteToolMutation(organizationId, agentId);
+	const isToolMutationPending =
+		createTool.isPending || updateTool.isPending || deleteTool.isPending;
 
 	const prebuiltTools = config.prebuilt_tools ?? {};
 	const enabledPrebuiltKeys = PREBUILT_TOOL_CATALOG.filter((item) =>
@@ -299,6 +306,54 @@ export function ToolsPhasePanel({
 			return;
 		}
 		setPythonDialogOpen(true);
+	}
+
+	function removeToolFromAllPhases(toolId: string) {
+		const tools_by_phase: ToolsByPhaseConfig = {
+			pre_call: config.tools_by_phase.pre_call.filter(
+				(id) => id !== toolId,
+			),
+			on_call: config.tools_by_phase.on_call.filter(
+				(id) => id !== toolId,
+			),
+			post_call: config.tools_by_phase.post_call.filter(
+				(id) => id !== toolId,
+			),
+		};
+		onConfigChange({
+			tools_by_phase,
+			tools: syncToolsFromPhases(tools_by_phase),
+		});
+	}
+
+	function handleDeleteTool(tool: ToolDefinition) {
+		if (tool.tool_type !== "python") {
+			return;
+		}
+		confirm({
+			title: `Delete “${tool.name}”?`,
+			message:
+				"This removes the function tool from the organization. This action cannot be undone.",
+			confirmLabel: "Delete",
+			destructive: true,
+			onConfirm: async () => {
+				try {
+					await deleteTool.mutateAsync({ id: tool.id });
+					removeToolFromAllPhases(tool.id);
+					if (editingTool?.id === tool.id) {
+						setEditingTool(null);
+						setPythonDialogOpen(false);
+					}
+					toast.success(`Deleted “${tool.name}”`);
+				} catch (error) {
+					toast.error(
+						error instanceof Error
+							? error.message
+							: "Failed to delete tool",
+					);
+				}
+			},
+		});
 	}
 
 	function handleApiDialogOpenChange(open: boolean) {
@@ -511,6 +566,9 @@ export function ToolsPhasePanel({
 														enabledCustomIds.has(
 															tool.id,
 														);
+													const isFunctionTool =
+														tool.tool_type ===
+														"python";
 													return (
 														<ToolToggleRow
 															key={tool.id}
@@ -527,17 +585,39 @@ export function ToolsPhasePanel({
 																)
 															}
 															actions={
-																<button
-																	type="button"
-																	className="text-xs text-muted-foreground hover:text-foreground"
-																	onClick={() =>
-																		openEditDialog(
-																			tool,
-																		)
-																	}
-																>
-																	Edit
-																</button>
+																<>
+																	<button
+																		type="button"
+																		title="Edit"
+																		aria-label={`Edit ${tool.name}`}
+																		className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+																		onClick={() =>
+																			openEditDialog(
+																				tool,
+																			)
+																		}
+																	>
+																		<PencilIcon className="size-3.5" />
+																	</button>
+																	{isFunctionTool ? (
+																		<button
+																			type="button"
+																			title="Delete"
+																			aria-label={`Delete ${tool.name}`}
+																			className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive disabled:opacity-50"
+																			disabled={
+																				deleteTool.isPending
+																			}
+																			onClick={() =>
+																				void handleDeleteTool(
+																					tool,
+																				)
+																			}
+																		>
+																			<Trash2Icon className="size-3.5" />
+																		</button>
+																	) : null}
+																</>
 															}
 														/>
 													);

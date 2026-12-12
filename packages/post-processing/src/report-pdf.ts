@@ -11,8 +11,8 @@ import { REPORT_LOGO_PNG } from "./report-logo";
 export const BRAND = {
 	name: "Optimind",
 	byline: "by Sashflow",
-	company: "Sashflow Technologies Private Limited",
-	website: "app.sashflow.com",
+	company: "Sashflow Technologie Pvt Ltd",
+	website: "sashflow.com",
 	ink: "#0B1220",
 	primary: "#4F46E5",
 	primarySoft: "#EEF0FF",
@@ -403,12 +403,10 @@ function drawFooters(doc: Doc) {
 			.strokeColor(BRAND.border)
 			.stroke();
 		doc.font("Helvetica").fontSize(7.5).fillColor(BRAND.muted);
-		doc.text(
-			`${BRAND.company}  ·  ${BRAND.website}  ·  AI-generated analysis. Review before relying on it.`,
-			PAGE_MARGIN,
-			y,
-			{ width: w - PAGE_MARGIN * 2 - 80, lineBreak: false },
-		);
+		doc.text(`${BRAND.company}  ·  ${BRAND.website}`, PAGE_MARGIN, y, {
+			width: w - PAGE_MARGIN * 2 - 80,
+			lineBreak: false,
+		});
 		doc.text(`Page ${i + 1} of ${range.count}`, w - PAGE_MARGIN - 80, y, {
 			width: 80,
 			align: "right",
@@ -1486,11 +1484,6 @@ export async function buildPostProcessingPdf(args: {
 			left: PAGE_MARGIN,
 			right: PAGE_MARGIN,
 		},
-		info: {
-			Title: "Post Processing Report",
-			Author: BRAND.company,
-			Subject: `Session ${args.sessionId}`,
-		},
 	});
 	installReportFonts(doc);
 	const chunks: Buffer[] = [];
@@ -1559,8 +1552,6 @@ export async function buildPostProcessingPdf(args: {
 		title: "Session",
 		columns: 2,
 		rows: [
-			{ label: "Session ID", value: args.sessionId },
-			{ label: "Agent", value: args.agentName },
 			{ label: "End user", value: args.endUserName },
 			{ label: "Started", value: formatDateTime(args.startedAt) },
 			{ label: "Ended", value: formatDateTime(args.endedAt) },
@@ -1693,11 +1684,12 @@ export async function buildPostProcessingPdf(args: {
 		doc.x = left;
 		doc.y += 18;
 	}
+	attachUserResponses(doc, userResponses, appendices.user_responses);
 
 	/* Appendices ------------------------------------------------------------ */
-	if (appendices.recordings) {
-		egressSection(doc, egressEntries);
-	}
+	// if (appendices.recordings) {
+	// 	egressSection(doc, egressEntries);
+	// }
 	attachJsonFile(doc, "session-egress.json", "Egress recording catalog", {
 		generatedAt: new Date().toISOString(),
 		sessionId: args.sessionId,
@@ -1719,8 +1711,6 @@ export async function buildPostProcessingPdf(args: {
 			segments: transcriptSegments,
 		},
 	);
-
-	attachUserResponses(doc, userResponses, appendices.user_responses);
 
 	/* Errors ---------------------------------------------------------------- */
 	if (args.result.error) {
