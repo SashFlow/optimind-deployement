@@ -7,6 +7,7 @@
 import { writeFileSync } from "node:fs";
 import {
 	type Block,
+	createDefaultPostProcessingConfig,
 	extractVariableNames,
 	getFeatureOutputs,
 	normalizeBlocks,
@@ -14,6 +15,7 @@ import {
 	type PostProcessingResult,
 	replaceVariableTokens,
 	resolvePostProcessingConfig,
+	sectionsWithManagedProviders,
 } from "@repo/utils";
 import { LEGACY_DEFAULT_PROMPTS } from "@repo/utils/lib/post-processing/legacy";
 import { buildPostProcessingPdf } from "./report-pdf";
@@ -69,20 +71,51 @@ const legacy = resolvePostProcessingConfig({
 	enabled: true,
 	prompts: {
 		...LEGACY_DEFAULT_PROMPTS,
-		face_liveness: "My custom face prompt",
+		id_extraction: "My custom id prompt",
 	},
 });
 assert(legacy.enabled, "legacy config stays enabled");
-assert(legacy.sections.length === 5, "legacy config maps to five presets");
+assert(
+	legacy.sections.length === 3,
+	"legacy config drops managed liveness/vitals sections",
+);
+assert(
+	legacy.sections.every(
+		(section) =>
+			section.id !== "face_liveness" && section.id !== "body_assessment",
+	),
+	"managed sections are stripped from the editable list",
+);
+assert(
+	legacy.liveness.enabled && legacy.vitals.enabled,
+	"legacy face/body prompts promote into Identity toggles",
+);
 assert(
 	legacy.sections[0]?.instructions ===
-		"Inputs: {{face_image}}\n\nMy custom face prompt",
+		"Inputs: {{id_card_image}} {{id_card_full_image}}\n\nMy custom id prompt",
 	"customised legacy prompt is kept with its inputs",
 );
 assert(
-	legacy.sections[1]?.instructions ===
-		POST_PROCESSING_PRESETS[1]?.instructions,
+	legacy.sections[1]?.id === "media_integrity",
 	"untouched legacy prompt becomes the preset",
+);
+
+assert(
+	resolvePostProcessingConfig({
+		enabled: true,
+		sections: [
+			{
+				id: "face_liveness",
+				title: "Face liveness",
+				instructions: "x",
+				enabled: true,
+			},
+			{ id: "id_extraction", title: "ID", instructions: "y" },
+		],
+	})
+		.sections.map((section) => section.id)
+		.join(",") === "id_extraction",
+	"saved face_liveness sections are stripped on resolve",
 );
 
 const custom = resolvePostProcessingConfig({
@@ -106,6 +139,8 @@ assert(
 	"appendices default to on",
 );
 assert(custom.face_matching === false, "face matching defaults off");
+assert(custom.liveness.enabled === false, "missing liveness stays off");
+assert(custom.vitals.enabled === false, "missing vitals stays off");
 assert(
 	resolvePostProcessingConfig({
 		enabled: true,
@@ -118,6 +153,39 @@ assert(
 	resolvePostProcessingConfig({ enabled: true, sections: [] }).sections
 		.length === 0,
 	"an explicitly empty section list stays empty",
+);
+
+const defaults = createDefaultPostProcessingConfig();
+assert(
+	defaults.sections.every(
+		(section) =>
+			section.id !== "face_liveness" && section.id !== "body_assessment",
+	),
+	"default sections exclude liveness and vitals presets",
+);
+assert(
+	defaults.liveness.enabled && defaults.liveness.provider === "opti_live_v1",
+	"default liveness is OptiLive V1",
+);
+assert(
+	defaults.vitals.enabled && defaults.vitals.provider === "opti_health_v1",
+	"default vitals is OptiHealth V1",
+);
+assert(
+	sectionsWithManagedProviders(defaults)
+		.map((section) => section.id)
+		.slice(0, 2)
+		.join(",") === "face_liveness,body_assessment",
+	"managed V1 providers prepend face_liveness and body_assessment",
+);
+assert(
+	resolvePostProcessingConfig({
+		enabled: true,
+		sections: [],
+		liveness: { enabled: true, provider: "opti_live_v2" },
+		vitals: { enabled: true, provider: "opti_health_v2" },
+	}).vitals.provider === "opti_health_v1",
+	"disabled vitals providers fall back to OptiHealth V1",
 );
 
 /* Blocks ------------------------------------------------------------------- */

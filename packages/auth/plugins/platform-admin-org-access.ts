@@ -5,11 +5,7 @@ import {
 	setUserLastActiveOrganizationId,
 } from "@repo/database";
 import type { BetterAuthPlugin } from "better-auth";
-import {
-	APIError,
-	createAuthMiddleware,
-	getSessionFromCtx,
-} from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 
 function isPlatformAdmin(user: Record<string, unknown> | null | undefined) {
@@ -18,6 +14,77 @@ function isPlatformAdmin(user: Record<string, unknown> | null | undefined) {
 
 function asOptionalString(value: unknown) {
 	return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+type SessionPayload = {
+	session: {
+		token: string;
+		userId: string;
+		activeOrganizationId?: string | null;
+		expiresAt: Date;
+		impersonatedBy?: string | null;
+		[key: string]: unknown;
+	};
+	user: {
+		id: string;
+		role?: string | null;
+		[key: string]: unknown;
+	};
+};
+
+type AuthHookContext = {
+	context: {
+		session?: SessionPayload | null;
+		secret: string;
+		authCookies: {
+			sessionToken: { name: string };
+		};
+		internalAdapter: {
+			findSession: (token: string) => Promise<SessionPayload | null>;
+			updateSession: (
+				token: string,
+				data: Record<string, unknown>,
+			) => Promise<SessionPayload["session"] | null>;
+		};
+	};
+	getSignedCookie: (name: string, secret: string) => Promise<string | null>;
+};
+
+/**
+ * Load the session from the signed cookie + DB directly.
+ * Avoids nested getSession()/getSessionFromCtx() inside before-hooks, which
+ * can throw `Cannot read properties of undefined (reading 'expiresAt')` and
+ * break /organization/list for every user.
+ */
+async function loadSessionFromCookie(
+	ctx: AuthHookContext,
+): Promise<SessionPayload | null> {
+	try {
+		if (ctx.context.session?.session && ctx.context.session?.user) {
+			return ctx.context.session;
+		}
+
+		const token = await ctx.getSignedCookie(
+			ctx.context.authCookies.sessionToken.name,
+			ctx.context.secret,
+		);
+		if (!token) {
+			return null;
+		}
+
+		const found = await ctx.context.internalAdapter.findSession(token);
+		if (!found?.session?.expiresAt || !found.user) {
+			return null;
+		}
+		if (new Date(found.session.expiresAt) < new Date()) {
+			return null;
+		}
+
+		ctx.context.session = found;
+		return found;
+	} catch {
+		return null;
+	}
 }
 
 /**
@@ -33,7 +100,9 @@ export const platformAdminOrgAccessPlugin = () =>
 				{
 					matcher: (ctx) => ctx.path === "/organization/list",
 					handler: createAuthMiddleware(async (ctx) => {
-						const session = await getSessionFromCtx(ctx);
+						const session = await loadSessionFromCookie(
+							ctx as AuthHookContext,
+						);
 						if (!session || !isPlatformAdmin(session.user)) {
 							return;
 						}
@@ -44,7 +113,9 @@ export const platformAdminOrgAccessPlugin = () =>
 					matcher: (ctx) =>
 						ctx.path === "/organization/get-full-organization",
 					handler: createAuthMiddleware(async (ctx) => {
-						const session = await getSessionFromCtx(ctx);
+						const session = await loadSessionFromCookie(
+							ctx as AuthHookContext,
+						);
 						if (!session || !isPlatformAdmin(session.user)) {
 							return;
 						}
@@ -97,7 +168,9 @@ export const platformAdminOrgAccessPlugin = () =>
 				{
 					matcher: (ctx) => ctx.path === "/organization/set-active",
 					handler: createAuthMiddleware(async (ctx) => {
-						const session = await getSessionFromCtx(ctx);
+						const session = await loadSessionFromCookie(
+							ctx as AuthHookContext,
+						);
 						if (!session || !isPlatformAdmin(session.user)) {
 							return;
 						}
@@ -123,6 +196,11 @@ export const platformAdminOrgAccessPlugin = () =>
 									session.session.token,
 									{ activeOrganizationId: null },
 								);
+							if (!updatedSession) {
+								throw new APIError("INTERNAL_SERVER_ERROR", {
+									message: "Failed to update session",
+								});
+							}
 							await setUserLastActiveOrganizationId(
 								session.user.id,
 								null,
@@ -175,6 +253,11 @@ export const platformAdminOrgAccessPlugin = () =>
 								session.session.token,
 								{ activeOrganizationId: organization.id },
 							);
+						if (!updatedSession) {
+							throw new APIError("INTERNAL_SERVER_ERROR", {
+								message: "Failed to update session",
+							});
+						}
 						await setUserLastActiveOrganizationId(
 							session.user.id,
 							organization.id,

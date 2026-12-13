@@ -114,8 +114,10 @@ export interface BodyCaptureConfig {
 	intervalMs: number;
 	/** Give up and close body capture after this long without a good frame. */
 	timeoutMs: number;
-	/** Consecutive good, stable frames required before the frame is captured. */
+	/** Consecutive good, stable frames required before the countdown starts. */
 	requiredStableFrames: number;
+	/** Hold duration after framing is stable before the photo is taken. */
+	countdownMs: number;
 	/** Max movement of the detected body between frames, as a fraction of the frame size. */
 	stabilityTolerance: number;
 	/** Guide width as a fraction of the frame width. */
@@ -276,6 +278,7 @@ export const DEFAULT_PROCTORING_CONFIG: ProctoringConfig = {
 		intervalMs: 150,
 		timeoutMs: 90_000,
 		requiredStableFrames: 3,
+		countdownMs: 3_000,
 		stabilityTolerance: 0.05,
 		/** Width of the body silhouette relative to the frame width. */
 		guideWidthRatio: 0.32,

@@ -328,6 +328,28 @@ export const agentConfigSchema = z
 							.max(20)
 							.optional(),
 						face_matching: z.boolean().optional().default(false),
+						liveness: z
+							.object({
+								enabled: z.boolean().optional().default(false),
+								provider: z
+									.enum(["opti_live_v1", "opti_live_v2"])
+									.optional()
+									.default("opti_live_v1"),
+							})
+							.optional(),
+						vitals: z
+							.object({
+								enabled: z.boolean().optional().default(false),
+								provider: z
+									.enum([
+										"opti_health_v1",
+										"opti_health_v2",
+										"watch_your_health",
+									])
+									.optional()
+									.default("opti_health_v1"),
+							})
+							.optional(),
 						appendices: z
 							.object({
 								transcript: z

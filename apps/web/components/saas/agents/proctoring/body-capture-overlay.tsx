@@ -33,6 +33,7 @@ export function BodyCaptureOverlay() {
 		bodyCaptureError,
 		bodyDetection,
 		bodyCapture,
+		bodyCaptureCountdown,
 		startBodyCapture,
 		cancelBodyCapture,
 	} = proctoring;
@@ -41,9 +42,11 @@ export function BodyCaptureOverlay() {
 	const height = previewHeight || 720;
 	const guide = bodyGuideRect(width, height, config.bodyCapture);
 
-	const hint = bodyDetection
-		? BODY_CAPTURE_HINTS[bodyDetection.hint]
-		: "Starting camera…";
+	const hint = bodyCaptureCountdown
+		? `Hold steady… ${bodyCaptureCountdown}`
+		: bodyDetection
+			? BODY_CAPTURE_HINTS[bodyDetection.hint]
+			: "Starting camera…";
 	const showPreview = bodyCapture && bodyCaptureStatus !== "scanning";
 
 	return (
@@ -73,7 +76,8 @@ export function BodyCaptureOverlay() {
 					</h2>
 					<p className="text-muted-foreground text-sm">
 						Stand so your full body lines up with the silhouette. We
-						capture and submit automatically once you hold still.
+						count down from 3, then capture and submit automatically
+						once you hold still.
 					</p>
 				</div>
 
@@ -102,6 +106,17 @@ export function BodyCaptureOverlay() {
 									found: bodyDetection?.bodyFound,
 								})}
 							/>
+							{bodyCaptureCountdown ? (
+								<div
+									key={bodyCaptureCountdown}
+									aria-hidden
+									className="pointer-events-none absolute inset-0 flex items-center justify-center"
+								>
+									<span className="animate-in zoom-in-50 fade-in text-7xl font-semibold text-white drop-shadow-lg duration-300 sm:text-8xl">
+										{bodyCaptureCountdown}
+									</span>
+								</div>
+							) : null}
 						</>
 					) : (
 						<div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-white">

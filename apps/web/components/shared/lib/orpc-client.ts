@@ -1,7 +1,8 @@
-import { createORPCClient, onError } from "@orpc/client";
+import { createORPCClient, onError, toORPCError } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import type { ApiRouterClient } from "@repo/api/orpc/router";
 import { getBaseUrl } from "@repo/utils";
+import { redirectToLoginOnSessionExpiry } from "@/lib/auth-redirect";
 
 const link = new RPCLink({
 	url: `${getBaseUrl()}/api/rpc`,
@@ -21,6 +22,15 @@ const link = new RPCLink({
 				options.signal?.aborted ||
 				(error instanceof Error && error.name === "AbortError")
 			) {
+				return;
+			}
+
+			const orpcError = toORPCError(error);
+			if (
+				typeof window !== "undefined" &&
+				(orpcError.code === "UNAUTHORIZED" || orpcError.status === 401)
+			) {
+				redirectToLoginOnSessionExpiry();
 				return;
 			}
 

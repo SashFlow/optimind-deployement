@@ -8,6 +8,7 @@ import {
 	normalizeBlocks,
 	replaceVariableTokens,
 	resolvePostProcessingConfig,
+	sectionsWithManagedProviders,
 	type PostProcessingConfig,
 } from "@repo/utils";
 import { uploadEndUserBytes } from "./end-user-upload";
@@ -304,7 +305,7 @@ export async function runPostProcessing(
 		return;
 	}
 
-	const sections = config.sections.filter(
+	const sections = sectionsWithManagedProviders(config).filter(
 		(section) => section.enabled && section.instructions.trim(),
 	);
 	const hasSections = sections.length > 0;

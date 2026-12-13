@@ -5,6 +5,7 @@ import { authClient } from "@repo/auth/client";
 import { useQueryClient } from "@tanstack/react-query";
 
 import React, { type ReactNode, useContext, useEffect, useState } from "react";
+import { redirectToLoginOnSessionExpiry } from "@/lib/auth-redirect";
 import { sessionQueryKey, useSessionQuery } from "@/services/auth";
 
 export const SessionContext = React.createContext<
@@ -20,8 +21,9 @@ export const SessionContext = React.createContext<
 export function SessionProvider({ children }: { children: ReactNode }) {
 	const queryClient = useQueryClient();
 
-	const { data: session, refetch } = useSessionQuery();
+	const { data: session, refetch, isFetched } = useSessionQuery();
 	const [loaded, setLoaded] = useState(!!session);
+	const [hadSession, setHadSession] = useState(!!session);
 
 	useEffect(() => {
 		if (session && !loaded) {
@@ -29,11 +31,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 		}
 	}, [session, loaded]);
 
+	useEffect(() => {
+		if (session) {
+			setHadSession(true);
+		}
+	}, [session]);
+
 	// Server components read the session with disableRefresh. Kick a client
 	// getSession on mount so sliding cookie renewal can run when due.
 	useEffect(() => {
 		void refetch();
 	}, [refetch]);
+
+	// After a successful session fetch returns null, send expired users back
+	// to login. Skip until we have fetched at least once so public/auth pages
+	// that never had a session are left alone.
+	useEffect(() => {
+		if (!isFetched || session || !hadSession) {
+			return;
+		}
+
+		redirectToLoginOnSessionExpiry();
+	}, [hadSession, isFetched, session]);
 
 	return (
 		<SessionContext.Provider

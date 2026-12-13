@@ -15,21 +15,22 @@ export type PostProcessingPreset = {
 };
 
 /**
- * The former built-in analyses, expressed as ordinary sections. New agents
- * start with these; users can edit, reorder or delete them.
+ * Presets available when starting a section. Liveness / vitals analyses are
+ * configured via dedicated post-processing toggles (OptiLive / OptiHealth)
+ * rather than as default editable sections.
  */
 export const POST_PROCESSING_PRESETS: readonly PostProcessingPreset[] = [
 	{
 		id: "face_liveness",
 		title: "Face liveness",
-		inputs: ["face_image"],
-		instructions: `Evaluate the face capture {{face_image}} for liveness (anti-spoofing) for identity verification.
-Prefer a fail when evidence is weak or the face looks like a photo, a screen or a mask.
+		inputs: ["face_image", "recording"],
+		instructions: `Evaluate liveness (anti-spoofing) for identity verification using the face capture {{face_image}} and the session video {{recording}}.
+Prefer a fail when evidence is weak or the face looks like a photo, a screen or a mask. Use motion in the video when available to distinguish a live person from a still.
 
 Produce:
 - a badge: "PASS" (tone good) or "FAIL" (tone bad)
 - a key_value with "Confidence" as a percentage
-- a list of short signals you observed (e.g. "natural skin texture", "possible screen glare", "flat print-like appearance")
+- a list of short signals you observed (e.g. "natural skin texture", "possible screen glare", "flat print-like appearance", "no motion in video")
 - a callout with one short sentence for an underwriter
 - an image block with ref "face_image"`,
 	},
@@ -49,24 +50,18 @@ Produce:
 		id: "body_assessment",
 		title: "Body assessment",
 		inputs: ["body_image", "recording"],
-		instructions: `You are assisting insurance underwriting with a best-effort VISUAL ESTIMATE from the full-body capture {{body_image}} and, when available, the session recording {{recording}}.
-These values are approximate AI guesses for triage only — NOT clinical measurements, NOT a diagnosis, and NOT medical advice.
-Always give a single best number for every vital, even when uncertain.
+		instructions: `Estimate vitals for insurance underwriting triage from the full-body capture {{body_image}} and the session video {{recording}}.
+These values are approximate AI guesses only — NOT clinical measurements, NOT a diagnosis, and NOT medical advice.
+Always give a single best number for every required field, even when uncertain.
 
-Estimation rules:
-- Height (cm): adult visual estimate, typically 140–200. Use body proportions against the surroundings when possible.
-- Weight (kg): adult visual estimate, typically 40–150.
-- BMI: weight / (height in metres)^2, rounded to 1 decimal.
-- Heart rate (bpm): if video shows face or chest motion, estimate a resting-like value (typically 55–100); otherwise give a plausible resting estimate and flag the uncertainty.
-- Respiratory rate (breaths/min): typically 12–22; estimate from visible chest or shoulder motion when video is present.
-- Note visible impairments, amputations, mobility aids, posture abnormalities, swelling and asymmetry.
+Required outputs:
+- Heart rate (bpm): estimate from about 5 seconds of {{recording}} as if sampled at 24 fps. Prefer visible face or chest motion in that window (typical resting 55–100). If the video is missing or unusable, still give a best estimate and flag "video_unavailable".
+- BMI: estimate from the full-body image {{body_image}}. Infer height (cm) and weight (kg) from body proportions against the surroundings when needed, then compute BMI = weight / (height in metres)^2, rounded to 1 decimal.
 
 Produce:
 - a badge "ESTIMATE" (tone warn)
-- a stats block with Height, Weight, BMI, Heart rate, Respiratory rate
-- a key_value "Physical condition": Fitness, Impairments, Mobility limitations, Posture, Assistive devices, Other findings
-- a key_value "Underwriting": Identity status, Liveness status, Risk indicators, Exception flags (include "vitals_low_confidence" when unsure, and "video_unavailable" when the recording is not available), Underwriter review recommended (Yes/No, with tone)
-- a callout summarising the assessment
+- a stats block with Heart rate and BMI (include Height and Weight as supporting values used for BMI)
+- a callout with one short underwriter-facing sentence
 - an image block with ref "body_image"`,
 	},
 	{
@@ -173,3 +168,19 @@ Produce:
 - an image block with ref "clock_drawing_image"`,
 	},
 ];
+
+/** Section presets seeded on new agents (liveness / vitals are toggles). */
+export const DEFAULT_POST_PROCESSING_PRESET_IDS: readonly PostProcessingPresetId[] =
+	[
+		"id_extraction",
+		"media_integrity",
+		"disposition",
+		"memory_recall",
+		"clock_drawing",
+	];
+
+export function getPostProcessingPreset(
+	id: PostProcessingPresetId,
+): PostProcessingPreset | undefined {
+	return POST_PROCESSING_PRESETS.find((preset) => preset.id === id);
+}

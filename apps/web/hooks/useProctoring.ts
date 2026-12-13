@@ -440,6 +440,10 @@ export function useProctoringEngine({
 	const [bodyCapture, setBodyCapture] = useState<BodyCaptureResult | null>(
 		null,
 	);
+	/** Seconds remaining in the pre-capture countdown, or null when not counting. */
+	const [bodyCaptureCountdown, setBodyCaptureCountdown] = useState<
+		number | null
+	>(null);
 
 	/** Camera is published; required for inference and capture loops, not for RPC registration. */
 	const cameraReady = isCameraEnabled && videoTrack !== undefined;
@@ -458,6 +462,7 @@ export function useProctoringEngine({
 		setFaceCaptureError(null);
 		setBodyCaptureStatus("idle");
 		setBodyCaptureError(null);
+		setBodyCaptureCountdown(null);
 		setIdCapture(null);
 		setIdDetection(null);
 		setIdCaptureError(null);
@@ -491,6 +496,7 @@ export function useProctoringEngine({
 		setIdCaptureError(null);
 		setBodyCaptureStatus("idle");
 		setBodyCaptureError(null);
+		setBodyCaptureCountdown(null);
 		setFaceCapture(null);
 		setFaceDetection(null);
 		setFaceCaptureError(null);
@@ -529,6 +535,7 @@ export function useProctoringEngine({
 		setBodyCapture(null);
 		setBodyDetection(null);
 		setBodyCaptureError(null);
+		setBodyCaptureCountdown(null);
 		setBodyCaptureStatus("scanning");
 		setMode("BODY_CAPTURE");
 	}, [setMode]);
@@ -539,6 +546,7 @@ export function useProctoringEngine({
 		bodyContextSentRef.current = false;
 		bodyCaptureCommittedRef.current = false;
 		bodyHintRef.current = null;
+		setBodyCaptureCountdown(null);
 		setBodyCaptureStatus("idle");
 		setBodyCaptureError(null);
 		setMode("PROCTORING");
@@ -1283,6 +1291,16 @@ export function useProctoringEngine({
 		const startedAt = Date.now();
 		let stableFrames = 0;
 		let lastBox: NormalizedRect | null = null;
+		let countdownStartedAt: number | null = null;
+		let lastCountdownSec: number | null = null;
+
+		const clearCountdown = () => {
+			if (countdownStartedAt !== null || lastCountdownSec !== null) {
+				countdownStartedAt = null;
+				lastCountdownSec = null;
+				setBodyCaptureCountdown(null);
+			}
+		};
 
 		const maybeSendFramingContext = (detection: BodyDetection) => {
 			if (
@@ -1292,7 +1310,7 @@ export function useProctoringEngine({
 			) {
 				return;
 			}
-			// Skip coaching once the pose is good — capture will finish shortly.
+			// Skip coaching once the pose is good — countdown / capture will finish shortly.
 			if (detection.detected) {
 				return;
 			}
@@ -1320,6 +1338,7 @@ export function useProctoringEngine({
 			const cfg = configRef.current.bodyCapture;
 
 			if (Date.now() - startedAt > cfg.timeoutMs) {
+				clearCountdown();
 				setBodyCaptureError(
 					"We could not get a clear photo of your body. Please try again.",
 				);
@@ -1355,32 +1374,55 @@ export function useProctoringEngine({
 					setBodyDetection(detection);
 					maybeSendFramingContext(detection);
 
-					if (
-						stableFrames >= cfg.requiredStableFrames &&
-						detection.box
+					const framedBox =
+						stableFrames >= cfg.requiredStableFrames
+							? detection.box
+							: null;
+
+					if (!framedBox) {
+						clearCountdown();
+					} else if (
+						!bodyCaptureCommittedRef.current &&
+						!bodySubmitInFlightRef.current &&
+						!bodyContextSentRef.current
 					) {
-						if (
-							bodyCaptureCommittedRef.current ||
-							bodySubmitInFlightRef.current ||
-							bodyContextSentRef.current
-						) {
-							return;
+						const now = Date.now();
+						if (countdownStartedAt === null) {
+							countdownStartedAt = now;
 						}
-						bodyCaptureCommittedRef.current = true;
-						capturing = true;
-						const captured = await captureBody(
-							video,
-							{ ...detection, box: detection.box },
-							cfg,
+						const elapsed = now - countdownStartedAt;
+						const remainingMs = Math.max(
+							0,
+							cfg.countdownMs - elapsed,
 						);
-						if (cancelled) {
-							bodyCaptureCommittedRef.current = false;
+						const remainingSec = Math.max(
+							1,
+							Math.ceil(remainingMs / 1000),
+						);
+
+						if (remainingMs > 0) {
+							if (remainingSec !== lastCountdownSec) {
+								lastCountdownSec = remainingSec;
+								setBodyCaptureCountdown(remainingSec);
+							}
+						} else {
+							bodyCaptureCommittedRef.current = true;
+							capturing = true;
+							clearCountdown();
+							const captured = await captureBody(
+								video,
+								{ ...detection, box: framedBox },
+								cfg,
+							);
+							if (cancelled) {
+								bodyCaptureCommittedRef.current = false;
+								return;
+							}
+							setBodyCapture(captured);
+							setBodyCaptureStatus("uploading");
+							void submitBodyCapture(captured);
 							return;
 						}
-						setBodyCapture(captured);
-						setBodyCaptureStatus("uploading");
-						void submitBodyCapture(captured);
-						return;
 					}
 				} catch (error) {
 					capturing = false;
@@ -1438,6 +1480,7 @@ export function useProctoringEngine({
 			clearTimeout(timer);
 			videoTrack.detach(video);
 			poseLandmarker?.close();
+			setBodyCaptureCountdown(null);
 		};
 	}, [
 		cameraReady,
@@ -1565,6 +1608,7 @@ export function useProctoringEngine({
 		bodyCaptureError,
 		bodyDetection,
 		bodyCapture,
+		bodyCaptureCountdown,
 		startBodyCapture,
 		cancelBodyCapture,
 	};

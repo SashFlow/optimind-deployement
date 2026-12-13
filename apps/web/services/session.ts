@@ -1,5 +1,9 @@
 import { auth } from "@repo/auth";
-import { getInvitationById } from "@repo/database";
+import {
+	getInvitationById,
+	listAllOrganizations,
+	listOrganizationsForUser,
+} from "@repo/database";
 import { headers } from "next/headers";
 import { cache } from "react";
 
@@ -35,12 +39,28 @@ export const getActiveOrganization = cache(async (slug: string) => {
 });
 
 export const getOrganizationList = cache(async () => {
+	const session = await getSession();
+	if (!session?.user?.id) {
+		return [];
+	}
+
 	try {
 		const organizationList = await auth.api.listOrganizations({
 			headers: await headers(),
 		});
+		if (organizationList) {
+			return organizationList;
+		}
+	} catch {
+		// Fall through to a direct DB read when the auth route fails
+		// (e.g. nested getSession bugs in before-hooks).
+	}
 
-		return organizationList;
+	try {
+		if (session.user.role === "admin") {
+			return await listAllOrganizations();
+		}
+		return await listOrganizationsForUser(session.user.id);
 	} catch {
 		return [];
 	}

@@ -22,7 +22,7 @@ export const BODY_CAPTURE_HINTS: Record<BodyCaptureHint, string> = {
 		"Step farther back — a face close-up is not enough for body capture",
 	center: "Center your body in the frame",
 	blurry: "Hold still — the photo is too blurry",
-	hold_steady: "Hold steady…",
+	hold_steady: "Hold steady — capturing soon…",
 };
 
 /** Spoken / agent-facing framing tips (used for periodic add_context). */
@@ -37,7 +37,8 @@ export const BODY_FRAMING_CONTEXT: Record<BodyCaptureHint, string> = {
 		"The candidate is too close — likely face-only. Ask them to step back so shoulders, hips, and legs fit in the frame.",
 	center: "The candidate is off-center. Ask them to center their body in the frame.",
 	blurry: "The body frame is blurry. Ask the candidate to hold still so a sharp photo can be taken.",
-	hold_steady: "The candidate's body is well framed. Hold for capture.",
+	hold_steady:
+		"The candidate's body is well framed. A short countdown is running before capture.",
 };
 
 export interface BodyDetection {

@@ -2,7 +2,15 @@
 
 import { Button } from "@repo/ui/button";
 import { Input } from "@repo/ui/input";
+import { Label } from "@repo/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/popover";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@repo/ui/select";
 import { Switch } from "@repo/ui/switch";
 import { cn } from "@repo/ui/utils";
 import {
@@ -10,15 +18,21 @@ import {
 	extractVariableNames,
 	getOutputVariable,
 	isOutputFeatureEnabled,
+	isManagedPostProcessingSectionId,
+	LIVENESS_PROVIDERS,
 	MAX_POST_PROCESSING_SECTIONS,
 	OUTPUT_FEATURE_LABELS,
 	OUTPUT_KIND_LABELS,
 	OUTPUT_VARIABLES,
 	POST_PROCESSING_PRESETS,
+	type LivenessProvider,
 	type PostProcessingConfig,
 	type PostProcessingSection,
+	type VitalsProvider,
 	sectionFromPreset,
+	stripManagedPostProcessingSections,
 	uniqueSectionId,
+	VITALS_PROVIDERS,
 } from "@repo/utils";
 import {
 	ArrowDownIcon,
@@ -70,7 +84,10 @@ export function PostProcessingSectionsEditor({
 	onChange,
 	agentConfig,
 }: PostProcessingSectionsEditorProps) {
-	const sections = value.sections;
+	const sections = useMemo(
+		() => stripManagedPostProcessingSections(value.sections),
+		[value.sections],
+	);
 	const atLimit = sections.length >= MAX_POST_PROCESSING_SECTIONS;
 
 	const outputs = useMemo(
@@ -94,7 +111,10 @@ export function PostProcessingSectionsEditor({
 	);
 
 	function setSections(next: PostProcessingSection[]) {
-		onChange({ ...value, sections: next });
+		onChange({
+			...value,
+			sections: stripManagedPostProcessingSections(next),
+		});
 	}
 
 	function updateSection(
@@ -346,7 +366,9 @@ export function PostProcessingSectionsEditor({
 				<span className="text-xs text-muted-foreground">
 					or start from a preset:
 				</span>
-				{POST_PROCESSING_PRESETS.map((preset) => (
+				{POST_PROCESSING_PRESETS.filter(
+					(preset) => !isManagedPostProcessingSectionId(preset.id),
+				).map((preset) => (
 					<Button
 						key={preset.id}
 						type="button"
@@ -433,6 +455,136 @@ export function PostProcessingSectionsEditor({
 							})
 						}
 					/>
+					<div className="border-b py-3 last:border-b-0">
+						<ConfigureToggleRow
+							label="Liveness"
+							description="Detect face spoofing. Enables Face Capture, video, and session recording."
+							checked={value.liveness.enabled}
+							onCheckedChange={(enabled) =>
+								onChange({
+									...value,
+									liveness: {
+										...value.liveness,
+										enabled,
+									},
+								})
+							}
+							className="border-b-0 py-0"
+						/>
+						{value.liveness.enabled ? (
+							<div className="mt-3 space-y-1.5 pl-0">
+								<Label
+									htmlFor="liveness-provider"
+									className="text-xs text-muted-foreground"
+								>
+									Provider
+								</Label>
+								<Select
+									value={value.liveness.provider}
+									onValueChange={(provider) => {
+										if (!provider) {
+											return;
+										}
+										onChange({
+											...value,
+											liveness: {
+												...value.liveness,
+												provider:
+													provider as LivenessProvider,
+											},
+										});
+									}}
+								>
+									<SelectTrigger
+										id="liveness-provider"
+										className="h-9 w-full bg-background sm:max-w-sm"
+									>
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{LIVENESS_PROVIDERS.map((option) => (
+											<SelectItem
+												key={option.id}
+												value={option.id}
+												disabled={option.disabled}
+											>
+												{option.label}
+												<span className="text-muted-foreground">
+													{" "}
+													· {option.description}
+												</span>
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</div>
+						) : null}
+					</div>
+					<div className="border-b py-3 last:border-b-0">
+						<ConfigureToggleRow
+							label="Vitals"
+							description="Estimate heart rate and BMI. Enables Body Capture, video, and session recording."
+							checked={value.vitals.enabled}
+							onCheckedChange={(enabled) =>
+								onChange({
+									...value,
+									vitals: {
+										...value.vitals,
+										enabled,
+									},
+								})
+							}
+							className="border-b-0 py-0"
+						/>
+						{value.vitals.enabled ? (
+							<div className="mt-3 space-y-1.5 pl-0">
+								<Label
+									htmlFor="vitals-provider"
+									className="text-xs text-muted-foreground"
+								>
+									Provider
+								</Label>
+								<Select
+									value={value.vitals.provider}
+									onValueChange={(provider) => {
+										if (!provider) {
+											return;
+										}
+										onChange({
+											...value,
+											vitals: {
+												...value.vitals,
+												provider:
+													provider as VitalsProvider,
+											},
+										});
+									}}
+								>
+									<SelectTrigger
+										id="vitals-provider"
+										className="h-9 w-full bg-background sm:max-w-sm"
+									>
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{VITALS_PROVIDERS.map((option) => (
+											<SelectItem
+												key={option.id}
+												value={option.id}
+												disabled={option.disabled}
+											>
+												{option.label}
+												<span className="text-muted-foreground">
+													{" "}
+													· {option.description}
+												</span>
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</div>
+						) : null}
+					</div>
 				</div>
 			</div>
 

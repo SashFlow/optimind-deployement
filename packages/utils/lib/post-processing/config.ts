@@ -1,5 +1,11 @@
 import { LEGACY_DEFAULT_PROMPTS } from "./legacy";
-import { POST_PROCESSING_PRESETS, type PostProcessingPreset } from "./presets";
+import {
+	DEFAULT_POST_PROCESSING_PRESET_IDS,
+	getPostProcessingPreset,
+	POST_PROCESSING_PRESETS,
+	type PostProcessingPreset,
+	type PostProcessingPresetId,
+} from "./presets";
 
 export const DEFAULT_POST_PROCESSING_MODEL = "gemini-3.1-flash-lite";
 
@@ -19,6 +25,73 @@ export type PostProcessingAppendices = {
 	user_responses: boolean;
 };
 
+/** OptiLive providers for face liveness checks. */
+export type LivenessProvider = "opti_live_v1" | "opti_live_v2";
+
+/** OptiHealth / partner providers for vitals estimation. */
+export type VitalsProvider =
+	| "opti_health_v1"
+	| "opti_health_v2"
+	| "watch_your_health";
+
+export type PostProcessingLivenessConfig = {
+	enabled: boolean;
+	/** Defaults to OptiLive V1 (prompt-based). */
+	provider: LivenessProvider;
+};
+
+export type PostProcessingVitalsConfig = {
+	enabled: boolean;
+	/** Defaults to OptiHealth V1 (prompt-based). */
+	provider: VitalsProvider;
+};
+
+export const LIVENESS_PROVIDERS: readonly {
+	id: LivenessProvider;
+	label: string;
+	description: string;
+	disabled?: boolean;
+}[] = [
+	{
+		id: "opti_live_v1",
+		label: "OptiLive V1",
+		description: "Local (Cheap)",
+	},
+	{
+		id: "opti_live_v2",
+		label: "OptiLive V2",
+		description: "Cloud (Expensive)",
+	},
+];
+
+export const VITALS_PROVIDERS: readonly {
+	id: VitalsProvider;
+	label: string;
+	description: string;
+	disabled?: boolean;
+}[] = [
+	{
+		id: "opti_health_v1",
+		label: "OptiHealth V1",
+		description: "Local (Cheap)",
+	},
+	{
+		id: "opti_health_v2",
+		label: "OptiHealth V2",
+		description: "Beta",
+		disabled: true,
+	},
+	{
+		id: "watch_your_health",
+		label: "WatchYourHealth",
+		description: "Beta",
+		disabled: true,
+	},
+];
+
+export const DEFAULT_LIVENESS_PROVIDER: LivenessProvider = "opti_live_v1";
+export const DEFAULT_VITALS_PROVIDER: VitalsProvider = "opti_health_v1";
+
 export type PostProcessingConfig = {
 	enabled: boolean;
 	model: string;
@@ -28,6 +101,10 @@ export type PostProcessingConfig = {
 	 * include the result in post-processing + the PDF report.
 	 */
 	face_matching: boolean;
+	/** Face liveness check (OptiLive V1 prompt / V2 Rekognition). */
+	liveness: PostProcessingLivenessConfig;
+	/** Vitals estimation (OptiHealth V1 prompt / future providers). */
+	vitals: PostProcessingVitalsConfig;
 	/** Fixed reference sections appended to the PDF report. */
 	appendices: PostProcessingAppendices;
 };
@@ -54,7 +131,13 @@ export function sectionFromPreset(
 }
 
 export function createDefaultPostProcessingSections(): PostProcessingSection[] {
-	return POST_PROCESSING_PRESETS.map(sectionFromPreset);
+	return DEFAULT_POST_PROCESSING_PRESET_IDS.map((id) => {
+		const preset = getPostProcessingPreset(id);
+		if (!preset) {
+			throw new Error(`Missing post-processing preset: ${id}`);
+		}
+		return sectionFromPreset(preset);
+	});
 }
 
 export function createDefaultPostProcessingConfig(): PostProcessingConfig {
@@ -63,6 +146,14 @@ export function createDefaultPostProcessingConfig(): PostProcessingConfig {
 		model: DEFAULT_POST_PROCESSING_MODEL,
 		sections: createDefaultPostProcessingSections(),
 		face_matching: false,
+		liveness: {
+			enabled: true,
+			provider: DEFAULT_LIVENESS_PROVIDER,
+		},
+		vitals: {
+			enabled: true,
+			provider: DEFAULT_VITALS_PROVIDER,
+		},
 		appendices: {
 			transcript: true,
 			recordings: true,
@@ -146,6 +237,99 @@ function sectionsFromLegacyPrompts(
 	});
 }
 
+function normalizeLivenessProvider(raw: unknown): LivenessProvider {
+	return raw === "opti_live_v2" ? "opti_live_v2" : DEFAULT_LIVENESS_PROVIDER;
+}
+
+function normalizeVitalsProvider(raw: unknown): VitalsProvider {
+	if (raw === "opti_health_v1") {
+		return "opti_health_v1";
+	}
+	// Beta providers are not selectable yet; fall back to the default.
+	return DEFAULT_VITALS_PROVIDER;
+}
+
+function normalizeLivenessConfig(raw: unknown): PostProcessingLivenessConfig {
+	const source = asRecord(raw);
+	return {
+		enabled: source.enabled === true,
+		provider: normalizeLivenessProvider(source.provider),
+	};
+}
+
+function normalizeVitalsConfig(raw: unknown): PostProcessingVitalsConfig {
+	const source = asRecord(raw);
+	return {
+		enabled: source.enabled === true,
+		provider: normalizeVitalsProvider(source.provider),
+	};
+}
+
+/** Section ids owned by Identity check toggles, not the editable list. */
+export const MANAGED_POST_PROCESSING_SECTION_IDS = [
+	"face_liveness",
+	"body_assessment",
+] as const;
+
+export type ManagedPostProcessingSectionId =
+	(typeof MANAGED_POST_PROCESSING_SECTION_IDS)[number];
+
+export function isManagedPostProcessingSectionId(
+	id: string,
+): id is ManagedPostProcessingSectionId {
+	return (MANAGED_POST_PROCESSING_SECTION_IDS as readonly string[]).includes(
+		id,
+	);
+}
+
+/**
+ * Drop Face liveness / Body assessment from the editable list. Those analyses
+ * are owned by the Liveness / Vitals toggles.
+ */
+export function stripManagedPostProcessingSections(
+	sections: PostProcessingSection[],
+): PostProcessingSection[] {
+	return sections.filter(
+		(section) => !isManagedPostProcessingSectionId(section.id),
+	);
+}
+
+/**
+ * When OptiLive / OptiHealth V1 is enabled, ensure the matching prompt section
+ * runs even though those analyses are no longer seeded as editable defaults.
+ */
+export function sectionsWithManagedProviders(
+	config: PostProcessingConfig,
+): PostProcessingSection[] {
+	const sections = stripManagedPostProcessingSections(config.sections);
+	const present = new Set(sections.map((section) => section.id));
+
+	function prependPreset(id: PostProcessingPresetId) {
+		if (present.has(id)) {
+			return;
+		}
+		const preset = getPostProcessingPreset(id);
+		if (!preset) {
+			return;
+		}
+		sections.unshift(sectionFromPreset(preset));
+		present.add(id);
+	}
+
+	// Prepend in reverse so the final order is face_liveness, then body_assessment.
+	if (config.vitals.enabled && config.vitals.provider === "opti_health_v1") {
+		prependPreset("body_assessment");
+	}
+	if (
+		config.liveness.enabled &&
+		config.liveness.provider === "opti_live_v1"
+	) {
+		prependPreset("face_liveness");
+	}
+
+	return sections;
+}
+
 /**
  * Normalise `session_modalities.post_processing` from an agent config, an
  * agent export file, or a session's config snapshot (any vintage).
@@ -155,16 +339,46 @@ export function resolvePostProcessingConfig(
 ): PostProcessingConfig {
 	const source = asRecord(raw);
 	const appendicesRaw = asRecord(source.appendices);
+	const hasLivenessField = "liveness" in source;
+	const hasVitalsField = "vitals" in source;
+
+	const sections = Array.isArray(source.sections)
+		? normalizeSections(source.sections)
+		: sectionsFromLegacyPrompts(source.prompts);
+
+	const faceLivenessSection = sections.find(
+		(section) => section.id === "face_liveness",
+	);
+	const bodyAssessmentSection = sections.find(
+		(section) => section.id === "body_assessment",
+	);
+
+	// Legacy agents stored these as editable sections. Promote an enabled
+	// leftover into the matching Identity toggle, then always strip them so
+	// they no longer appear in the editor.
+	const liveness: PostProcessingLivenessConfig = hasLivenessField
+		? normalizeLivenessConfig(source.liveness)
+		: {
+				enabled: faceLivenessSection?.enabled === true,
+				provider: DEFAULT_LIVENESS_PROVIDER,
+			};
+	const vitals: PostProcessingVitalsConfig = hasVitalsField
+		? normalizeVitalsConfig(source.vitals)
+		: {
+				enabled: bodyAssessmentSection?.enabled === true,
+				provider: DEFAULT_VITALS_PROVIDER,
+			};
+
 	return {
 		enabled: source.enabled === true,
 		model:
 			typeof source.model === "string" && source.model.trim()
 				? source.model.trim()
 				: DEFAULT_POST_PROCESSING_MODEL,
-		sections: Array.isArray(source.sections)
-			? normalizeSections(source.sections)
-			: sectionsFromLegacyPrompts(source.prompts),
+		sections: stripManagedPostProcessingSections(sections),
 		face_matching: source.face_matching === true,
+		liveness,
+		vitals,
 		appendices: {
 			transcript: appendicesRaw.transcript !== false,
 			recordings: appendicesRaw.recordings !== false,

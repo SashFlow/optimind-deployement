@@ -208,7 +208,7 @@ function BodyCaptureUiPreview() {
 	return (
 		<CaptureShellPreview
 			title="Verify your body position"
-			description="Stand so your full body lines up with the silhouette. We capture and submit automatically once you hold still."
+			description="Stand so your full body lines up with the silhouette. We count down from 3, then capture and submit automatically once you hold still."
 			hint="Align your body with the silhouette"
 			aspectRatio={`${width} / ${height}`}
 			guide={<BodyGuideMask guide={guide} tone="idle" />}

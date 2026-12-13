@@ -1,5 +1,10 @@
 "use client";
 
+import {
+	setPrebuiltToolEnabled,
+	syncSessionModalitiesFromPrebuiltTools,
+} from "@repo/api/modules/tools/lib/prebuilt-tools";
+import type { PostProcessingConfig } from "@repo/utils";
 import { ConfigureSectionToggle } from "@/components/saas/agents/configure/ConfigureSectionToggle";
 import { PostProcessingSectionsEditor } from "@/components/saas/agents/configure/PostProcessingSectionsEditor";
 import type { AgentConfigDocument } from "@/lib/agent-config";
@@ -8,6 +13,47 @@ type PostProcessingSectionProps = {
 	config: AgentConfigDocument;
 	onConfigChange: (patch: Partial<AgentConfigDocument>) => void;
 };
+
+/**
+ * Turning on Liveness / Vitals needs the matching session captures and video.
+ * Enable those prerequisites on the agent config when requested.
+ */
+function applyIdentityCheckPrerequisites(
+	config: AgentConfigDocument,
+	next: PostProcessingConfig,
+	options: { enableLivenessDeps: boolean; enableVitalsDeps: boolean },
+): Partial<AgentConfigDocument> {
+	const { enableLivenessDeps, enableVitalsDeps } = options;
+
+	let prebuilt = config.prebuilt_tools ?? {};
+	if (enableLivenessDeps) {
+		prebuilt = setPrebuiltToolEnabled(prebuilt, "face_capture", true);
+	}
+	if (enableVitalsDeps) {
+		prebuilt = setPrebuiltToolEnabled(prebuilt, "body_capture", true);
+	}
+
+	const needsVideo = enableLivenessDeps || enableVitalsDeps;
+	const session_modalities = syncSessionModalitiesFromPrebuiltTools(
+		{
+			...config.session_modalities,
+			...(needsVideo ? { video_track: "mandatory" as const } : {}),
+			post_processing: next,
+		} as unknown as Record<string, unknown>,
+		prebuilt,
+	) as AgentConfigDocument["session_modalities"];
+
+	return {
+		...(enableLivenessDeps || enableVitalsDeps
+			? { prebuilt_tools: prebuilt }
+			: {}),
+		...(needsVideo ? { recording_enabled: true } : {}),
+		session_modalities: {
+			...session_modalities,
+			post_processing: next,
+		},
+	};
+}
 
 export function PostProcessingSection({
 	config,
@@ -21,28 +67,36 @@ export function PostProcessingSection({
 				title="Post Processing"
 				description="After a call ends, analyse the session's outputs (transcript, recordings, captures) in sections you define. Each section becomes part of the session report."
 				checked={postProcessing.enabled === true}
-				onCheckedChange={(enabled) =>
-					onConfigChange({
-						session_modalities: {
-							...config.session_modalities,
-							post_processing: {
-								...postProcessing,
-								enabled,
-							},
-						},
-					})
-				}
+				onCheckedChange={(enabled) => {
+					const next = {
+						...postProcessing,
+						enabled,
+					};
+					onConfigChange(
+						applyIdentityCheckPrerequisites(config, next, {
+							// When Post Processing is turned on, wire captures
+							// for Identity checks that are already enabled.
+							enableLivenessDeps:
+								enabled && next.liveness.enabled,
+							enableVitalsDeps: enabled && next.vitals.enabled,
+						}),
+					);
+				}}
 			>
 				<div className="space-y-4">
 					<PostProcessingSectionsEditor
 						value={postProcessing}
-						onChange={(post_processing) =>
-							onConfigChange({
-								session_modalities: {
-									...config.session_modalities,
-									post_processing,
-								},
-							})
+						onChange={(next) =>
+							onConfigChange(
+								applyIdentityCheckPrerequisites(config, next, {
+									enableLivenessDeps:
+										next.liveness.enabled &&
+										!postProcessing.liveness.enabled,
+									enableVitalsDeps:
+										next.vitals.enabled &&
+										!postProcessing.vitals.enabled,
+								}),
+							)
 						}
 						agentConfig={config}
 					/>
