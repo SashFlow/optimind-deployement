@@ -26,7 +26,7 @@ export function setRecaptchaSiteKeyOverride(
 		siteKeyOverride = undefined;
 		return;
 	}
-	siteKeyOverride = key.trim() || null;
+	siteKeyOverride = key?.trim() || null;
 }
 
 export function getRecaptchaSiteKey(): string | null {
