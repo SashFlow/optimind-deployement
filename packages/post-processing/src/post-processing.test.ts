@@ -233,7 +233,10 @@ const flaggedUsers = computeMultipleUsersFlag({
 		{
 			eventType: "proctoring.multiple_people",
 			occurredAt: "2026-01-01T00:00:20.000Z",
-			payload: { action: "silent", details: { message: "second person" } },
+			payload: {
+				action: "silent",
+				details: { message: "second person" },
+			},
 		},
 	],
 });

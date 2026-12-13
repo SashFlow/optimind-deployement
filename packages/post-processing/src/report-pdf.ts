@@ -851,8 +851,7 @@ function proctorNotesSection(doc: Doc, events: ProctoringEventRow[]) {
 		lineBreak: false,
 	});
 	doc.y = headerY + 14;
-	doc
-		.moveTo(left, doc.y)
+	doc.moveTo(left, doc.y)
 		.lineTo(left + W, doc.y)
 		.strokeColor(BRAND.border)
 		.lineWidth(0.5)

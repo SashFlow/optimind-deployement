@@ -20,7 +20,9 @@ function isUserRole(role: string) {
 function hasStartMs(
 	segment: TranscriptTimingSegment,
 ): segment is TranscriptTimingSegment & { startMs: number } {
-	return typeof segment.startMs === "number" && Number.isFinite(segment.startMs);
+	return (
+		typeof segment.startMs === "number" && Number.isFinite(segment.startMs)
+	);
 }
 
 /**

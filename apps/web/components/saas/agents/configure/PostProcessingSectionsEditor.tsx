@@ -80,8 +80,7 @@ const APPENDIX_OPTIONS: {
 	{
 		key: "proctor_notes",
 		label: "Proctor notes",
-		description:
-			"Append proctoring warnings and events to the PDF report.",
+		description: "Append proctoring warnings and events to the PDF report.",
 	},
 ];
 
