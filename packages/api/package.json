@@ -54,7 +54,9 @@
 		"./modules/sessions/public-types": "./modules/sessions/public-types.ts",
 		"./modules/sessions/lib/service-session": "./modules/sessions/lib/service-session.ts",
 		"./modules/sessions/lib/*": "./modules/sessions/lib/*.ts",
-		"./modules/tools/lib/prebuilt-tools": "./modules/tools/lib/prebuilt-tools.ts"
+		"./modules/tools/lib/prebuilt-tools": "./modules/tools/lib/prebuilt-tools.ts",
+		"./modules/workflows/procedures": "./modules/workflows/procedures.ts",
+		"./modules/workflows/lib/*": "./modules/workflows/lib/*.ts"
 	},
 	"scripts": {
 		"type-check": "tsc --noEmit"
