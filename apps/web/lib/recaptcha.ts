@@ -12,7 +12,27 @@ declare global {
 	}
 }
 
+/**
+ * Runtime override for the site key. NEXT_PUBLIC_* values are only inlined into
+ * the client bundle at build time; Docker/K8s often inject them only at runtime.
+ * Auth layouts pass the server-read value here so login still works.
+ */
+let siteKeyOverride: string | null | undefined;
+
+export function setRecaptchaSiteKeyOverride(
+	key: string | null | undefined,
+): void {
+	if (key === undefined) {
+		siteKeyOverride = undefined;
+		return;
+	}
+	siteKeyOverride = key.trim() || null;
+}
+
 export function getRecaptchaSiteKey(): string | null {
+	if (siteKeyOverride !== undefined) {
+		return siteKeyOverride;
+	}
 	return process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY?.trim() || null;
 }
 

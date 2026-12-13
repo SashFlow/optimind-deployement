@@ -98,6 +98,7 @@
 	"auth": {
 		"errors": {
 			"invalidEmailOrPassword": "The credentials you entered are invalid. Please check them and try again.",
+			"captchaFailed": "Captcha verification failed. Please refresh the page and try again.",
 			"unknown": "Something went wrong. Please try again.",
 			"userNotFound": "This user does not exists",
 			"failedToCreateUser": "Could not create user. Please try again.",

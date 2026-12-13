@@ -29,18 +29,20 @@ model User {
     banned             Boolean?
     banReason          String?
     banExpires         DateTime?
-    onboardingComplete Boolean      @default(false)
-    paymentsCustomerId String?
-    locale             String?
-    twoFactorEnabled   Boolean?
-    sessions           Session[]
-    accounts           Account[]
-    passkeys           Passkey[]
-    invitations        Invitation[]
-    purchases          Purchase[]
-    members            Member[]
-    twofactors         TwoFactor[]
-    auditLogs          AuditLog[]
+    onboardingComplete         Boolean @default(false)
+    paymentsCustomerId         String?
+    locale                     String?
+    twoFactorEnabled           Boolean?
+    /// Survives sign-out so login can restore the last workspace.
+    lastActiveOrganizationId   String?
+    sessions                   Session[]
+    accounts                   Account[]
+    passkeys                   Passkey[]
+    invitations                Invitation[]
+    purchases                  Purchase[]
+    members                    Member[]
+    twofactors                 TwoFactor[]
+    auditLogs                  AuditLog[]
 
     @@unique([email])
     @@unique([username])

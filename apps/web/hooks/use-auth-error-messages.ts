@@ -39,11 +39,23 @@ export function useAuthErrorMessages() {
 		ACCOUNT_NOT_FOUND: t("auth.errors.accountNotFound"),
 	};
 
-	const getAuthErrorMessage = (errorCode: string | undefined) => {
-		return (
-			authErrorMessages[errorCode as keyof typeof authErrorMessages] ||
-			t("auth.errors.unknown")
-		);
+	const getAuthErrorMessage = (
+		errorCode: string | undefined,
+		errorMessage?: string,
+	) => {
+		const mapped = errorCode
+			? authErrorMessages[errorCode as keyof typeof authErrorMessages]
+			: undefined;
+		if (mapped) {
+			return mapped;
+		}
+
+		const message = errorMessage?.trim();
+		if (message && /captcha/i.test(message)) {
+			return t("auth.errors.captchaFailed");
+		}
+
+		return t("auth.errors.unknown");
 	};
 
 	return {

@@ -139,6 +139,9 @@ export function LoginForm() {
 					e && typeof e === "object" && "code" in e
 						? (e.code as string)
 						: undefined,
+					e && typeof e === "object" && "message" in e
+						? String(e.message)
+						: undefined,
 				),
 			});
 		}
@@ -153,6 +156,9 @@ export function LoginForm() {
 				message: getAuthErrorMessage(
 					e && typeof e === "object" && "code" in e
 						? (e.code as string)
+						: undefined,
+					e && typeof e === "object" && "message" in e
+						? String(e.message)
 						: undefined,
 				),
 			});

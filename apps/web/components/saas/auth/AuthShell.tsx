@@ -2,13 +2,23 @@
 
 import type { PropsWithChildren } from "react";
 import { useEffect } from "react";
-import { preloadRecaptcha } from "@/lib/recaptcha";
+import { preloadRecaptcha, setRecaptchaSiteKeyOverride } from "@/lib/recaptcha";
 import { AuthPreviewPanel } from "./AuthPreviewPanel";
 
-export function AuthShell({ children }: PropsWithChildren) {
+export function AuthShell({
+	children,
+	recaptchaSiteKey,
+}: PropsWithChildren<{
+	/** Server-read site key so captcha works when NEXT_PUBLIC_* is runtime-only. */
+	recaptchaSiteKey?: string | null;
+}>) {
+	// Sync during render so disclosure / submit see the key before effects run.
+	setRecaptchaSiteKeyOverride(recaptchaSiteKey);
+
 	useEffect(() => {
+		setRecaptchaSiteKeyOverride(recaptchaSiteKey);
 		preloadRecaptcha();
-	}, []);
+	}, [recaptchaSiteKey]);
 
 	return (
 		<div className="flex h-svh w-full overflow-hidden bg-white">

@@ -167,3 +167,67 @@ export async function updateUser(
 		data: user,
 	});
 }
+
+export async function setUserLastActiveOrganizationId(
+	userId: string,
+	organizationId: string | null,
+) {
+	return db.user.update({
+		where: { id: userId },
+		data: { lastActiveOrganizationId: organizationId },
+	});
+}
+
+/**
+ * Resolve which organization should be active for a newly created session.
+ * Prefers the user's last active org when still accessible, else first membership.
+ */
+export async function resolveActiveOrganizationIdForLogin(userId: string) {
+	const user = await db.user.findUnique({
+		where: { id: userId },
+		select: {
+			role: true,
+			lastActiveOrganizationId: true,
+		},
+	});
+
+	if (!user) {
+		return null;
+	}
+
+	const lastActiveOrganizationId = user.lastActiveOrganizationId;
+	if (lastActiveOrganizationId) {
+		const organization = await db.organization.findUnique({
+			where: { id: lastActiveOrganizationId },
+			select: { id: true },
+		});
+
+		if (organization) {
+			if (user.role === "admin") {
+				return organization.id;
+			}
+
+			const membership = await db.member.findUnique({
+				where: {
+					organizationId_userId: {
+						organizationId: organization.id,
+						userId,
+					},
+				},
+				select: { id: true },
+			});
+
+			if (membership) {
+				return organization.id;
+			}
+		}
+	}
+
+	const firstMembership = await db.member.findFirst({
+		where: { userId },
+		orderBy: { createdAt: "asc" },
+		select: { organizationId: true },
+	});
+
+	return firstMembership?.organizationId ?? null;
+}

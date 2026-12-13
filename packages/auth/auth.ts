@@ -5,6 +5,8 @@ import {
 	getPurchasesByOrganizationId,
 	getPurchasesByUserId,
 	getUserByEmail,
+	resolveActiveOrganizationIdForLogin,
+	setUserLastActiveOrganizationId,
 } from "@repo/database";
 import type { Locale } from "@repo/i18n";
 import { logger } from "@repo/logs";
@@ -65,6 +67,81 @@ export const auth = betterAuth({
 		// refreshes the session, but idle sessions expire after 30 minutes.
 		updateAge: Math.floor(config.auth.sessionCookieMaxAge / 2),
 		freshAge: 0,
+	},
+	databaseHooks: {
+		session: {
+			create: {
+				before: async (session) => {
+					const activeOrganizationId =
+						await resolveActiveOrganizationIdForLogin(
+							session.userId,
+						);
+					if (!activeOrganizationId) {
+						return;
+					}
+					return {
+						data: {
+							...session,
+							activeOrganizationId,
+						},
+					};
+				},
+				after: async (session) => {
+					const activeOrganizationId =
+						typeof session?.activeOrganizationId === "string"
+							? session.activeOrganizationId
+							: null;
+					if (!session?.userId || !activeOrganizationId) {
+						return;
+					}
+					// Persist fallback (first membership) chosen at login too.
+					await setUserLastActiveOrganizationId(
+						session.userId,
+						activeOrganizationId,
+					);
+				},
+			},
+			update: {
+				before: async (session, context) => {
+					if (
+						!Object.prototype.hasOwnProperty.call(
+							session,
+							"activeOrganizationId",
+						)
+					) {
+						return;
+					}
+
+					const authContext = context as
+						| {
+								session?: {
+									session?: { userId?: string };
+									user?: { id?: string };
+								};
+						  }
+						| null
+						| undefined;
+					const userId =
+						authContext?.session?.session?.userId ??
+						authContext?.session?.user?.id;
+					if (!userId) {
+						return;
+					}
+
+					const activeOrganizationId =
+						typeof (session as { activeOrganizationId?: unknown })
+							.activeOrganizationId === "string"
+							? (session as { activeOrganizationId: string })
+									.activeOrganizationId
+							: null;
+
+					await setUserLastActiveOrganizationId(
+						userId,
+						activeOrganizationId,
+					);
+				},
+			},
+		},
 	},
 	account: {
 		accountLinking: {

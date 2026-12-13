@@ -2,6 +2,7 @@ import {
 	getFullOrganizationByIdOrSlug,
 	getOrganizationBySlug,
 	listAllOrganizations,
+	setUserLastActiveOrganizationId,
 } from "@repo/database";
 import type { BetterAuthPlugin } from "better-auth";
 import {
@@ -122,6 +123,10 @@ export const platformAdminOrgAccessPlugin = () =>
 									session.session.token,
 									{ activeOrganizationId: null },
 								);
+							await setUserLastActiveOrganizationId(
+								session.user.id,
+								null,
+							);
 							await setSessionCookie(ctx, {
 								session: updatedSession,
 								user: session.user,
@@ -170,6 +175,10 @@ export const platformAdminOrgAccessPlugin = () =>
 								session.session.token,
 								{ activeOrganizationId: organization.id },
 							);
+						await setUserLastActiveOrganizationId(
+							session.user.id,
+							organization.id,
+						);
 						await setSessionCookie(ctx, {
 							session: updatedSession,
 							user: session.user,

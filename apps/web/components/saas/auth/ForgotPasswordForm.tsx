@@ -69,6 +69,9 @@ export function ForgotPasswordForm() {
 					e && typeof e === "object" && "code" in e
 						? (e.code as string)
 						: undefined,
+					e && typeof e === "object" && "message" in e
+						? String(e.message)
+						: undefined,
 				),
 			});
 		}

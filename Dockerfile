@@ -34,6 +34,15 @@ RUN pnpm install --frozen-lockfile
 
 # Copy full pruned source and build only the web app and its deps.
 COPY --from=builder /app/out/full/ ./
+
+# NEXT_PUBLIC_* must be present at build time to be inlined into the client
+# bundle. Runtime injection via AuthShell still covers deploys that only set
+# these in the running container — pass as --build-arg when possible.
+ARG NEXT_PUBLIC_RECAPTCHA_SITE_KEY
+ENV NEXT_PUBLIC_RECAPTCHA_SITE_KEY=$NEXT_PUBLIC_RECAPTCHA_SITE_KEY
+ARG NEXT_PUBLIC_SITE_URL
+ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
+
 RUN pnpm turbo run build --filter=@repo/web...
 
 

@@ -5,5 +5,10 @@ import type { PropsWithChildren } from "react";
 export function AuthWrapper({
 	children,
 }: PropsWithChildren<{ contentClass?: string }>) {
-	return <AuthShell>{children}</AuthShell>;
+	const recaptchaSiteKey =
+		process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY?.trim() || null;
+
+	return (
+		<AuthShell recaptchaSiteKey={recaptchaSiteKey}>{children}</AuthShell>
+	);
 }
