@@ -1,8 +1,8 @@
-import filterJson from "../assets/arkit2flame-filter.json";
-import matJson from "../assets/arkit2flame-mat.json";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArkitFlameFilter, type ArkitFlameFilterParams } from "./filter";
 import {
-	ARKIT2FLAME_NECK_OFFSET,
 	parseArkit2FlameModel,
 	type Arkit2FlameMatJson,
 	type Arkit2FlameModel,
@@ -11,47 +11,57 @@ import { ArkitFlameProcessor } from "./stream";
 
 let cachedModel: Arkit2FlameModel | null = null;
 let cachedFilter: ArkitFlameFilterParams | null = null;
-let cachedRestNeck: [number, number, number] | null = null;
 
-/** Bundled fitted matrix (no network). */
+function assetsDir(): string {
+	const fromMeta = dirname(fileURLToPath(import.meta.url));
+	return join(fromMeta, "..", "assets");
+}
+
+function readJsonFile(path: string): unknown {
+	return JSON.parse(readFileSync(path, "utf8"));
+}
+
+function resolveMatPath(): string {
+	const env = process.env.ARKIT2FLAME_MAT_PATH?.trim();
+	if (env) return env;
+	return join(assetsDir(), "arkit2flame-mat.json");
+}
+
+/**
+ * Fitted ARKit→FLAME matrix. Loads from `ARKIT2FLAME_MAT_PATH` or
+ * gitignored `assets/arkit2flame-mat.json` — never bundled into the web app.
+ */
 export function getDefaultArkit2FlameModel(): Arkit2FlameModel {
 	if (!cachedModel) {
+		const path = resolveMatPath();
+		if (!existsSync(path)) {
+			throw new Error(
+				`ARKit→FLAME weights not found at ${path}. Set ARKIT2FLAME_MAT_PATH or place arkit2flame-mat.json next to the convert entry.`,
+			);
+		}
 		cachedModel = parseArkit2FlameModel(
-			matJson as unknown as Arkit2FlameMatJson,
+			readJsonFile(path) as Arkit2FlameMatJson,
 		);
 	}
 	return cachedModel;
 }
 
-/**
- * Bind / silence neckPose from the bundled ARKit→FLAME rest vector.
- * Speech neck deltas are absolute_bake − this rest.
- */
-export function getDefaultFlameRestNeck(): [number, number, number] {
-	if (!cachedRestNeck) {
-		const rest = getDefaultArkit2FlameModel().rest;
-		cachedRestNeck = [
-			rest[ARKIT2FLAME_NECK_OFFSET],
-			rest[ARKIT2FLAME_NECK_OFFSET + 1],
-			rest[ARKIT2FLAME_NECK_OFFSET + 2],
-		];
-	}
-	return cachedRestNeck;
-}
-
-/** Bundled filter params (attack/release/hold/jaw…). */
+/** Filter params (attack/release/hold/jaw…). */
 export function getDefaultArkitFlameFilter(): ArkitFlameFilterParams {
 	if (!cachedFilter) {
-		cachedFilter = parseArkitFlameFilter(
-			filterJson as Partial<ArkitFlameFilterParams> & {
-				best?: Partial<ArkitFlameFilterParams>;
-			},
-		);
+		const path = join(assetsDir(), "arkit2flame-filter.json");
+		cachedFilter = existsSync(path)
+			? parseArkitFlameFilter(
+					readJsonFile(path) as Partial<ArkitFlameFilterParams> & {
+						best?: Partial<ArkitFlameFilterParams>;
+					},
+				)
+			: parseArkitFlameFilter({});
 	}
 	return cachedFilter;
 }
 
-/** Ready-to-use causal processor with bundled model + filter. */
+/** Ready-to-use causal processor with fitted model + filter. */
 export function createDefaultArkitFlameProcessor(
 	params?: Partial<ArkitFlameFilterParams>,
 ): ArkitFlameProcessor {

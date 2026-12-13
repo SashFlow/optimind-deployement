@@ -363,10 +363,7 @@ export function warmOptiModelRuntime(
 		installOptiModelAssetCache();
 		// Kick pack downloads immediately; SDK init can overlap.
 		const assetsPromise = prefetchOptiModelAssets(avatarId);
-		const [kit] = await Promise.all([
-			preloadOptiModelSdk(),
-			import("@repo/arkit-flame").catch(() => null),
-		]);
+		const kit = await preloadOptiModelSdk();
 
 		await kit.AvatarSDK.initialize(
 			LOCAL_APP_ID,

@@ -85,6 +85,18 @@ function copyDims(src: number[] | undefined, dims: number): number[] {
 	return out;
 }
 
+/**
+ * Bind / silence neckPose matching the worker ARKit→FLAME rest.
+ * Three scalars only — not the conversion matrix.
+ */
+export const DEFAULT_FLAME_REST_NECK: [number, number, number] = [
+	0.09223100627072886, -0.006565423162740862, -0.003915705220613491,
+];
+
+export function getDefaultFlameRestNeck(): [number, number, number] {
+	return [...DEFAULT_FLAME_REST_NECK];
+}
+
 /** Map AvatarCore idle-frame params into the FLAME keyframe shape. */
 export function wasmParamsToKeyframe(params: WasmFrameParams): FlameKeyframe {
 	return {

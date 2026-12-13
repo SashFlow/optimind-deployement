@@ -47,3 +47,6 @@ cred.json
 .pnpm-store
 usecases
 
+# Fitted ARKit→FLAME conversion matrix (server/worker only)
+packages/arkit-flame/assets/arkit2flame-mat.json
+
