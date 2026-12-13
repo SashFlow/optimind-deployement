@@ -40,7 +40,11 @@ export default async function proxy(req: NextRequest) {
 
 		return NextResponse.next();
 	}
-	if (pathname.startsWith("/demo") || pathname.startsWith("/share")) {
+	if (
+		pathname.startsWith("/demo") ||
+		pathname.startsWith("/share") ||
+		pathname.startsWith("/embed")
+	) {
 		return NextResponse.next();
 	}
 
@@ -64,6 +68,6 @@ export default async function proxy(req: NextRequest) {
 
 export const config = {
 	matcher: [
-		"/((?!api|image-proxy|images|video|audio|fonts|assets|cognition|gsplat|spatialreal|spatialreal-api|_spatialreal|_avatarkit|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt).*)",
+		"/((?!api|image-proxy|images|video|audio|fonts|assets|cognition|embed|gsplat|spatialreal|spatialreal-api|_spatialreal|_avatarkit|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt).*)",
 	],
 };
