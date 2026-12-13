@@ -191,7 +191,7 @@ export function AgentEmbedPanel({ agentId }: { agentId: string }) {
 	const hasPublishedVersion = Boolean(agent.publishedVersionId);
 
 	return (
-		<div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+		<div className="mx-auto flex w-full flex-col gap-6">
 			<div className="space-y-1">
 				<h2 className="font-semibold text-lg">Embed</h2>
 				<p className="text-sm text-muted-foreground">

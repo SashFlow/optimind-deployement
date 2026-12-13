@@ -127,7 +127,7 @@ export function AgentServiceApiPanel({
 	);
 
 	return (
-		<div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6">
+		<div className="mx-auto flex w-full flex-col gap-6 p-6">
 			<div className="rounded-2xl border bg-card p-6 shadow-sm ring-1 ring-black/5">
 				<div className="flex items-start justify-between gap-4">
 					<div className="flex items-start gap-3">
@@ -178,7 +178,7 @@ export function AgentServiceApiPanel({
 						variant="outline"
 						onClick={() => setKeysOpen(true)}
 					>
-						<KeyRoundIcon className="size-4" />
+						<KeyRoundIcon className="size-3 mr-1" />
 						API Key
 						<span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums">
 							{keys.length}
@@ -186,9 +186,8 @@ export function AgentServiceApiPanel({
 					</Button>
 					<Button type="button" variant="outline" asChild>
 						<a href={docsUrl} target="_blank" rel="noreferrer">
-							<BookOpenIcon className="size-4" />
+							<BookOpenIcon className="size-3 mr-1" />
 							API Reference
-							<ExternalLinkIcon className="size-3.5 opacity-70" />
 						</a>
 					</Button>
 				</div>

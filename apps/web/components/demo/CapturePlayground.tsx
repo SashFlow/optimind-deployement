@@ -107,7 +107,7 @@ function CaptureControls({
 	}
 
 	return (
-		<div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6">
+		<div className="mx-auto flex w-full flex-col gap-6 p-6">
 			<div className="space-y-2">
 				<h1 className="text-2xl font-semibold tracking-tight">
 					Capture playground
