@@ -2,8 +2,9 @@
 
 import { LiveKitRoom } from "@livekit/components-react";
 import { Spinner } from "@repo/ui/spinner";
+import { orpcClient } from "@shared/lib/orpc-client";
 import { useParams, useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { PreviewSessionControls } from "@/components/saas/agents/preview/PreviewSessionControls";
 import { PublishPrefetchedCamera } from "@/components/saas/agents/preview/PublishPrefetchedCamera";
 import {
@@ -35,6 +36,21 @@ function JoinLoading() {
 	);
 }
 
+function JoinMessage({
+	title,
+	detail,
+}: {
+	title: string;
+	detail: string;
+}) {
+	return (
+		<div className="mx-auto flex min-h-screen w-full max-w-xl flex-col items-center justify-center gap-2 px-6 text-center">
+			<p className="font-medium text-foreground">{title}</p>
+			<p className="text-sm text-muted-foreground">{detail}</p>
+		</div>
+	);
+}
+
 export default function JoinSessionPage() {
 	return (
 		<Suspense fallback={<JoinLoading />}>
@@ -50,10 +66,15 @@ function JoinSessionPageContent() {
 		typeof params.sessionId === "string" ? params.sessionId : "";
 	const participantToken = searchParams.get("t")?.trim() || "";
 	const serverUrl = searchParams.get("u")?.trim() || "";
+	const isEmbed = searchParams.get("embed") === "1";
+	const theme = searchParams.get("theme")?.trim() || "";
 
 	const [joinMedia, setJoinMedia] =
 		useState<SessionPrejoinMediaSelection | null>(null);
 	const [connected, setConnected] = useState(false);
+	const [embedGate, setEmbedGate] = useState<
+		"idle" | "checking" | "allowed" | "denied" | "error"
+	>(isEmbed ? "checking" : "allowed");
 
 	const sessionModalities = useMemo(
 		() => normalizeSessionModalities(DEFAULT_SESSION_MODALITIES),
@@ -63,23 +84,89 @@ function JoinSessionPageContent() {
 	const chatMandatory = isTrackMandatory(sessionModalities.chat);
 	const spatiusHost = useSpatiusHostRoom(false);
 
+	useEffect(() => {
+		if (!isEmbed || !sessionId) {
+			return;
+		}
+
+		let cancelled = false;
+		setEmbedGate("checking");
+
+		void (async () => {
+			try {
+				let parentOrigin: string | undefined;
+				try {
+					if (document.referrer) {
+						parentOrigin = new URL(document.referrer).origin;
+					}
+				} catch {
+					parentOrigin = undefined;
+				}
+
+				const result = await orpcClient.sessions.checkEmbedFrame({
+					sessionId,
+					parentOrigin,
+				});
+
+				if (cancelled) {
+					return;
+				}
+				setEmbedGate(result.allowed ? "allowed" : "denied");
+			} catch {
+				if (!cancelled) {
+					setEmbedGate("error");
+				}
+			}
+		})();
+
+		return () => {
+			cancelled = true;
+		};
+	}, [isEmbed, sessionId]);
+
+	const themeClass =
+		theme === "light"
+			? "bg-white text-neutral-900"
+			: theme === "dark"
+				? "bg-black text-neutral-100"
+				: "bg-background";
+
 	const missingCredentials = !sessionId || !participantToken || !serverUrl;
 
 	if (missingCredentials) {
 		return (
-			<div className="mx-auto flex min-h-screen w-full max-w-xl flex-col items-center justify-center gap-2 px-6 text-center">
-				<p className="font-medium text-foreground">Invalid join link</p>
-				<p className="text-sm text-muted-foreground">
-					This link is missing a session token or LiveKit URL. Start a
-					new web session from the Service API.
-				</p>
-			</div>
+			<JoinMessage
+				title="Invalid join link"
+				detail="This link is missing a session token or LiveKit URL. Start a new web session from the Service API or VoiceAI embed."
+			/>
+		);
+	}
+
+	if (embedGate === "checking") {
+		return <JoinLoading />;
+	}
+
+	if (embedGate === "denied") {
+		return (
+			<JoinMessage
+				title="Domain not allowed"
+				detail="This domain is not allowed to embed this agent."
+			/>
+		);
+	}
+
+	if (embedGate === "error") {
+		return (
+			<JoinMessage
+				title="Unable to verify embed"
+				detail="We could not verify whether this site may embed the session. Refresh and try again."
+			/>
 		);
 	}
 
 	if (!connected) {
 		return (
-			<div className="flex min-h-screen w-full flex-col bg-background">
+			<div className={`flex min-h-screen w-full flex-col ${themeClass}`}>
 				<SessionPrejoinLobby
 					title="Join session"
 					subtitle="Ready when you are"
@@ -128,7 +215,9 @@ function JoinSessionPageContent() {
 	const prefetchedCamera = joinMedia?.cameraTrack;
 
 	return (
-		<div className="flex h-dvh flex-col overflow-hidden bg-black sm:h-auto sm:min-h-dvh sm:bg-background">
+		<div
+			className={`flex h-dvh flex-col overflow-hidden sm:h-auto sm:min-h-dvh ${theme === "dark" ? "bg-black" : theme === "light" ? "bg-white sm:bg-white" : "bg-black sm:bg-background"}`}
+		>
 			<LiveKitRoom
 				token={participantToken}
 				serverUrl={serverUrl}

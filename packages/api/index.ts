@@ -23,10 +23,30 @@ export const app = new Hono()
 	.basePath("/api")
 	// Logger middleware
 	.use(honoLogger((message, ...rest) => logger.log(message, ...rest)))
-	// Cors middleware
+	// Cors middleware — embed v1 init/frame-check reflect customer Origin
+	// (allowlist is enforced in the procedure). All other routes stay app-origin only.
 	.use(
 		cors({
-			origin: getBaseUrl(),
+			origin: (origin, c) => {
+				const path = c.req.path;
+				const isEmbedV1 =
+					path.includes("/sessions/embed/v1/") ||
+					path.includes("/api/sessions/embed/v1/");
+				if (isEmbedV1 && origin) {
+					try {
+						const url = new URL(origin);
+						if (
+							url.protocol === "http:" ||
+							url.protocol === "https:"
+						) {
+							return origin;
+						}
+					} catch {
+						/* fall through */
+					}
+				}
+				return getBaseUrl();
+			},
 			allowHeaders: ["Content-Type", "Authorization", "X-Worker-Api-Key"],
 			allowMethods: ["POST", "GET", "PATCH", "PUT", "DELETE", "OPTIONS"],
 			exposeHeaders: ["Content-Length"],

@@ -106,7 +106,7 @@ const nextConfig = {
 		return [
 			{ source: "/app/:path*", headers: isolation },
 			{ source: "/share/:path*", headers: isolation },
-			{ source: "/embed/:path*", headers: isolation },
+			// /embed/v1.js is a cross-origin script — do not isolate /embed/*
 			// COEP require-corp needs CORP on every subresource (WASM, workers,
 			// chunks, model packs) — missing headers block OptiModel in Firefox
 			// and break Workers under Chrome when isolation is on.

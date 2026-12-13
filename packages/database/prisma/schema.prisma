@@ -299,6 +299,8 @@ model Agent {
     endUsers           EndUser[]
     embedEnabled       Boolean              @default(false)
     token              String?              @unique
+    /// Hostnames allowed to load the VoiceAI embed script (e.g. example.com, localhost:3000).
+    embedAllowedDomains String[]            @default([])
     /// Max agent sessions allowed when the organization is a Trial. Null = unlimited.
     usageLimit         Int?
     usageCount         Int                  @default(0)

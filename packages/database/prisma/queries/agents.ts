@@ -104,6 +104,8 @@ export async function updateAgent(
 		status?: AgentStatus;
 		embedEnabled?: boolean;
 		token?: string | null;
+		/** Normalized hostnames allowed for VoiceAI embed. */
+		embedAllowedDomains?: string[];
 		/** Null clears the Trial usage quota (unlimited). */
 		usageLimit?: number | null;
 		/** When true, reset usageCount to 0. */

@@ -13,9 +13,3 @@ export async function fetchTrialSpatialRealWarmup(input: {
 }): Promise<SpatialRealWarmupCredentials> {
 	return orpcClient.sessions.warmTrialSpatialRealCredentials(input);
 }
-
-export async function fetchEmbedSpatialRealWarmup(input: {
-	token: string;
-}): Promise<SpatialRealWarmupCredentials> {
-	return orpcClient.sessions.warmEmbedSpatialRealCredentials(input);
-}

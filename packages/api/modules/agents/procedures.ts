@@ -31,6 +31,7 @@ import {
 	cloneOrgToolsForAgent,
 	remapToolIdsInConfig,
 } from "../tools/lib/org-tools";
+import { normalizeEmbedAllowedDomains } from "../sessions/lib/embed-origins";
 import { agentConfigSchema } from "./lib/agent-config";
 
 export const list = protectedProcedure
@@ -176,6 +177,8 @@ export const update = protectedProcedure
 			embedEnabled: z.boolean().optional(),
 			/** When true, ensures embedEnabled + a public embed token exist. */
 			ensureEmbedToken: z.boolean().optional(),
+			/** Hostnames allowed to load the VoiceAI embed (normalized on write). */
+			embedAllowedDomains: z.array(z.string().min(1).max(253)).max(50).optional(),
 			/** Trial org agent session quota. Null clears (unlimited). */
 			usageLimit: z.number().int().min(0).nullable().optional(),
 			resetUsageCount: z.boolean().optional(),
@@ -187,11 +190,30 @@ export const update = protectedProcedure
 			throw new ORPCError("NOT_FOUND");
 		}
 		await requireOrgMembership(existing.organizationId, context.user.id);
-		const { id, ensureEmbedToken, ...data } = input;
-		const agent = ensureEmbedToken
-			? ((await ensureAgentEmbedToken(id)) ??
-				(await updateAgent(id, data)))
-			: await updateAgent(id, data);
+		const { id, ensureEmbedToken, embedAllowedDomains, ...rest } = input;
+		const data = {
+			...rest,
+			...(embedAllowedDomains !== undefined
+				? {
+						embedAllowedDomains: normalizeEmbedAllowedDomains(
+							embedAllowedDomains,
+						),
+					}
+				: {}),
+		};
+		if (ensureEmbedToken) {
+			const ensured = await ensureAgentEmbedToken(id);
+			if (!ensured) {
+				throw new ORPCError("NOT_FOUND");
+			}
+		}
+		const agent =
+			Object.keys(data).length > 0
+				? await updateAgent(id, data)
+				: await getAgentById(id);
+		if (!agent) {
+			throw new ORPCError("NOT_FOUND");
+		}
 		await recordAudit({
 			headers: context.headers,
 			userId: context.user.id,
@@ -204,6 +226,7 @@ export const update = protectedProcedure
 				description: existing.description,
 				status: existing.status,
 				embedEnabled: existing.embedEnabled,
+				embedAllowedDomains: existing.embedAllowedDomains,
 				usageLimit: existing.usageLimit,
 				usageCount: existing.usageCount,
 			},
@@ -212,6 +235,7 @@ export const update = protectedProcedure
 				description: agent.description,
 				status: agent.status,
 				embedEnabled: agent.embedEnabled,
+				embedAllowedDomains: agent.embedAllowedDomains,
 				usageLimit: agent.usageLimit,
 				usageCount: agent.usageCount,
 			},

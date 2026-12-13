@@ -79,7 +79,7 @@ export type AuditLogScalarFieldEnum = z.infer<typeof AuditLogScalarFieldEnumSche
 
 // File: AgentScalarFieldEnum.schema.ts
 
-export const AgentScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'name', 'description', 'status', 'draftVersionId', 'publishedVersionId', 'embedEnabled', 'token', 'usageLimit', 'usageCount'])
+export const AgentScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'name', 'description', 'status', 'draftVersionId', 'publishedVersionId', 'embedEnabled', 'token', 'embedAllowedDomains', 'usageLimit', 'usageCount'])
 
 export type AgentScalarFieldEnum = z.infer<typeof AgentScalarFieldEnumSchema>;
 
@@ -734,6 +734,7 @@ export const AgentSchema = z.object({
   publishedVersionId: z.string().nullish(),
   embedEnabled: z.boolean(),
   token: z.string().nullish(),
+  embedAllowedDomains: z.array(z.string()),
   usageLimit: z.number().int().nullish(),
   usageCount: z.number().int(),
 });

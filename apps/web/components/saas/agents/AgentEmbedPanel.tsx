@@ -1,9 +1,11 @@
 "use client";
 
 import { Button } from "@repo/ui/button";
+import { Input } from "@repo/ui/input";
+import { Label } from "@repo/ui/label";
 import { orpc } from "@shared/lib/orpc-query-utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckIcon, CopyIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, PlusIcon, XIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -18,6 +20,13 @@ function absoluteUrl(path: string) {
 	}
 }
 
+function siteOrigin() {
+	if (typeof window === "undefined") {
+		return "https://app.sashflow.com";
+	}
+	return window.location.origin;
+}
+
 async function copyText(value: string, successMessage: string) {
 	try {
 		await navigator.clipboard.writeText(value);
@@ -27,10 +36,32 @@ async function copyText(value: string, successMessage: string) {
 	}
 }
 
+function normalizeDomainInput(value: string): string | null {
+	const raw = value.trim().toLowerCase();
+	if (!raw) {
+		return null;
+	}
+	try {
+		if (raw.includes("://")) {
+			return new URL(raw).host.toLowerCase() || null;
+		}
+	} catch {
+		return null;
+	}
+	const host = raw.split("/")[0]?.split("?")[0]?.replace(/^\.+|\.+$/g, "");
+	if (!host || host.includes(" ") || host.includes("@")) {
+		return null;
+	}
+	return host;
+}
+
 export function AgentEmbedPanel({ agentId }: { agentId: string }) {
 	const queryClient = useQueryClient();
-	const [copied, setCopied] = useState<"url" | "iframe" | null>(null);
+	const [copied, setCopied] = useState(false);
+	const [domainDraft, setDomainDraft] = useState("");
+	const [domains, setDomains] = useState<string[]>([]);
 	const provisionStarted = useRef(false);
+	const domainsHydrated = useRef(false);
 
 	const agentQuery = useQuery(
 		orpc.agents.get.queryOptions({
@@ -47,7 +78,19 @@ export function AgentEmbedPanel({ agentId }: { agentId: string }) {
 			},
 			onError: (error) => {
 				provisionStarted.current = false;
-				toast.error(error.message || "Failed to provision embed link");
+				toast.error(error.message || "Failed to provision embed");
+			},
+		}),
+	);
+
+	const saveDomainsMutation = useMutation(
+		orpc.agents.update.mutationOptions({
+			onSuccess: async () => {
+				await queryClient.invalidateQueries({ queryKey: agentKey });
+				toast.success("Allowed domains saved");
+			},
+			onError: (error) => {
+				toast.error(error.message || "Failed to save domains");
 			},
 		}),
 	);
@@ -67,43 +110,76 @@ export function AgentEmbedPanel({ agentId }: { agentId: string }) {
 		});
 	}, [agentId, needsProvision, ensureEmbedMutation.mutate]);
 
-	const exampleUrl = useMemo(() => {
-		if (!token) {
+	useEffect(() => {
+		if (!agent || domainsHydrated.current) {
+			return;
+		}
+		domainsHydrated.current = true;
+		setDomains([...(agent.embedAllowedDomains ?? [])]);
+	}, [agent]);
+
+	const scriptSnippet = useMemo(() => {
+		if (!token || !agent) {
 			return null;
 		}
-		const metadata = encodeURIComponent(
-			JSON.stringify({ plan: "pro", source: "website" }),
-		);
-		return absoluteUrl(
-			`/embed/${token}?name=Jane&id=cust_123&metadata=${metadata}`,
-		);
-	}, [token]);
+		const baseUrl = siteOrigin();
+		const scriptSrc = absoluteUrl("/embed/v1.js");
+		return `<script src="${scriptSrc}"></script>
+<script>
+  VoiceAI.init({
+    token: "${token}",
+    agentId: "${agent.id}",
+    baseUrl: "${baseUrl}",
+    metadata: {
+      customer_name: "John Doe",
+      policy_number: "POL-123456",
+      language: "en"
+    },
+    ui: {
+      theme: "light"
+    }
+  });
+</script>`;
+	}, [token, agent]);
 
-	const iframeSnippet = useMemo(() => {
-		if (!exampleUrl) {
-			return null;
+	const savedDomains = agent?.embedAllowedDomains ?? [];
+	const domainsDirty =
+		domains.length !== savedDomains.length ||
+		domains.some((d, i) => d !== savedDomains[i]);
+
+	function addDomain() {
+		const host = normalizeDomainInput(domainDraft);
+		if (!host) {
+			toast.error("Enter a hostname like example.com or localhost:3000");
+			return;
 		}
-		return `<iframe\n  src="${exampleUrl}"\n  width="100%"\n  height="700"\n  allow="microphone; camera; autoplay"\n  style="border:0;border-radius:12px"\n></iframe>`;
-	}, [exampleUrl]);
+		if (domains.includes(host)) {
+			toast.error("Domain already added");
+			return;
+		}
+		setDomains((prev) => [...prev, host]);
+		setDomainDraft("");
+	}
 
-	async function handleCopy(kind: "url" | "iframe", value: string) {
-		await copyText(
-			value,
-			kind === "url" ? "Embed URL copied" : "Embed snippet copied",
-		);
-		setCopied(kind);
-		window.setTimeout(() => setCopied(null), 1500);
+	function removeDomain(host: string) {
+		setDomains((prev) => prev.filter((d) => d !== host));
+	}
+
+	async function handleCopySnippet(value: string) {
+		await copyText(value, "Embed script copied");
+		setCopied(true);
+		window.setTimeout(() => setCopied(false), 1500);
 	}
 
 	if (agentQuery.isLoading || (needsProvision && !token)) {
 		return (
 			<p className="text-sm text-muted-foreground">
-				Preparing embed link…
+				Preparing embed…
 			</p>
 		);
 	}
 
-	if (!exampleUrl || !iframeSnippet) {
+	if (!scriptSnippet || !agent) {
 		return (
 			<p className="text-sm text-muted-foreground">
 				Could not load embed details.
@@ -111,27 +187,17 @@ export function AgentEmbedPanel({ agentId }: { agentId: string }) {
 		);
 	}
 
-	const hasPublishedVersion = Boolean(agent?.publishedVersionId);
+	const hasPublishedVersion = Boolean(agent.publishedVersionId);
 
 	return (
 		<div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
 			<div className="space-y-1">
 				<h2 className="font-semibold text-lg">Embed</h2>
 				<p className="text-sm text-muted-foreground">
-					Embed the published agent on your site. Pass{" "}
-					<code className="rounded bg-muted px-1 py-0.5 text-xs">
-						name
-					</code>
-					,{" "}
-					<code className="rounded bg-muted px-1 py-0.5 text-xs">
-						id
-					</code>
-					, and{" "}
-					<code className="rounded bg-muted px-1 py-0.5 text-xs">
-						metadata
-					</code>{" "}
-					as query args to initialize or reuse an end user, then open
-					the preview session.
+					Add the VoiceAI script to your site. Sessions are created
+					with your public embed token and open the same join
+					experience as the Service API. Only allowlisted domains can
+					initialize embeds.
 				</p>
 			</div>
 
@@ -141,38 +207,104 @@ export function AgentEmbedPanel({ agentId }: { agentId: string }) {
 				</p>
 			) : null}
 
-			<div className="space-y-2">
-				<div className="flex items-center justify-between gap-2">
-					<p className="text-sm font-medium">Embed URL</p>
+			{domains.length === 0 ? (
+				<p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
+					Add at least one allowed domain below. An empty allowlist
+					blocks all embed initializations.
+				</p>
+			) : null}
+
+			<div className="space-y-3">
+				<div className="space-y-1">
+					<Label htmlFor="embed-domain">Allowed domains</Label>
+					<p className="text-xs text-muted-foreground">
+						Hostnames only (e.g.{" "}
+						<code className="rounded bg-muted px-1 py-0.5">
+							example.com
+						</code>
+						,{" "}
+						<code className="rounded bg-muted px-1 py-0.5">
+							localhost:3000
+						</code>
+						).
+					</p>
+				</div>
+				<div className="flex flex-col gap-2 sm:flex-row">
+					<Input
+						id="embed-domain"
+						value={domainDraft}
+						onChange={(e) => setDomainDraft(e.target.value)}
+						placeholder="example.com"
+						onKeyDown={(e) => {
+							if (e.key === "Enter") {
+								e.preventDefault();
+								addDomain();
+							}
+						}}
+					/>
+					<Button
+						type="button"
+						variant="outline"
+						onClick={addDomain}
+						className="shrink-0"
+					>
+						<PlusIcon className="size-3.5" />
+						Add
+					</Button>
+				</div>
+				{domains.length > 0 ? (
+					<ul className="flex flex-wrap gap-2">
+						{domains.map((host) => (
+							<li
+								key={host}
+								className="inline-flex items-center gap-1 rounded-full border bg-muted/40 px-2.5 py-1 font-mono text-xs"
+							>
+								{host}
+								<button
+									type="button"
+									className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+									onClick={() => removeDomain(host)}
+									aria-label={`Remove ${host}`}
+								>
+									<XIcon className="size-3" />
+								</button>
+							</li>
+						))}
+					</ul>
+				) : (
+					<p className="text-sm text-muted-foreground">
+						No domains yet.
+					</p>
+				)}
+				<div>
 					<Button
 						type="button"
 						size="sm"
-						variant="outline"
-						onClick={() => void handleCopy("url", exampleUrl)}
+						disabled={!domainsDirty || saveDomainsMutation.isPending}
+						onClick={() =>
+							saveDomainsMutation.mutate({
+								id: agentId,
+								embedAllowedDomains: domains,
+							})
+						}
 					>
-						{copied === "url" ? (
-							<CheckIcon className="size-3.5" />
-						) : (
-							<CopyIcon className="size-3.5" />
-						)}
-						Copy
+						{saveDomainsMutation.isPending
+							? "Saving…"
+							: "Save domains"}
 					</Button>
 				</div>
-				<pre className="overflow-x-auto rounded-xl border bg-muted/40 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all">
-					{exampleUrl}
-				</pre>
 			</div>
 
 			<div className="space-y-2">
 				<div className="flex items-center justify-between gap-2">
-					<p className="text-sm font-medium">iframe snippet</p>
+					<p className="text-sm font-medium">Script snippet</p>
 					<Button
 						type="button"
 						size="sm"
 						variant="outline"
-						onClick={() => void handleCopy("iframe", iframeSnippet)}
+						onClick={() => void handleCopySnippet(scriptSnippet)}
 					>
-						{copied === "iframe" ? (
+						{copied ? (
 							<CheckIcon className="size-3.5" />
 						) : (
 							<CopyIcon className="size-3.5" />
@@ -181,24 +313,38 @@ export function AgentEmbedPanel({ agentId }: { agentId: string }) {
 					</Button>
 				</div>
 				<pre className="overflow-x-auto rounded-xl border bg-muted/40 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">
-					{iframeSnippet}
+					{scriptSnippet}
 				</pre>
 			</div>
 
 			<div className="space-y-2 text-sm text-muted-foreground">
-				<p className="font-medium text-foreground">Query arguments</p>
+				<p className="font-medium text-foreground">Init options</p>
 				<ul className="list-disc space-y-1 pl-5">
 					<li>
-						<span className="font-mono text-xs">name</span> —
-						display name for the end user / participant
+						<span className="font-mono text-xs">token</span> —
+						public embed token for this agent
 					</li>
 					<li>
-						<span className="font-mono text-xs">id</span> — stable
-						external id; reuses the same end user across sessions
+						<span className="font-mono text-xs">agentId</span> —
+						must match the agent that owns the token
 					</li>
 					<li>
 						<span className="font-mono text-xs">metadata</span> —
-						URL-encoded JSON merged into contact metadata
+						contact / template variables for the session
+					</li>
+					<li>
+						<span className="font-mono text-xs">ui.theme</span> —{" "}
+						<code className="rounded bg-muted px-1 py-0.5 text-xs">
+							light
+						</code>{" "}
+						or{" "}
+						<code className="rounded bg-muted px-1 py-0.5 text-xs">
+							dark
+						</code>
+					</li>
+					<li>
+						<span className="font-mono text-xs">container</span> —
+						optional CSS selector or element to mount into
 					</li>
 				</ul>
 			</div>

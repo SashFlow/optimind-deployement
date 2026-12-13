@@ -74,7 +74,12 @@ import {
 	requestAadhaarOkycOtp,
 	verifyAadhaarOkycOtp,
 } from "./lib/deepvue-kyc";
+import {
+	hostFromOriginOrReferer,
+	isEmbedHostAllowed,
+} from "./lib/embed-origins";
 import { withSessionLocationMetadata } from "./lib/session-location";
+import { buildJoinRoomLink } from "./lib/service-session";
 import { workerProcedure } from "./lib/worker-procedure";
 import type {
 	GetEmbedAgentOutput,
@@ -1295,6 +1300,260 @@ export const startEmbedSession = publicProcedure
 			phoneNumber: null,
 			...spatialReal,
 			...getSpatiusClientCredentials(),
+		};
+	});
+
+function embedScriptError(
+	status:
+		| "UNAUTHORIZED"
+		| "FORBIDDEN"
+		| "BAD_REQUEST"
+		| "NOT_FOUND",
+	code:
+		| "invalid_token"
+		| "domain_not_allowed"
+		| "unpublished"
+		| "usage_limit"
+		| "bad_request",
+	message: string,
+): never {
+	throw new ORPCError(status, {
+		message,
+		data: { code },
+	});
+}
+
+/**
+ * VoiceAI embed script v1: validate public embed token + parent origin,
+ * create a web session, return the same join_room_link as Service API.
+ */
+export const initEmbedV1 = publicProcedure
+	.route({
+		method: "POST",
+		path: "/sessions/embed/v1/init",
+		tags: ["Sessions"],
+		summary: "Initialize VoiceAI embed script session",
+	})
+	.input(
+		z.object({
+			token: z.string().min(1),
+			agentId: z.string().min(1),
+			metadata: z.record(z.string(), z.unknown()).optional(),
+			name: z.string().trim().max(120).optional(),
+			externalId: z.string().trim().min(1).max(200).optional(),
+			participantName: z.string().min(1).max(120).optional(),
+			ui: z
+				.object({
+					theme: z.enum(["light", "dark"]).optional(),
+				})
+				.optional(),
+		}),
+	)
+	.output(
+		type<{
+			session_id: string;
+			join_room_link: string;
+		}>(),
+	)
+	.handler(async ({ input, context }) => {
+		const agent = await getAgentByEmbedToken(input.token);
+		if (!agent?.token || agent.id !== input.agentId) {
+			embedScriptError(
+				"UNAUTHORIZED",
+				"invalid_token",
+				"Invalid embed token or agent id",
+			);
+		}
+
+		const originHost =
+			hostFromOriginOrReferer(context.headers.get("origin")) ??
+			hostFromOriginOrReferer(context.headers.get("referer"));
+		if (
+			!isEmbedHostAllowed(originHost, agent.embedAllowedDomains)
+		) {
+			embedScriptError(
+				"FORBIDDEN",
+				"domain_not_allowed",
+				"This domain is not allowed to embed this agent",
+			);
+		}
+
+		const version = agent.publishedVersion;
+		if (!version) {
+			embedScriptError(
+				"FORBIDDEN",
+				"unpublished",
+				"This agent is not published yet",
+			);
+		}
+
+		const configSnapshot =
+			(version.config as Record<string, unknown>) ?? {};
+		const recordingEnabled = configRecordingEnabled(configSnapshot);
+		const egressMode = configEgressMode(configSnapshot);
+		const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+		const roomName = `SESSION_${timestamp}_${Math.floor(Math.random() * 10_000)}`;
+		const contactMetadata = { ...(input.metadata ?? {}) };
+		const participantName =
+			input.participantName?.trim() ||
+			input.name?.trim() ||
+			(typeof contactMetadata.customer_name === "string"
+				? contactMetadata.customer_name.trim()
+				: "") ||
+			"Guest";
+
+		const endUser = await resolveSessionEndUser(
+			{ organizationId: agent.organizationId, agentId: agent.id },
+			input.externalId
+				? {
+						kind: "external",
+						externalId: input.externalId,
+						name: input.name || (participantName !== "Guest" ? participantName : null),
+						metadata: contactMetadata,
+					}
+				: {
+						kind: "anonymous",
+						name: input.name || (participantName !== "Guest" ? participantName : null),
+					},
+		);
+
+		let session: Awaited<ReturnType<typeof createAgentSessionWithQuota>>;
+		try {
+			session = await createAgentSessionWithQuota({
+				organizationId: agent.organizationId,
+				agentId: agent.id,
+				endUserId: endUser.id,
+				roomName,
+				channel: "WEB",
+				direction: "WEB",
+				configSnapshot,
+				recordingEnabled,
+				metadata: withSessionLocationMetadata(
+					{
+						source: "embed-script",
+						externalId: input.externalId ?? null,
+						channel: "WEB",
+						embedOrigin: originHost,
+						theme: input.ui?.theme ?? null,
+						...(input.metadata ?? {}),
+					},
+					contactMetadata,
+				),
+			});
+		} catch (error) {
+			if (
+				error instanceof ORPCError &&
+				error.message.includes("trial usage limit")
+			) {
+				embedScriptError(
+					"FORBIDDEN",
+					"usage_limit",
+					"This agent has reached its trial usage limit",
+				);
+			}
+			throw error;
+		}
+
+		const dispatchMetadata = await buildDispatchMetadata({
+			organization_id: agent.organizationId,
+			agent_id: agent.id,
+			agent_version_id: version.id,
+			session_id: session.id,
+			config: configSnapshot,
+			source: "web",
+			direction: "WEB",
+			channel: "WEB",
+			contact_metadata: contactMetadata,
+			end_user: toDispatchEndUser(endUser),
+			recording_enabled: recordingEnabled,
+			egress_mode: egressMode,
+		});
+		await createOutboundRoomWithDispatch({
+			roomName,
+			agentName: AGENT_NAME,
+			metadata: serializeDispatchMetadata(dispatchMetadata),
+		});
+
+		const participantToken = await createParticipantToken({
+			identity: `user-${Math.floor(Math.random() * 10_000)}`,
+			name: participantName,
+			roomName,
+		});
+
+		const serverUrl = getLiveKitConfig().url;
+		return {
+			session_id: session.id,
+			join_room_link: buildJoinRoomLink(
+				session.id,
+				participantToken,
+				serverUrl,
+			),
+		};
+	});
+
+/**
+ * Join-page check for embed iframes: parent origin must match session embedOrigin
+ * and remain on the agent's allowlist.
+ */
+export const checkEmbedFrame = publicProcedure
+	.route({
+		method: "POST",
+		path: "/sessions/embed/v1/frame-check",
+		tags: ["Sessions"],
+		summary: "Validate parent origin for an embed join iframe",
+	})
+	.input(
+		z.object({
+			sessionId: z.string().min(1),
+			parentOrigin: z.string().min(1).optional(),
+		}),
+	)
+	.output(
+		type<{
+			allowed: boolean;
+			code: "ok" | "domain_not_allowed" | "invalid_session" | null;
+		}>(),
+	)
+	.handler(async ({ input, context }) => {
+		const session = await getAgentSessionById(input.sessionId);
+		if (!session) {
+			return {
+				allowed: false,
+				code: "invalid_session" as const,
+			};
+		}
+
+		const metadata =
+			(session.metadata as Record<string, unknown> | null) ?? {};
+		if (metadata.source !== "embed-script") {
+			// Non-script joins (Service API links) skip domain gating.
+			return { allowed: true, code: "ok" as const };
+		}
+
+		const parentHost =
+			hostFromOriginOrReferer(input.parentOrigin) ??
+			hostFromOriginOrReferer(context.headers.get("referer")) ??
+			hostFromOriginOrReferer(context.headers.get("origin"));
+
+		const embedOrigin =
+			typeof metadata.embedOrigin === "string"
+				? metadata.embedOrigin.toLowerCase()
+				: null;
+
+		const agentDomains = session.agent?.embedAllowedDomains ?? [];
+		const matchesStored =
+			Boolean(parentHost) &&
+			Boolean(embedOrigin) &&
+			parentHost === embedOrigin;
+		const onAllowlist = isEmbedHostAllowed(parentHost, agentDomains);
+
+		if (matchesStored && onAllowlist) {
+			return { allowed: true, code: "ok" as const };
+		}
+
+		return {
+			allowed: false,
+			code: "domain_not_allowed" as const,
 		};
 	});
 
