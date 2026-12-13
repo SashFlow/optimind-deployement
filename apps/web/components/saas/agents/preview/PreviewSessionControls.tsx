@@ -448,14 +448,14 @@ export function PreviewSessionControls({
 				className={cn(
 					"relative flex min-h-0 flex-1 flex-col overflow-hidden",
 					!embedded &&
-					"sm:items-center sm:justify-center sm:p-4 md:p-5",
+						"sm:items-center sm:justify-center sm:p-4 md:p-5",
 				)}
 			>
 				<div
 					className={cn(
 						"relative flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-black sm:h-full sm:max-h-full sm:max-w-5xl sm:rounded-xl sm:border sm:bg-card sm:shadow-sm",
 						embedded &&
-						"rounded-none border-0 shadow-none sm:max-w-none sm:rounded-none sm:border-0 sm:shadow-none",
+							"rounded-none border-0 shadow-none sm:max-w-none sm:rounded-none sm:border-0 sm:shadow-none",
 					)}
 				>
 					{/* Full-bleed stage; controls float over the video */}
@@ -489,14 +489,14 @@ export function PreviewSessionControls({
 							<MainStage
 								className={cn(
 									(showAvatarMain || isStableClientStage) &&
-									!showCameraMain &&
-									(isGsplat
-										? GSPLAT_STAGE_CLASS
-										: AVATAR_STAGE_CLASS),
+										!showCameraMain &&
+										(isGsplat
+											? GSPLAT_STAGE_CLASS
+											: AVATAR_STAGE_CLASS),
 									showCameraMain && CAMERA_STAGE_CLASS,
 									showAudioOnlyMain &&
-									!isStableClientStage &&
-									"absolute inset-0 aspect-auto h-auto w-full bg-transparent shadow-none sm:relative sm:inset-auto",
+										!isStableClientStage &&
+										"absolute inset-0 aspect-auto h-auto w-full bg-transparent shadow-none sm:relative sm:inset-auto",
 								)}
 							>
 								{mainContent}
@@ -516,11 +516,11 @@ export function PreviewSessionControls({
 											style={
 												showAvatarPip
 													? {
-														width: "200%",
-														height: "200%",
-														transform:
-															"scale(0.5)",
-													}
+															width: "200%",
+															height: "200%",
+															transform:
+																"scale(0.5)",
+														}
 													: undefined
 											}
 										>
@@ -575,7 +575,7 @@ export function PreviewSessionControls({
 											? "border-transparent bg-primary text-primary-foreground shadow-primary/25"
 											: "border-white/20 bg-black/45 text-white hover:bg-black/60",
 										proctoringEnabled &&
-										"cursor-not-allowed opacity-80",
+											"cursor-not-allowed opacity-80",
 									)}
 								>
 									{isCameraEnabled ? (
@@ -595,7 +595,7 @@ export function PreviewSessionControls({
 										controlButtonClass,
 										"relative border-white/20 bg-black/45 text-white hover:bg-black/60 hover:text-white",
 										chatOpen &&
-										"border-transparent bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground",
+											"border-transparent bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground",
 									)}
 									onClick={() => setChatOpen(true)}
 								>

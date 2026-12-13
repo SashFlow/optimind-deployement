@@ -127,15 +127,19 @@ const nextConfig = {
 /** Scope AvatarKit WASM glue loader to the vendored SDK only. */
 function withAvatarkitWasmLoader(config) {
 	const vendorDir = dirname(require.resolve("@repo/optimodel/next"));
-	const avatarKitLoader = join(vendorDir, ".cache/wasm-script-dir-loader.cjs");
+	const avatarKitLoader = join(
+		vendorDir,
+		".cache/wasm-script-dir-loader.cjs",
+	);
 
 	const turbopackRules = { ...(config.turbopack?.rules ?? {}) };
 	delete turbopackRules["**/avatar_core_wasm*.js"];
 	if (existsSync(avatarKitLoader)) {
-		turbopackRules["**/packages/optimodel/vendor/**/avatar_core_wasm*.js"] = {
-			loaders: [avatarKitLoader],
-			as: "*.js",
-		};
+		turbopackRules["**/packages/optimodel/vendor/**/avatar_core_wasm*.js"] =
+			{
+				loaders: [avatarKitLoader],
+				as: "*.js",
+			};
 	}
 
 	const distAssets = join(vendorDir, "dist", "assets");
