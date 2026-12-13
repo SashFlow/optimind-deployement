@@ -64,8 +64,8 @@ export function IdCaptureOverlay() {
 					</h2>
 					<p className="text-muted-foreground text-sm">
 						Hold the front of your government-issued ID up to the
-						camera. It is captured automatically once it is in
-						focus.
+						camera. Capture waits until the whole card fills the
+						frame and is in focus.
 					</p>
 				</div>
 

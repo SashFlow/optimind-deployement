@@ -59,6 +59,8 @@ RUN apt-get update \
 
 COPY --from=installer --chown=worker:nodejs /app/apps/worker ./apps/worker
 COPY --from=installer --chown=worker:nodejs /app/packages ./packages
+# @repo/config lives at /config (not under packages/); pnpm links point here.
+COPY --from=installer --chown=worker:nodejs /app/config ./config
 COPY --from=installer --chown=worker:nodejs /app/node_modules ./node_modules
 COPY --from=installer --chown=worker:nodejs /app/package.json ./package.json
 COPY --from=installer --chown=worker:nodejs /app/pnpm-lock.yaml ./pnpm-lock.yaml

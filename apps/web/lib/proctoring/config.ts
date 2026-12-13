@@ -57,6 +57,11 @@ export interface IdCaptureConfig {
 	aspectRatio: number;
 	/** Allowed relative deviation of the detected card's aspect ratio. */
 	aspectTolerance: number;
+	/**
+	 * Detected card must cover at least this fraction of the guide width and
+	 * height so a partial / distant card is not treated as whole-card present.
+	 */
+	minGuideFill: number;
 	/** How far outside/inside the guide the card edges may be, as a fraction of the guide size. */
 	edgeSearchMargin: number;
 	/** Fraction of an edge that must be continuous for that side of the card to count (0-1). */
@@ -239,15 +244,17 @@ export const DEFAULT_PROCTORING_CONFIG: ProctoringConfig = {
 	idCapture: {
 		intervalMs: 150,
 		timeoutMs: 90_000,
-		requiredStableFrames: 3,
-		stabilityTolerance: 0.04,
+		// Hold until the whole card stays framed and sharp (~750ms).
+		requiredStableFrames: 5,
+		stabilityTolerance: 0.03,
 		guideWidthRatio: 0.7,
 		aspectRatio: 85.6 / 54,
-		aspectTolerance: 0.22,
-		edgeSearchMargin: 0.2,
-		minEdgeCoverage: 0.4,
+		aspectTolerance: 0.15,
+		minGuideFill: 0.82,
+		edgeSearchMargin: 0.15,
+		minEdgeCoverage: 0.55,
 		minEdgeStrength: 45,
-		minSharpness: 40,
+		minSharpness: 70,
 		maxGlareRatio: 0.08,
 		minBrightness: 40,
 		maxBrightness: 235,

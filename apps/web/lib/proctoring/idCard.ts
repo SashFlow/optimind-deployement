@@ -11,6 +11,7 @@ export interface NormalizedRect {
 export type IdCaptureHint =
 	| "position"
 	| "align"
+	| "too_far"
 	| "too_dark"
 	| "too_bright"
 	| "glare"
@@ -20,11 +21,12 @@ export type IdCaptureHint =
 export const ID_CAPTURE_HINTS: Record<IdCaptureHint, string> = {
 	position: "Place the front of your ID card inside the frame",
 	align: "Line up all four edges of the card with the frame",
+	too_far: "Move the card closer so the whole card fills the frame",
 	too_dark: "It is too dark, move somewhere brighter",
 	too_bright: "It is too bright, move away from direct light",
 	glare: "Tilt the card slightly to remove glare",
-	blurry: "Hold the card still so the text is sharp",
-	hold_steady: "Hold steady…",
+	blurry: "Hold still until the card text is in focus",
+	hold_steady: "Whole card in focus — hold steady…",
 };
 
 export interface IdCardDetection {
@@ -306,10 +308,29 @@ export function createIdCardDetector() {
 			boxHeightPx > 0 &&
 			Math.abs(boxWidthPx / boxHeightPx / config.aspectRatio - 1) <=
 				config.aspectTolerance;
-		const cardFound = sidesFound === 4 && aspectOk;
+		const edgesFound = sidesFound === 4 && aspectOk;
+
+		const tentativeBox: NormalizedRect | null = edgesFound
+			? {
+					x: sx0 + (left.position / W) * (sx1 - sx0),
+					y: sy0 + (top.position / H) * (sy1 - sy0),
+					width: ((right.position - left.position) / W) * (sx1 - sx0),
+					height:
+						((bottom.position - top.position) / H) * (sy1 - sy0),
+				}
+			: null;
+
+		// Whole card must fill the guide — reject partial / distant cards.
+		const fillsGuide =
+			tentativeBox !== null &&
+			tentativeBox.width >= guide.width * config.minGuideFill &&
+			tentativeBox.height >= guide.height * config.minGuideFill &&
+			tentativeBox.width <= guide.width * 1.2 &&
+			tentativeBox.height <= guide.height * 1.2;
+		const cardFound = edgesFound;
 
 		// Grade the card interior, or the guide when no card was found (for exposure hints).
-		const [rx0, ry0, rx1, ry1] = cardFound
+		const [rx0, ry0, rx1, ry1] = edgesFound
 			? [left.position, top.position, right.position, bottom.position]
 			: [guideLeft, guideTop, guideRight, guideBottom];
 		const insetX = (rx1 - rx0) * 0.05;
@@ -347,24 +368,19 @@ export function createIdCardDetector() {
 		const glare = count ? glareCount / count : 0;
 		const sharpness = count ? lapSqSum / count - (lapSum / count) ** 2 : 0;
 
-		const confidence = cardFound
+		const confidence = edgesFound
 			? sides.reduce((sum, s) => sum + s.score, 0) / sides.length
 			: 0;
-		const box: NormalizedRect | null = cardFound
-			? {
-					x: sx0 + (left.position / W) * (sx1 - sx0),
-					y: sy0 + (top.position / H) * (sy1 - sy0),
-					width: ((right.position - left.position) / W) * (sx1 - sx0),
-					height:
-						((bottom.position - top.position) / H) * (sy1 - sy0),
-				}
-			: null;
+		// Only expose a capture box once the whole card fills the guide.
+		const box = edgesFound && fillsGuide ? tentativeBox : null;
 
 		let hint: IdCaptureHint;
 		if (brightness < config.minBrightness) {
 			hint = "too_dark";
-		} else if (!cardFound) {
+		} else if (!edgesFound) {
 			hint = sidesFound <= 1 ? "position" : "align";
+		} else if (!fillsGuide) {
+			hint = "too_far";
 		} else if (brightness > config.maxBrightness) {
 			hint = "too_bright";
 		} else if (glare > config.maxGlareRatio) {
