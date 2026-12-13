@@ -4,11 +4,11 @@ import {
 	listAllOrganizations,
 	setUserLastActiveOrganizationId,
 } from "@repo/database";
-import type { BetterAuthPlugin } from "better-auth";
+import type { BetterAuthPlugin, Session, User } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 
-function isPlatformAdmin(user: Record<string, unknown> | null | undefined) {
+function isPlatformAdmin(user: { role?: string | null } | null | undefined) {
 	return user?.role === "admin";
 }
 
@@ -17,18 +17,15 @@ function asOptionalString(value: unknown) {
 }
 
 type SessionPayload = {
-	session: {
+	session: Session & {
 		token: string;
 		userId: string;
 		activeOrganizationId?: string | null;
 		expiresAt: Date;
 		impersonatedBy?: string | null;
-		[key: string]: unknown;
 	};
-	user: {
-		id: string;
+	user: User & {
 		role?: string | null;
-		[key: string]: unknown;
 	};
 };
 

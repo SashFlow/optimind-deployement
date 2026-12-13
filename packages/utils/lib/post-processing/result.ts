@@ -36,6 +36,45 @@ export type PostProcessingFaceMatchingResult = {
 	targetFileId?: string;
 };
 
+/** Avg / fastest / slowest user response times from transcript turn gaps. */
+export type PostProcessingUserResponseTimeResult = {
+	status: PostProcessingSectionStatus;
+	error?: string;
+	avgMs?: number;
+	fastestMs?: number;
+	slowestMs?: number;
+	sampleCount?: number;
+};
+
+export type PostProcessingMultipleUsersEvent = {
+	occurredAt?: string | null;
+	detail?: string | null;
+};
+
+/** Multiple-users flag derived from proctoring `multiple_people` events. */
+export type PostProcessingMultipleUsersFlagResult = {
+	status: PostProcessingSectionStatus;
+	error?: string;
+	detected?: boolean;
+	eventCount?: number;
+	events?: PostProcessingMultipleUsersEvent[];
+};
+
+export type PostProcessingBackgroundAssistanceEvidence = {
+	startMs?: number | null;
+	detail: string;
+};
+
+/** Gemini video analysis for background / proxy assistance. */
+export type PostProcessingBackgroundAssistanceResult = {
+	status: PostProcessingSectionStatus;
+	error?: string;
+	detected?: boolean;
+	confidence?: number | null;
+	evidence?: PostProcessingBackgroundAssistanceEvidence[];
+	summary?: string;
+};
+
 /** Stored at `AgentSession.metadata.postProcessing` for section-based runs. */
 export type PostProcessingResult = {
 	version: 2;
@@ -47,6 +86,12 @@ export type PostProcessingResult = {
 	sections: PostProcessingSectionResult[];
 	/** Present when `post_processing.face_matching` was enabled for the run. */
 	faceMatching?: PostProcessingFaceMatchingResult;
+	/** Present when `post_processing.user_response_time` was enabled. */
+	userResponseTime?: PostProcessingUserResponseTimeResult;
+	/** Present when `post_processing.multiple_users_flag` was enabled. */
+	multipleUsersFlag?: PostProcessingMultipleUsersFlagResult;
+	/** Present when `post_processing.background_assistance_flag` was enabled. */
+	backgroundAssistance?: PostProcessingBackgroundAssistanceResult;
 	reportFileId?: string;
 };
 

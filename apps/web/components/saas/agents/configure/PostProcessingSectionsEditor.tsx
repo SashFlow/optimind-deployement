@@ -77,6 +77,12 @@ const APPENDIX_OPTIONS: {
 		label: "User responses",
 		description: "Append collected user responses to the PDF report.",
 	},
+	{
+		key: "proctor_notes",
+		label: "Proctor notes",
+		description:
+			"Append proctoring warnings and events to the PDF report.",
+	},
 ];
 
 export function PostProcessingSectionsEditor({
@@ -585,6 +591,58 @@ export function PostProcessingSectionsEditor({
 							</div>
 						) : null}
 					</div>
+				</div>
+			</div>
+
+			<div className="space-y-2">
+				<p className="text-xs font-medium">Session signals</p>
+				<div className="rounded-lg border bg-background/60 px-3">
+					<ConfigureToggleRow
+						label="User response time"
+						description="Compute average, fastest, and slowest user reply times from transcript turn gaps."
+						checked={value.user_response_time}
+						onCheckedChange={(checked) =>
+							onChange({
+								...value,
+								user_response_time: checked,
+							})
+						}
+					/>
+					<div className="border-b py-3 last:border-b-0">
+						<ConfigureToggleRow
+							label="Multiple users flag"
+							description="Flag sessions with multiple_people proctoring warnings."
+							checked={value.multiple_users_flag}
+							onCheckedChange={(checked) =>
+								onChange({
+									...value,
+									multiple_users_flag: checked,
+								})
+							}
+							className="border-b-0 py-0"
+						/>
+						{value.multiple_users_flag &&
+						!agentConfig.session_modalities.proctoring.enabled ? (
+							<p className="mt-2 flex items-start gap-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+								<TriangleAlertIcon className="mt-0.5 size-3 shrink-0" />
+								<span>
+									Proctoring is off for this agent, so
+									multiple-people warnings may be unavailable.
+								</span>
+							</p>
+						) : null}
+					</div>
+					<ConfigureToggleRow
+						label="Background assistance"
+						description="Analyse session video for off-camera coaching or proxy assistance. Enables video and session recording."
+						checked={value.background_assistance_flag}
+						onCheckedChange={(checked) =>
+							onChange({
+								...value,
+								background_assistance_flag: checked,
+							})
+						}
+					/>
 				</div>
 			</div>
 

@@ -18,7 +18,9 @@ import {
 	sectionsWithManagedProviders,
 } from "@repo/utils";
 import { LEGACY_DEFAULT_PROMPTS } from "@repo/utils/lib/post-processing/legacy";
+import { computeMultipleUsersFlag } from "./multiple-users-flag";
 import { buildPostProcessingPdf } from "./report-pdf";
+import { computeUserResponseTime } from "./user-response-time";
 
 function assert(cond: unknown, msg: string) {
 	if (!cond) {
@@ -141,6 +143,19 @@ assert(
 assert(custom.face_matching === false, "face matching defaults off");
 assert(custom.liveness.enabled === false, "missing liveness stays off");
 assert(custom.vitals.enabled === false, "missing vitals stays off");
+assert(custom.user_response_time === false, "user response time defaults off");
+assert(
+	custom.multiple_users_flag === false,
+	"multiple users flag defaults off",
+);
+assert(
+	custom.background_assistance_flag === false,
+	"background assistance defaults off",
+);
+assert(
+	custom.appendices.proctor_notes === false,
+	"proctor notes appendix defaults off",
+);
 assert(
 	resolvePostProcessingConfig({
 		enabled: true,
@@ -148,6 +163,85 @@ assert(
 		sections: [],
 	}).face_matching,
 	"face matching can be enabled",
+);
+const signalsOn = resolvePostProcessingConfig({
+	enabled: true,
+	user_response_time: true,
+	multiple_users_flag: true,
+	background_assistance_flag: true,
+	appendices: { proctor_notes: true },
+	sections: [],
+});
+assert(signalsOn.user_response_time, "user response time can be enabled");
+assert(signalsOn.multiple_users_flag, "multiple users flag can be enabled");
+assert(
+	signalsOn.background_assistance_flag,
+	"background assistance can be enabled",
+);
+assert(signalsOn.appendices.proctor_notes, "proctor notes can be enabled");
+
+/* User response time ------------------------------------------------------- */
+
+const responseTimes = computeUserResponseTime([
+	{ role: "agent", text: "What is your name?", startMs: 0, sequence: 1 },
+	{ role: "user", text: "Asha", startMs: 2500, sequence: 2 },
+	{ role: "assistant", text: "And your city?", startMs: 4000, sequence: 3 },
+	{ role: "user", text: "Pune", startMs: 9000, sequence: 4 },
+]);
+assert(responseTimes.status === "completed", "response time completes");
+assert(responseTimes.sampleCount === 2, "two agent→user gaps");
+assert(responseTimes.fastestMs === 2500, "fastest gap is 2.5s");
+assert(responseTimes.slowestMs === 5000, "slowest gap is 5s");
+assert(responseTimes.avgMs === 3750, "average gap is 3.75s");
+assert(
+	computeUserResponseTime([]).status === "skipped",
+	"empty transcript skips response time",
+);
+assert(
+	computeUserResponseTime([
+		{ role: "user", text: "hello", startMs: 100, sequence: 1 },
+	]).status === "skipped",
+	"user-only transcript skips response time",
+);
+
+/* Multiple users flag ------------------------------------------------------ */
+
+const clearUsers = computeMultipleUsersFlag({
+	events: [
+		{
+			eventType: "proctoring.gaze_away",
+			occurredAt: "2026-01-01T00:00:00.000Z",
+			payload: { action: "silent", details: { message: "looking away" } },
+		},
+	],
+});
+assert(clearUsers.status === "completed", "multiple users evaluates");
+assert(clearUsers.detected === false, "gaze_away alone stays clear");
+assert(clearUsers.eventCount === 0, "no multiple_people events counted");
+
+const flaggedUsers = computeMultipleUsersFlag({
+	events: [
+		{
+			eventType: "multiple_people",
+			occurredAt: "2026-01-01T00:00:10.000Z",
+			payload: {
+				action: "say",
+				state: "active",
+				details: { faceCount: 2 },
+			},
+		},
+		{
+			eventType: "proctoring.multiple_people",
+			occurredAt: "2026-01-01T00:00:20.000Z",
+			payload: { action: "silent", details: { message: "second person" } },
+		},
+	],
+});
+assert(flaggedUsers.detected === true, "multiple_people flags the session");
+assert(flaggedUsers.eventCount === 2, "both event type forms count");
+assert(
+	flaggedUsers.events?.[1]?.detail === "second person",
+	"event detail is preserved",
 );
 assert(
 	resolvePostProcessingConfig({ enabled: true, sections: [] }).sections
@@ -170,6 +264,13 @@ assert(
 assert(
 	defaults.vitals.enabled && defaults.vitals.provider === "opti_health_v1",
 	"default vitals is OptiHealth V1",
+);
+assert(
+	!defaults.user_response_time &&
+		!defaults.multiple_users_flag &&
+		!defaults.background_assistance_flag &&
+		!defaults.appendices.proctor_notes,
+	"session signal toggles default off",
 );
 assert(
 	sectionsWithManagedProviders(defaults)
@@ -402,6 +503,7 @@ async function pdfSmokeTest() {
 			transcript: false,
 			recordings: false,
 			user_responses: false,
+			proctor_notes: false,
 		},
 	});
 	assert(

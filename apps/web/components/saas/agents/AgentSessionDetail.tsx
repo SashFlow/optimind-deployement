@@ -1393,6 +1393,259 @@ export function SessionPostProcessingPanel({
 					</Card>
 				) : null}
 
+				{sectioned.userResponseTime ? (
+					<Card className="shadow-xs">
+						<CardHeader className="flex-row items-center justify-between space-y-0">
+							<div>
+								<CardTitle className="text-base font-bold leading-none">
+									User response time
+								</CardTitle>
+								<p className="mt-1 text-xs text-muted-foreground">
+									Agent → user turn gaps
+								</p>
+							</div>
+							{sectioned.userResponseTime.status ===
+							"completed" ? (
+								<span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold tracking-wide uppercase text-emerald-700 dark:text-emerald-400">
+									OK
+								</span>
+							) : (
+								<PostProcessingStatusBadge
+									status={sectioned.userResponseTime.status}
+								/>
+							)}
+						</CardHeader>
+						<CardContent className="space-y-3">
+							{sectioned.userResponseTime.status ===
+							"completed" ? (
+								<dl className="grid gap-2 text-sm sm:grid-cols-3">
+									<div className="flex justify-between gap-3 sm:block sm:space-y-1">
+										<dt className="text-muted-foreground">
+											Average
+										</dt>
+										<dd className="font-medium tabular-nums">
+											{formatDuration(
+												sectioned.userResponseTime
+													.avgMs,
+											)}
+										</dd>
+									</div>
+									<div className="flex justify-between gap-3 sm:block sm:space-y-1">
+										<dt className="text-muted-foreground">
+											Fastest
+										</dt>
+										<dd className="font-medium tabular-nums">
+											{formatDuration(
+												sectioned.userResponseTime
+													.fastestMs,
+											)}
+										</dd>
+									</div>
+									<div className="flex justify-between gap-3 sm:block sm:space-y-1">
+										<dt className="text-muted-foreground">
+											Slowest
+										</dt>
+										<dd className="font-medium tabular-nums">
+											{formatDuration(
+												sectioned.userResponseTime
+													.slowestMs,
+											)}
+										</dd>
+									</div>
+								</dl>
+							) : (
+								<p
+									className={cn(
+										"text-sm",
+										sectioned.userResponseTime.status ===
+											"failed"
+											? "text-destructive"
+											: "text-muted-foreground",
+									)}
+								>
+									{sectioned.userResponseTime.error ??
+										"User response time was skipped."}
+								</p>
+							)}
+						</CardContent>
+					</Card>
+				) : null}
+
+				{sectioned.multipleUsersFlag ? (
+					<Card className="shadow-xs">
+						<CardHeader className="flex-row items-center justify-between space-y-0">
+							<div>
+								<CardTitle className="text-base font-bold leading-none">
+									Multiple users flag
+								</CardTitle>
+								<p className="mt-1 text-xs text-muted-foreground">
+									From proctoring multiple_people warnings
+								</p>
+							</div>
+							{sectioned.multipleUsersFlag.status ===
+							"completed" ? (
+								<span
+									className={cn(
+										"rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wide uppercase",
+										sectioned.multipleUsersFlag.detected
+											? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+											: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+									)}
+								>
+									{sectioned.multipleUsersFlag.detected
+										? "Flagged"
+										: "Clear"}
+								</span>
+							) : (
+								<PostProcessingStatusBadge
+									status={sectioned.multipleUsersFlag.status}
+								/>
+							)}
+						</CardHeader>
+						<CardContent className="space-y-3">
+							{sectioned.multipleUsersFlag.status ===
+							"completed" ? (
+								<>
+									<p className="text-sm text-muted-foreground">
+										{sectioned.multipleUsersFlag.detected
+											? `${sectioned.multipleUsersFlag.eventCount ?? 0} warning${(sectioned.multipleUsersFlag.eventCount ?? 0) === 1 ? "" : "s"} recorded.`
+											: "No multiple_people warnings were recorded."}
+									</p>
+									{sectioned.multipleUsersFlag.events &&
+									sectioned.multipleUsersFlag.events.length >
+										0 ? (
+										<ul className="space-y-1 text-sm">
+											{sectioned.multipleUsersFlag.events.map(
+												(event, index) => (
+													<li
+														key={`${event.occurredAt ?? "event"}-${index}`}
+														className="text-muted-foreground"
+													>
+														{event.occurredAt
+															? new Date(
+																	event.occurredAt,
+																).toLocaleString()
+															: "—"}
+														{event.detail
+															? ` · ${event.detail}`
+															: ""}
+													</li>
+												),
+											)}
+										</ul>
+									) : null}
+								</>
+							) : (
+								<p
+									className={cn(
+										"text-sm",
+										sectioned.multipleUsersFlag.status ===
+											"failed"
+											? "text-destructive"
+											: "text-muted-foreground",
+									)}
+								>
+									{sectioned.multipleUsersFlag.error ??
+										"Multiple users flag was skipped."}
+								</p>
+							)}
+						</CardContent>
+					</Card>
+				) : null}
+
+				{sectioned.backgroundAssistance ? (
+					<Card className="shadow-xs">
+						<CardHeader className="flex-row items-center justify-between space-y-0">
+							<div>
+								<CardTitle className="text-base font-bold leading-none">
+									Background assistance
+								</CardTitle>
+								<p className="mt-1 text-xs text-muted-foreground">
+									Video analysis for coaching / proxy help
+								</p>
+							</div>
+							{sectioned.backgroundAssistance.status ===
+							"completed" ? (
+								<span
+									className={cn(
+										"rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wide uppercase",
+										sectioned.backgroundAssistance.detected
+											? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+											: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+									)}
+								>
+									{sectioned.backgroundAssistance.detected
+										? "Suspected"
+										: "Clear"}
+								</span>
+							) : (
+								<PostProcessingStatusBadge
+									status={
+										sectioned.backgroundAssistance.status
+									}
+								/>
+							)}
+						</CardHeader>
+						<CardContent className="space-y-3">
+							{sectioned.backgroundAssistance.status ===
+							"completed" ? (
+								<>
+									{sectioned.backgroundAssistance.summary ? (
+										<p className="text-sm">
+											{
+												sectioned.backgroundAssistance
+													.summary
+											}
+										</p>
+									) : null}
+									{sectioned.backgroundAssistance
+										.confidence != null ? (
+										<p className="text-xs text-muted-foreground">
+											Confidence:{" "}
+											{Math.round(
+												sectioned.backgroundAssistance
+													.confidence * 100,
+											)}
+											%
+										</p>
+									) : null}
+									{sectioned.backgroundAssistance.evidence &&
+									sectioned.backgroundAssistance.evidence
+										.length > 0 ? (
+										<ul className="space-y-1 text-sm text-muted-foreground">
+											{sectioned.backgroundAssistance.evidence.map(
+												(item, index) => (
+													<li
+														key={`${item.startMs ?? "e"}-${index}`}
+													>
+														{item.startMs != null
+															? `${Math.floor(item.startMs / 60000)}:${String(Math.floor((item.startMs % 60000) / 1000)).padStart(2, "0")} · `
+															: ""}
+														{item.detail}
+													</li>
+												),
+											)}
+										</ul>
+									) : null}
+								</>
+							) : (
+								<p
+									className={cn(
+										"text-sm",
+										sectioned.backgroundAssistance
+											.status === "failed"
+											? "text-destructive"
+											: "text-muted-foreground",
+									)}
+								>
+									{sectioned.backgroundAssistance.error ??
+										"Background assistance analysis was skipped."}
+								</p>
+							)}
+						</CardContent>
+					</Card>
+				) : null}
+
 				{sectioned.sections.map((section) => (
 					<Card key={section.id} className="shadow-xs">
 						<CardHeader className="flex-row items-center justify-between space-y-0">

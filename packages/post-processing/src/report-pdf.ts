@@ -1,5 +1,9 @@
 import type { Block, LeafBlock, PostProcessingResult } from "@repo/utils";
 import PDFDocument from "pdfkit";
+import {
+	listProctoringEvents,
+	type ProctoringEventRow,
+} from "./proctoring-events";
 import { installReportFonts } from "./report-fonts";
 import { REPORT_LOGO_PNG } from "./report-logo";
 
@@ -759,6 +763,134 @@ function formatDurationMs(ms: number | null | undefined) {
 	return m > 0 ? `${m}m ${s}s` : `${s}s`;
 }
 
+function formatResponseTimeMs(ms: number | null | undefined) {
+	if (ms == null || !Number.isFinite(ms) || ms < 0) {
+		return "—";
+	}
+	if (ms < 1000) {
+		return `${Math.round(ms)} ms`;
+	}
+	const seconds = ms / 1000;
+	if (seconds < 60) {
+		return `${seconds.toFixed(seconds >= 10 ? 0 : 1)} s`;
+	}
+	return formatDurationMs(ms);
+}
+
+function proctorEventDetail(event: ProctoringEventRow): string {
+	const details = event.details;
+	if (details && typeof details === "object" && !Array.isArray(details)) {
+		const record = details as Record<string, unknown>;
+		for (const key of ["message", "detail", "reason", "label", "summary"]) {
+			const value = record[key];
+			if (typeof value === "string" && value.trim()) {
+				return value.trim();
+			}
+		}
+	}
+	return event.state || "—";
+}
+
+function proctorNotesSection(doc: Doc, events: ProctoringEventRow[]) {
+	const W = contentWidth(doc);
+	const left = doc.page.margins.left;
+
+	ensureSpace(doc, 90);
+	const top = doc.y;
+	doc.roundedRect(left, top + 2, 3.5, 14, 1.75).fill(BRAND.primary);
+	doc.font("Helvetica-Bold")
+		.fontSize(12)
+		.fillColor(BRAND.ink)
+		.text("Proctor notes", left + 11, top + 2, { lineBreak: false });
+	doc.font("Helvetica")
+		.fontSize(9)
+		.fillColor(BRAND.muted)
+		.text(
+			events.length > 0
+				? `${events.length} event${events.length === 1 ? "" : "s"}`
+				: "No proctoring events",
+			left + W - 140,
+			top + 4,
+			{ width: 140, align: "right", lineBreak: false },
+		);
+	doc.y = top + 28;
+	doc.x = left;
+
+	if (events.length === 0) {
+		doc.font("Helvetica")
+			.fontSize(9.5)
+			.fillColor(BRAND.muted)
+			.text(
+				"No proctoring events were recorded for this session.",
+				left,
+				doc.y,
+				{ width: W },
+			);
+		doc.y += 14;
+		return;
+	}
+
+	const colTime = 90;
+	const colType = 120;
+	const colAction = 90;
+	const colDetail = W - colTime - colType - colAction;
+
+	doc.font("Helvetica-Bold").fontSize(8).fillColor(BRAND.muted);
+	const headerY = doc.y;
+	doc.text("Time", left, headerY, { width: colTime, lineBreak: false });
+	doc.text("Type", left + colTime, headerY, {
+		width: colType,
+		lineBreak: false,
+	});
+	doc.text("Action", left + colTime + colType, headerY, {
+		width: colAction,
+		lineBreak: false,
+	});
+	doc.text("Detail", left + colTime + colType + colAction, headerY, {
+		width: colDetail,
+		lineBreak: false,
+	});
+	doc.y = headerY + 14;
+	doc
+		.moveTo(left, doc.y)
+		.lineTo(left + W, doc.y)
+		.strokeColor(BRAND.border)
+		.lineWidth(0.5)
+		.stroke();
+	doc.y += 6;
+
+	for (const event of events) {
+		const detail = proctorEventDetail(event);
+		doc.font("Helvetica").fontSize(8.5);
+		const detailH = Math.max(
+			12,
+			doc.heightOfString(detail, { width: colDetail - 4 }),
+		);
+		ensureSpace(doc, detailH + 10);
+		const rowY = doc.y;
+		doc.fillColor(BRAND.text).text(
+			formatDateTime(event.occurredAt),
+			left,
+			rowY,
+			{ width: colTime, lineBreak: false },
+		);
+		doc.text(humanize(event.type), left + colTime, rowY, {
+			width: colType,
+			lineBreak: false,
+		});
+		doc.text(event.action || "—", left + colTime + colType, rowY, {
+			width: colAction,
+			lineBreak: false,
+		});
+		doc.text(detail, left + colTime + colType + colAction, rowY, {
+			width: colDetail - 4,
+		});
+		doc.y = Math.max(doc.y, rowY + detailH) + 6;
+		doc.x = left;
+	}
+	doc.y += 8;
+}
+
 function roleLabel(role: string) {
 	const normalized = role.trim().toLowerCase();
 	if (normalized === "assistant" || normalized === "agent") {
@@ -1468,10 +1600,17 @@ export async function buildPostProcessingPdf(args: {
 		transcript: boolean;
 		recordings: boolean;
 		user_responses: boolean;
+		proctor_notes?: boolean;
 	};
 	userResponses?: UserResponseEntry[];
 	transcriptSegments?: ReportTranscriptSegment[];
 	egressEntries?: ReportEgressEntry[];
+	/** Session events used when `appendices.proctor_notes` is on. */
+	proctoringEvents?: Array<{
+		eventType?: string | null;
+		occurredAt?: Date | string | null;
+		payload?: unknown;
+	}>;
 	/** Optional PNG/JPEG logo override. Defaults to Optimind icon + wordmark. */
 	logo?: Buffer;
 }): Promise<Buffer> {
@@ -1502,11 +1641,16 @@ export async function buildPostProcessingPdf(args: {
 	drawHeader(doc, chrome);
 
 	const images = args.images ?? new Map<string, ReportImage>();
-	const appendices = args.appendices ?? {
+	const appendices = {
 		transcript: true,
 		recordings: true,
 		user_responses: true,
+		proctor_notes: false,
+		...args.appendices,
 	};
+	const proctoringEvents = listProctoringEvents({
+		events: args.proctoringEvents ?? [],
+	});
 	const userResponses = args.userResponses ?? [];
 	const transcriptSegments = args.transcriptSegments ?? [];
 	const egressEntries = args.egressEntries ?? [];
@@ -1647,6 +1791,185 @@ export async function buildPostProcessingPdf(args: {
 		});
 	}
 
+	/* User response time ---------------------------------------------------- */
+	const userResponseTime = args.result.userResponseTime;
+	if (userResponseTime) {
+		const tone: Tone =
+			userResponseTime.status !== "completed"
+				? userResponseTime.status === "failed"
+					? "bad"
+					: "warn"
+				: "good";
+		section(doc, {
+			title: "User response time",
+			tag: {
+				text:
+					userResponseTime.status === "completed"
+						? "OK"
+						: userResponseTime.status === "failed"
+							? "FAILED"
+							: "SKIPPED",
+				tone,
+			},
+			columns: 2,
+			rows:
+				userResponseTime.status === "completed"
+					? [
+							{
+								label: "Average",
+								value: formatResponseTimeMs(
+									userResponseTime.avgMs,
+								),
+							},
+							{
+								label: "Fastest",
+								value: formatResponseTimeMs(
+									userResponseTime.fastestMs,
+								),
+							},
+							{
+								label: "Slowest",
+								value: formatResponseTimeMs(
+									userResponseTime.slowestMs,
+								),
+							},
+							{
+								label: "Samples",
+								value: userResponseTime.sampleCount ?? 0,
+							},
+						]
+					: [],
+			summary:
+				userResponseTime.status === "completed"
+					? "Gaps from each agent turn start to the next user turn start in the transcript."
+					: userResponseTime.error ||
+						"User response time could not be computed.",
+		});
+	}
+
+	/* Multiple users flag --------------------------------------------------- */
+	const multipleUsersFlag = args.result.multipleUsersFlag;
+	if (multipleUsersFlag) {
+		const flagged =
+			multipleUsersFlag.status === "completed" &&
+			multipleUsersFlag.detected === true;
+		const tone: Tone =
+			multipleUsersFlag.status !== "completed"
+				? multipleUsersFlag.status === "failed"
+					? "bad"
+					: "warn"
+				: flagged
+					? "bad"
+					: "good";
+		section(doc, {
+			title: "Multiple users flag",
+			tag: {
+				text:
+					multipleUsersFlag.status !== "completed"
+						? multipleUsersFlag.status === "failed"
+							? "FAILED"
+							: "SKIPPED"
+						: flagged
+							? "FLAGGED"
+							: "CLEAR",
+				tone,
+			},
+			columns: 2,
+			rows:
+				multipleUsersFlag.status === "completed"
+					? [
+							{
+								label: "Detected",
+								value: flagged ? "Yes" : "No",
+								tone,
+							},
+							{
+								label: "Events",
+								value: multipleUsersFlag.eventCount ?? 0,
+							},
+						]
+					: [],
+			summary:
+				multipleUsersFlag.status === "completed"
+					? flagged
+						? `Based on ${multipleUsersFlag.eventCount ?? 0} proctoring multiple_people warning${(multipleUsersFlag.eventCount ?? 0) === 1 ? "" : "s"}.`
+						: "No multiple_people proctoring warnings were recorded for this session."
+					: multipleUsersFlag.error ||
+						"Multiple users flag could not be evaluated.",
+		});
+	}
+
+	/* Background assistance ------------------------------------------------- */
+	const backgroundAssistance = args.result.backgroundAssistance;
+	if (backgroundAssistance) {
+		const suspected =
+			backgroundAssistance.status === "completed" &&
+			backgroundAssistance.detected === true;
+		const tone: Tone =
+			backgroundAssistance.status !== "completed"
+				? backgroundAssistance.status === "failed"
+					? "bad"
+					: "warn"
+				: suspected
+					? "bad"
+					: "good";
+		const evidenceLines =
+			backgroundAssistance.status === "completed" &&
+			backgroundAssistance.evidence &&
+			backgroundAssistance.evidence.length > 0
+				? backgroundAssistance.evidence
+						.map(
+							(item) =>
+								`${formatMediaClock(item.startMs)} · ${item.detail}`,
+						)
+						.join("\n")
+				: "";
+		section(doc, {
+			title: "Background assistance",
+			tag: {
+				text:
+					backgroundAssistance.status !== "completed"
+						? backgroundAssistance.status === "failed"
+							? "FAILED"
+							: "SKIPPED"
+						: suspected
+							? "ASSISTANCE SUSPECTED"
+							: "CLEAR",
+				tone,
+			},
+			columns: 2,
+			rows:
+				backgroundAssistance.status === "completed"
+					? [
+							{
+								label: "Detected",
+								value: suspected ? "Yes" : "No",
+								tone,
+							},
+							{
+								label: "Confidence",
+								value:
+									backgroundAssistance.confidence != null
+										? `${Math.round(backgroundAssistance.confidence * 100)}%`
+										: "—",
+							},
+						]
+					: [],
+			summary:
+				backgroundAssistance.status === "completed"
+					? [
+							backgroundAssistance.summary,
+							evidenceLines
+								? `Evidence:\n${evidenceLines}`
+								: null,
+						]
+							.filter(Boolean)
+							.join("\n\n")
+					: backgroundAssistance.error ||
+						"Background assistance analysis was skipped.",
+		});
+	}
+
 	/* Analysis sections ----------------------------------------------------- */
 	const ctx: RenderContext = { images, x: left, width: W, allowBreak: true };
 	for (const item of args.result.sections) {
@@ -1711,6 +2034,16 @@ export async function buildPostProcessingPdf(args: {
 			segments: transcriptSegments,
 		},
 	);
+
+	if (appendices.proctor_notes) {
+		proctorNotesSection(doc, proctoringEvents);
+		attachJsonFile(doc, "proctoring_events.json", "Proctoring event log", {
+			generatedAt: new Date().toISOString(),
+			sessionId: args.sessionId,
+			count: proctoringEvents.length,
+			events: proctoringEvents,
+		});
+	}
 
 	/* Errors ---------------------------------------------------------------- */
 	if (args.result.error) {

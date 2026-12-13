@@ -23,6 +23,8 @@ export type PostProcessingAppendices = {
 	transcript: boolean;
 	recordings: boolean;
 	user_responses: boolean;
+	/** Formatted proctoring warnings/events in the PDF appendix. */
+	proctor_notes: boolean;
 };
 
 /** OptiLive providers for face liveness checks. */
@@ -105,6 +107,19 @@ export type PostProcessingConfig = {
 	liveness: PostProcessingLivenessConfig;
 	/** Vitals estimation (OptiHealth V1 prompt / future providers). */
 	vitals: PostProcessingVitalsConfig;
+	/**
+	 * Compute avg / fastest / slowest user response times from transcript
+	 * agent→user turn gaps.
+	 */
+	user_response_time: boolean;
+	/**
+	 * Flag multiple users from live proctoring `multiple_people` warnings.
+	 */
+	multiple_users_flag: boolean;
+	/**
+	 * Gemini video analysis for off-camera / proxy coaching assistance.
+	 */
+	background_assistance_flag: boolean;
 	/** Fixed reference sections appended to the PDF report. */
 	appendices: PostProcessingAppendices;
 };
@@ -154,10 +169,14 @@ export function createDefaultPostProcessingConfig(): PostProcessingConfig {
 			enabled: true,
 			provider: DEFAULT_VITALS_PROVIDER,
 		},
+		user_response_time: false,
+		multiple_users_flag: false,
+		background_assistance_flag: false,
 		appendices: {
 			transcript: true,
 			recordings: true,
 			user_responses: true,
+			proctor_notes: false,
 		},
 	};
 }
@@ -379,10 +398,14 @@ export function resolvePostProcessingConfig(
 		face_matching: source.face_matching === true,
 		liveness,
 		vitals,
+		user_response_time: source.user_response_time === true,
+		multiple_users_flag: source.multiple_users_flag === true,
+		background_assistance_flag: source.background_assistance_flag === true,
 		appendices: {
 			transcript: appendicesRaw.transcript !== false,
 			recordings: appendicesRaw.recordings !== false,
 			user_responses: appendicesRaw.user_responses !== false,
+			proctor_notes: appendicesRaw.proctor_notes === true,
 		},
 	};
 }

@@ -11,9 +11,11 @@ import {
 	sectionsWithManagedProviders,
 	type PostProcessingConfig,
 } from "@repo/utils";
+import { runBackgroundAssistance } from "./background-assistance";
 import { uploadEndUserBytes } from "./end-user-upload";
 import { runFaceMatching } from "./face-matching";
 import { generateJsonFromMedia, hasGeminiApiKey } from "./gemini";
+import { computeMultipleUsersFlag } from "./multiple-users-flag";
 import { buildPostProcessingPdf, type ReportImage } from "./report-pdf";
 import type {
 	MediaPart,
@@ -21,6 +23,7 @@ import type {
 	PostProcessingSection,
 	PostProcessingSectionResult,
 } from "./types";
+import { computeUserResponseTime } from "./user-response-time";
 import {
 	buildEgressEntries,
 	buildTranscriptSegments,
@@ -28,6 +31,12 @@ import {
 	type ResolvedVariable,
 	type VariableResolver,
 } from "./variables";
+
+function analysisRan(
+	status: PostProcessingSectionResult["status"] | undefined,
+) {
+	return status === "completed" || status === "failed";
+}
 
 function asRecord(value: unknown): Record<string, unknown> {
 	return value && typeof value === "object" && !Array.isArray(value)
@@ -310,8 +319,16 @@ export async function runPostProcessing(
 	);
 	const hasSections = sections.length > 0;
 	const hasFaceMatching = config.face_matching;
+	const hasUserResponseTime = config.user_response_time;
+	const hasMultipleUsersFlag = config.multiple_users_flag;
+	const hasBackgroundAssistance = config.background_assistance_flag;
+	const hasDedicatedAnalysis =
+		hasFaceMatching ||
+		hasUserResponseTime ||
+		hasMultipleUsersFlag ||
+		hasBackgroundAssistance;
 
-	if (!hasSections && !hasFaceMatching) {
+	if (!hasSections && !hasDedicatedAnalysis) {
 		await persistResult(sessionId, metadata, {
 			version: 2,
 			model: config.model,
@@ -330,7 +347,7 @@ export async function runPostProcessing(
 			"Post-processing sections skipped: GOOGLE_GENERATIVE_AI_API_KEY missing",
 			{ sessionId },
 		);
-		if (!hasFaceMatching) {
+		if (!hasDedicatedAnalysis) {
 			return;
 		}
 	}
@@ -363,7 +380,36 @@ export async function runPostProcessing(
 			);
 			faceNeedsRetry = idReady && faceReady;
 		}
-		if (!nowAvailable && !faceNeedsRetry) {
+		let backgroundNeedsRetry = false;
+		if (
+			hasBackgroundAssistance &&
+			isSectionedPostProcessingResult(existing) &&
+			existing.backgroundAssistance?.status === "skipped"
+		) {
+			backgroundNeedsRetry = Boolean(
+				(await resolver.resolve("recording"))?.available ||
+					(await resolver.resolve("user_video"))?.available,
+			);
+		}
+		let responseTimeNeedsRetry = false;
+		if (
+			hasUserResponseTime &&
+			isSectionedPostProcessingResult(existing) &&
+			existing.userResponseTime?.status === "skipped"
+		) {
+			const segments = session.transcript?.segments ?? [];
+			responseTimeNeedsRetry = segments.some(
+				(segment) =>
+					typeof segment.startMs === "number" &&
+					Number.isFinite(segment.startMs),
+			);
+		}
+		if (
+			!nowAvailable &&
+			!faceNeedsRetry &&
+			!backgroundNeedsRetry &&
+			!responseTimeNeedsRetry
+		) {
 			return;
 		}
 	}
@@ -394,6 +440,15 @@ export async function runPostProcessing(
 			: [],
 		faceMatching: isSectionedPostProcessingResult(existing)
 			? existing.faceMatching
+			: undefined,
+		userResponseTime: isSectionedPostProcessingResult(existing)
+			? existing.userResponseTime
+			: undefined,
+		multipleUsersFlag: isSectionedPostProcessingResult(existing)
+			? existing.multipleUsersFlag
+			: undefined,
+		backgroundAssistance: isSectionedPostProcessingResult(existing)
+			? existing.backgroundAssistance
 			: undefined,
 	};
 	await persistResult(sessionId, metadata, result);
@@ -465,38 +520,86 @@ export async function runPostProcessing(
 			result.faceMatching = undefined;
 		}
 
+		if (hasUserResponseTime) {
+			result.userResponseTime = computeUserResponseTime(
+				latest.transcript?.segments,
+			);
+		} else {
+			result.userResponseTime = undefined;
+		}
+
+		if (hasMultipleUsersFlag) {
+			result.multipleUsersFlag = computeMultipleUsersFlag(latest);
+		} else {
+			result.multipleUsersFlag = undefined;
+		}
+
+		if (hasBackgroundAssistance) {
+			result.backgroundAssistance = await runBackgroundAssistance({
+				sessionId,
+				model: config.model,
+				resolver,
+			});
+		} else {
+			result.backgroundAssistance = undefined;
+		}
+
 		result.sections = sectionResults;
 		result.completedAt = new Date().toISOString();
 
 		const ranSections = sectionResults.filter(
 			(section) => section.status !== "skipped",
 		);
-		const faceStatus = result.faceMatching?.status;
-		const faceRan = faceStatus === "completed" || faceStatus === "failed";
+		const dedicatedStatuses = [
+			result.faceMatching?.status,
+			result.userResponseTime?.status,
+			result.multipleUsersFlag?.status,
+			result.backgroundAssistance?.status,
+		];
+		const dedicatedRan = dedicatedStatuses.some(analysisRan);
+		const dedicatedFailed =
+			dedicatedRan &&
+			dedicatedStatuses
+				.filter((status) => status != null)
+				.every(
+					(status) => status === "failed" || status === "skipped",
+				) &&
+			dedicatedStatuses.some((status) => status === "failed");
+		const anyDedicatedCompleted = dedicatedStatuses.some(
+			(status) => status === "completed",
+		);
 
-		if (ranSections.length === 0 && !faceRan) {
+		if (ranSections.length === 0 && !dedicatedRan) {
 			result.status = "skipped";
 			result.error =
 				result.faceMatching?.error ??
+				result.userResponseTime?.error ??
+				result.multipleUsersFlag?.error ??
+				result.backgroundAssistance?.error ??
 				"None of the outputs referenced by the sections were available for this session.";
 		} else if (
 			ranSections.length > 0 &&
 			ranSections.every((section) => section.status === "failed") &&
-			(!faceRan || faceStatus === "failed")
+			!anyDedicatedCompleted &&
+			(dedicatedFailed || !dedicatedRan)
 		) {
 			result.status = "failed";
 			result.error =
 				ranSections[0]?.error ??
 				result.faceMatching?.error ??
+				result.backgroundAssistance?.error ??
 				"All sections failed.";
 		} else if (
 			ranSections.length === 0 &&
-			faceStatus === "failed" &&
+			dedicatedFailed &&
+			!anyDedicatedCompleted &&
 			!hasSections
 		) {
 			result.status = "failed";
 			result.error =
-				result.faceMatching?.error ?? "Face matching failed.";
+				result.faceMatching?.error ??
+				result.backgroundAssistance?.error ??
+				"Dedicated post-processing analysis failed.";
 		} else {
 			result.status = "completed";
 		}
@@ -514,6 +617,7 @@ export async function runPostProcessing(
 				userResponses: await resolver.getUserResponses(),
 				transcriptSegments: buildTranscriptSegments(latest),
 				egressEntries: buildEgressEntries(latest.egressJobs ?? []),
+				proctoringEvents: latest.events ?? [],
 			});
 			const reportFile = await uploadEndUserBytes({
 				session: {

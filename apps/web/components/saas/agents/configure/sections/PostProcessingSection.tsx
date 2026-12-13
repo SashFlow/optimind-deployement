@@ -15,15 +15,23 @@ type PostProcessingSectionProps = {
 };
 
 /**
- * Turning on Liveness / Vitals needs the matching session captures and video.
- * Enable those prerequisites on the agent config when requested.
+ * Turning on Liveness / Vitals / background assistance needs matching
+ * captures and/or video. Enable those prerequisites when requested.
  */
 function applyIdentityCheckPrerequisites(
 	config: AgentConfigDocument,
 	next: PostProcessingConfig,
-	options: { enableLivenessDeps: boolean; enableVitalsDeps: boolean },
+	options: {
+		enableLivenessDeps: boolean;
+		enableVitalsDeps: boolean;
+		enableBackgroundAssistanceDeps: boolean;
+	},
 ): Partial<AgentConfigDocument> {
-	const { enableLivenessDeps, enableVitalsDeps } = options;
+	const {
+		enableLivenessDeps,
+		enableVitalsDeps,
+		enableBackgroundAssistanceDeps,
+	} = options;
 
 	let prebuilt = config.prebuilt_tools ?? {};
 	if (enableLivenessDeps) {
@@ -33,7 +41,10 @@ function applyIdentityCheckPrerequisites(
 		prebuilt = setPrebuiltToolEnabled(prebuilt, "body_capture", true);
 	}
 
-	const needsVideo = enableLivenessDeps || enableVitalsDeps;
+	const needsVideo =
+		enableLivenessDeps ||
+		enableVitalsDeps ||
+		enableBackgroundAssistanceDeps;
 	const session_modalities = syncSessionModalitiesFromPrebuiltTools(
 		{
 			...config.session_modalities,
@@ -79,6 +90,8 @@ export function PostProcessingSection({
 							enableLivenessDeps:
 								enabled && next.liveness.enabled,
 							enableVitalsDeps: enabled && next.vitals.enabled,
+							enableBackgroundAssistanceDeps:
+								enabled && next.background_assistance_flag,
 						}),
 					);
 				}}
@@ -95,6 +108,9 @@ export function PostProcessingSection({
 									enableVitalsDeps:
 										next.vitals.enabled &&
 										!postProcessing.vitals.enabled,
+									enableBackgroundAssistanceDeps:
+										next.background_assistance_flag &&
+										!postProcessing.background_assistance_flag,
 								}),
 							)
 						}

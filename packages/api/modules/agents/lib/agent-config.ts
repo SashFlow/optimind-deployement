@@ -350,6 +350,18 @@ export const agentConfigSchema = z
 									.default("opti_health_v1"),
 							})
 							.optional(),
+						user_response_time: z
+							.boolean()
+							.optional()
+							.default(false),
+						multiple_users_flag: z
+							.boolean()
+							.optional()
+							.default(false),
+						background_assistance_flag: z
+							.boolean()
+							.optional()
+							.default(false),
 						appendices: z
 							.object({
 								transcript: z
@@ -364,6 +376,10 @@ export const agentConfigSchema = z
 									.boolean()
 									.optional()
 									.default(true),
+								proctor_notes: z
+									.boolean()
+									.optional()
+									.default(false),
 							})
 							.optional(),
 						/** Legacy (pre-sections) prompts; mapped to presets on read. */

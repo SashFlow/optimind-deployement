@@ -21,7 +21,7 @@ export function IdCaptureSection() {
 		if (isCameraReady || !enableCamera) {
 			return;
 		}
-		void enableCamera().catch(() => {
+		void Promise.resolve(enableCamera()).catch(() => {
 			// Provider toasts permission / device errors.
 		});
 	}, [enableCamera, isCameraReady]);
