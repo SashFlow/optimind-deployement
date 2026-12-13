@@ -38,9 +38,10 @@ const PAGE_MARGIN = 40;
 const HEADER_H = 52;
 const TOP_MARGIN = 76;
 const BOTTOM_MARGIN = 56;
-const CARD_PAD = 14;
-const IMAGE_COL_W = 180;
 const COL_GAP = 16;
+const SECTION_GAP = 16;
+const IMAGE_MAX_H = 150;
+const IMAGE_CAPTION_H = 14;
 
 /* -------------------------------------------------------------------------- */
 /*  Types                                                                     */
@@ -448,18 +449,90 @@ function planImages(
 					openImage: (b: Buffer) => { width: number; height: number };
 				}
 			).openImage(image.bytes);
-			const scale = Math.min(maxW / opened.width, maxH / opened.height);
+			const scale = Math.min(
+				maxW / opened.width,
+				maxH / opened.height,
+				1,
+			);
 			plans.push({
 				image,
 				width: opened.width * scale,
 				height: opened.height * scale,
-				captionH: 16,
+				captionH: IMAGE_CAPTION_H,
 			});
 		} catch {
 			// Unreadable image: skip, an inline note is drawn by the caller.
 		}
 	}
 	return plans;
+}
+
+/** Caption + bordered image, centered in `areaW`. Returns total height used. */
+function drawFramedImage(
+	doc: Doc,
+	plan: ImagePlacement,
+	x: number,
+	y: number,
+	areaW: number,
+) {
+	doc.font("Helvetica")
+		.fontSize(8)
+		.fillColor(BRAND.muted)
+		.text(plan.image.label, x, y, {
+			width: areaW,
+			align: "center",
+			lineBreak: false,
+			ellipsis: true,
+		});
+	const ix = x + (areaW - plan.width) / 2;
+	const iy = y + plan.captionH;
+	try {
+		doc.roundedRect(ix, iy, plan.width, plan.height, 5).fill(BRAND.surface);
+		doc.image(plan.image.bytes, ix, iy, {
+			width: plan.width,
+			height: plan.height,
+		});
+		doc.roundedRect(ix, iy, plan.width, plan.height, 5)
+			.lineWidth(0.75)
+			.strokeColor(BRAND.border)
+			.stroke();
+	} catch {
+		doc.fontSize(8)
+			.fillColor(BRAND.bad)
+			.text(`(Could not embed image: ${plan.image.label})`, x, iy, {
+				width: areaW,
+				align: "center",
+			});
+	}
+	return plan.captionH + plan.height;
+}
+
+/** One or more images in a single comparison row (side-by-side when 2+). */
+function measureImageRow(
+	doc: Doc,
+	images: ReportImage[],
+	width: number,
+): { plans: ImagePlacement[]; cellW: number; height: number } {
+	const count = Math.max(1, images.length);
+	const cellW = (width - COL_GAP * (count - 1)) / count;
+	const plans = planImages(doc, images, cellW, IMAGE_MAX_H);
+	const height =
+		plans.length === 0
+			? 0
+			: Math.max(...plans.map((p) => p.captionH + p.height));
+	return { plans, cellW, height };
+}
+
+function drawImageRow(
+	doc: Doc,
+	plans: ImagePlacement[],
+	cellW: number,
+	x: number,
+	y: number,
+) {
+	plans.forEach((plan, index) => {
+		drawFramedImage(doc, plan, x + index * (cellW + COL_GAP), y, cellW);
+	});
 }
 
 type SectionOptions = {
@@ -475,138 +548,101 @@ function section(doc: Doc, opts: SectionOptions) {
 	const W = contentWidth(doc);
 	const left = doc.page.margins.left;
 	const columns = opts.columns ?? 1;
-	const innerW = W - CARD_PAD * 2;
-	const headH = 36;
+	const labelW = columns === 2 ? 76 : 110;
+	const headH = 28;
 
 	const hasRows = opts.rows.length > 0;
-	const imgColW = hasRows ? IMAGE_COL_W : innerW;
-	const imgMaxH = hasRows ? 120 : 240;
-	const plans = opts.images
-		? planImages(doc, opts.images, imgColW, imgMaxH)
-		: [];
-	const hasImages = plans.length > 0 && hasRows;
-
-	const textW = hasImages ? innerW - IMAGE_COL_W - COL_GAP : innerW;
-	const labelW = columns === 2 ? 76 : 110;
-
-	// Measure the text side.
-	let rowsH = 0;
 	let colA: Row[] = opts.rows;
 	let colB: Row[] = [];
-	let colW = textW;
-	if (columns === 2) {
+	let colW = W;
+	let rowsH = 0;
+	if (columns === 2 && hasRows) {
 		const half = Math.ceil(opts.rows.length / 2);
 		colA = opts.rows.slice(0, half);
 		colB = opts.rows.slice(half);
-		colW = (textW - COL_GAP) / 2;
+		colW = (W - COL_GAP) / 2;
 		rowsH = Math.max(
 			measureRows(doc, colA, colW, labelW),
 			measureRows(doc, colB, colW, labelW),
 		);
-	} else {
+	} else if (hasRows) {
 		rowsH = measureRows(doc, colA, colW, labelW);
 	}
 
 	let summaryH = 0;
 	if (opts.summary) {
 		doc.font("Helvetica").fontSize(9.5);
-		summaryH = doc.heightOfString(opts.summary, { width: textW - 24 }) + 18;
+		summaryH = doc.heightOfString(opts.summary, { width: W - 24 }) + 16;
 	}
-	const textH = rowsH + (summaryH ? summaryH + 10 : 0);
 
-	const imagesH = plans.reduce(
-		(sum, p) => sum + p.height + p.captionH + 8,
-		0,
-	);
-	const bodyH =
-		Math.max(textH, hasRows ? imagesH : 0) + (hasRows ? 0 : imagesH);
-	const total = headH + bodyH + CARD_PAD;
+	const imageRow = opts.images?.length
+		? measureImageRow(doc, opts.images, W)
+		: { plans: [] as ImagePlacement[], cellW: W, height: 0 };
 
-	ensureSpace(doc, total + 14);
+	const gapAfterRows = hasRows && (summaryH || imageRow.height) ? 8 : 0;
+	const gapAfterSummary = summaryH && imageRow.height ? 10 : 0;
+
+	// Keep heading + rows + summary together; images may wrap to the next page.
+	const textBlockH = headH + rowsH + (summaryH ? gapAfterRows + summaryH : 0);
+	ensureSpace(doc, textBlockH + 8);
 	const top = doc.y;
 
-	// Card shell
-	doc.roundedRect(left, top, W, total, 8)
-		.lineWidth(0.75)
-		.fillAndStroke("#FFFFFF", BRAND.border);
-
-	// Heading
-	doc.roundedRect(left + CARD_PAD, top + 13, 3.5, 14, 1.75).fill(
-		BRAND.primary,
-	);
+	doc.roundedRect(left, top + 1, 3.5, 15, 1.75).fill(BRAND.primary);
 	doc.font("Helvetica-Bold")
-		.fontSize(12)
+		.fontSize(13)
 		.fillColor(BRAND.ink)
-		.text(opts.title, left + CARD_PAD + 11, top + 13, { lineBreak: false });
+		.text(opts.title, left + 11, top + 2, {
+			width: W - 11 - (opts.tag ? 100 : 0),
+			lineBreak: false,
+			ellipsis: true,
+		});
 	if (opts.tag) {
 		doc.font("Helvetica-Bold").fontSize(8);
 		const tw = doc.widthOfString(opts.tag.text) + 16;
-		pill(
-			doc,
-			opts.tag.text,
-			opts.tag.tone,
-			left + W - CARD_PAD - tw,
-			top + 11,
-		);
+		pill(doc, opts.tag.text, opts.tag.tone, left + W - tw, top + 1);
 	}
-	doc.moveTo(left + CARD_PAD, top + headH - 2)
-		.lineTo(left + W - CARD_PAD, top + headH - 2)
+	doc.moveTo(left, top + 23)
+		.lineTo(left + W, top + 23)
 		.lineWidth(0.5)
 		.strokeColor(BRAND.border)
 		.stroke();
 
-	// Text side
-	const bodyTop = top + headH + 2;
-	const textX = left + CARD_PAD;
-	if (columns === 2) {
-		drawRows(doc, colA, textX, bodyTop, colW, labelW);
-		drawRows(doc, colB, textX + colW + COL_GAP, bodyTop, colW, labelW);
+	let cy = top + headH;
+	if (columns === 2 && hasRows) {
+		drawRows(doc, colA, left, cy, colW, labelW);
+		drawRows(doc, colB, left + colW + COL_GAP, cy, colW, labelW);
+		cy += rowsH;
 	} else if (hasRows) {
-		drawRows(doc, colA, textX, bodyTop, colW, labelW);
+		drawRows(doc, colA, left, cy, colW, labelW);
+		cy += rowsH;
 	}
 
 	if (opts.summary) {
-		const sy = bodyTop + rowsH + 10;
-		doc.roundedRect(textX, sy, textW, summaryH, 6).fill(BRAND.primarySoft);
-		doc.rect(textX, sy + 4, 3, summaryH - 8).fill(BRAND.primary);
+		cy += gapAfterRows;
+		if (cy + summaryH > doc.page.height - doc.page.margins.bottom) {
+			doc.addPage();
+			cy = doc.y;
+		}
+		doc.roundedRect(left, cy, W, summaryH, 6).fill(BRAND.primarySoft);
+		doc.rect(left, cy + 4, 3, summaryH - 8).fill(BRAND.primary);
 		doc.font("Helvetica").fontSize(9.5).fillColor(BRAND.ink);
-		doc.text(opts.summary, textX + 14, sy + 9, { width: textW - 24 });
+		doc.text(opts.summary, left + 14, cy + 8, { width: W - 24 });
+		cy += summaryH;
 	}
 
-	// Images
-	let iy = bodyTop;
-	const imgX = hasRows ? left + W - CARD_PAD - IMAGE_COL_W : left + CARD_PAD;
-	const imgAreaW = hasRows ? IMAGE_COL_W : innerW;
-	for (const p of plans) {
-		doc.font("Helvetica-Oblique")
-			.fontSize(8)
-			.fillColor(BRAND.muted)
-			.text(p.image.label, imgX, iy, {
-				width: imgAreaW,
-				lineBreak: false,
-			});
-		const ix = imgX + (imgAreaW - p.width) / 2;
-		const iyy = iy + p.captionH;
-		try {
-			doc.image(p.image.bytes, ix, iyy, {
-				width: p.width,
-				height: p.height,
-			});
-			doc.roundedRect(ix, iyy, p.width, p.height, 4)
-				.lineWidth(0.75)
-				.strokeColor(BRAND.border)
-				.stroke();
-		} catch {
-			doc.fontSize(8)
-				.fillColor(BRAND.bad)
-				.text(`(Could not embed image: ${p.image.label})`, imgX, iyy);
+	if (imageRow.plans.length > 0) {
+		cy += opts.summary ? gapAfterSummary : gapAfterRows;
+		if (cy + imageRow.height > doc.page.height - doc.page.margins.bottom) {
+			doc.addPage();
+			cy = doc.y;
 		}
-		iy += p.height + p.captionH + 8;
+		drawImageRow(doc, imageRow.plans, imageRow.cellW, left, cy);
+		cy += imageRow.height;
 	}
 
 	doc.fillColor(BRAND.text);
 	doc.x = left;
-	doc.y = top + total + 14;
+	doc.y = cy + SECTION_GAP;
 }
 
 function userResponsesSection(doc: Doc, entries: UserResponseEntry[]) {
@@ -968,31 +1004,48 @@ function transcriptSection(doc: Doc, segments: ReportTranscriptSegment[]) {
 			continue;
 		}
 		const stamp = formatMediaClock(segment.startMs);
+		const role = (segment.role || "unknown").trim().toLowerCase();
+		const isUser = role === "user";
+		const isAgent = role === "assistant" || role === "agent";
 		const speaker = roleLabel(segment.role || "unknown");
 		const heading = stamp ? `${speaker}  ·  ${stamp}` : speaker;
+		const bubbleW = W * 0.92;
+		const bubbleX = isUser ? left + (W - bubbleW) : left;
+		const fill = isUser
+			? BRAND.primarySoft
+			: isAgent
+				? BRAND.surface
+				: BRAND.neutralSoft;
+		const accent = isUser
+			? BRAND.primary
+			: isAgent
+				? BRAND.ink
+				: BRAND.muted;
+		const labelColor = isUser ? BRAND.primary : BRAND.muted;
 		doc.font("Helvetica").fontSize(9.5);
-		const textH = doc.heightOfString(text, { width: W - 16 });
+		const textH = doc.heightOfString(text, { width: bubbleW - 20 });
 		const blockH = 18 + textH + 10;
-		ensureSpace(doc, blockH + 8);
+		ensureSpace(doc, blockH + 6);
 		const y = doc.y;
-		doc.roundedRect(left, y, W, blockH, 6)
+		doc.roundedRect(bubbleX, y, bubbleW, blockH, 6)
 			.lineWidth(0.5)
-			.fillAndStroke(BRAND.surface, BRAND.border);
+			.fillAndStroke(fill, BRAND.border);
+		doc.rect(bubbleX, y + 6, 3, blockH - 12).fill(accent);
 		doc.font("Helvetica-Bold")
 			.fontSize(8.5)
-			.fillColor(BRAND.primary)
-			.text(heading, left + 10, y + 6, {
-				width: W - 20,
+			.fillColor(labelColor)
+			.text(heading, bubbleX + 12, y + 6, {
+				width: bubbleW - 24,
 				lineBreak: false,
 			});
 		doc.font("Helvetica")
 			.fontSize(9.5)
 			.fillColor(BRAND.text)
-			.text(text, left + 10, y + 20, { width: W - 20 });
-		doc.y = y + blockH + 8;
+			.text(text, bubbleX + 12, y + 20, { width: bubbleW - 24 });
+		doc.y = y + blockH + 6;
 		doc.x = left;
 	}
-	doc.moveDown(0.4);
+	doc.moveDown(0.3);
 }
 
 function egressSection(doc: Doc, entries: ReportEgressEntry[]) {
@@ -1311,14 +1364,19 @@ function drawListBlock(
 
 function drawStatsBlock(doc: Doc, stats: Pair[], ctx: RenderContext) {
 	const gap = 10;
-	const tileH = 54;
+	const tileH = 56;
+	const minTileW = 96;
 	const perRow = Math.max(
 		1,
-		Math.min(stats.length, Math.floor((ctx.width + gap) / 100)),
+		Math.min(
+			stats.length,
+			Math.floor((ctx.width + gap) / (minTileW + gap)),
+		),
 	);
 	for (let start = 0; start < stats.length; start += perRow) {
 		const rowTiles = stats.slice(start, start + perRow);
-		const w = (ctx.width - gap * (perRow - 1)) / perRow;
+		// Span the full content width across whatever tiles are in this row.
+		const w = (ctx.width - gap * (rowTiles.length - 1)) / rowTiles.length;
 		reserve(doc, ctx, tileH);
 		const top = doc.y;
 		rowTiles.forEach((tile, i) => {
@@ -1338,7 +1396,7 @@ function drawStatsBlock(doc: Doc, stats: Pair[], ctx: RenderContext) {
 					characterSpacing: 0.6,
 				});
 			doc.font("Helvetica-Bold")
-				.fontSize(13)
+				.fontSize(14)
 				.fillColor(fg)
 				.text(tile.value, x + 12, top + 32, {
 					width: w - 24,
@@ -1369,40 +1427,28 @@ function drawImageBlock(
 	ctx: RenderContext,
 ) {
 	const image = ctx.images.get(block.ref);
-	const [plan] = image
-		? planImages(doc, [image], ctx.width, ctx.allowBreak ? 240 : 180)
+	const labeled = image
+		? {
+				...image,
+				label: block.caption || image.label,
+			}
+		: null;
+	const [plan] = labeled
+		? planImages(
+				doc,
+				[labeled],
+				ctx.width,
+				ctx.allowBreak ? IMAGE_MAX_H + 40 : IMAGE_MAX_H,
+			)
 		: [];
-	if (!image || !plan) {
+	if (!labeled || !plan) {
 		drawNote(doc, `(Image not available: ${block.ref})`, ctx);
 		return;
 	}
 	const h = plan.captionH + plan.height;
 	reserve(doc, ctx, h);
 	const y = doc.y;
-	doc.font("Helvetica-Oblique")
-		.fontSize(8)
-		.fillColor(BRAND.muted)
-		.text(block.caption || image.label, ctx.x, y, {
-			width: ctx.width,
-			lineBreak: false,
-			ellipsis: true,
-		});
-	const iy = y + plan.captionH;
-	try {
-		doc.image(image.bytes, ctx.x, iy, {
-			width: plan.width,
-			height: plan.height,
-		});
-		doc.roundedRect(ctx.x, iy, plan.width, plan.height, 4)
-			.lineWidth(0.75)
-			.strokeColor(BRAND.border)
-			.stroke();
-	} catch {
-		doc.font("Helvetica")
-			.fontSize(8)
-			.fillColor(BRAND.bad)
-			.text(`(Could not embed image: ${block.ref})`, ctx.x, iy);
-	}
+	drawFramedImage(doc, plan, ctx.x, y, ctx.width);
 	doc.y = y + h;
 }
 
@@ -1660,34 +1706,34 @@ export async function buildPostProcessingPdf(args: {
 	/* Title block ----------------------------------------------------------- */
 	let y = TOP_MARGIN - 4;
 	doc.font("Helvetica-Bold")
-		.fontSize(24)
+		.fontSize(22)
 		.fillColor(BRAND.ink)
 		.text("Post Processing Report", left, y, { lineBreak: false });
 	const statusTone = toneFromText(args.result.status);
 	doc.font("Helvetica-Bold").fontSize(8);
 	const statusText = String(args.result.status ?? "—").toUpperCase();
 	const statusW = doc.widthOfString(statusText) + 16;
-	pill(doc, statusText, statusTone, left + W - statusW, y + 8);
-	y += 32;
+	pill(doc, statusText, statusTone, left + W - statusW, y + 6);
+	y += 28;
 	doc.font("Helvetica")
 		.fontSize(9)
 		.fillColor(BRAND.muted)
 		.text(`Session ${args.sessionId}`, left, y, { lineBreak: false });
-	y += 20;
+	y += 16;
 
 	// Notice bar
-	doc.roundedRect(left, y, W, 26, 6).fill(BRAND.warnSoft);
-	doc.rect(left, y + 5, 3, 16).fill(BRAND.warn);
+	doc.roundedRect(left, y, W, 24, 6).fill(BRAND.warnSoft);
+	doc.rect(left, y + 4, 3, 16).fill(BRAND.warn);
 	doc.font("Helvetica-Bold")
 		.fontSize(8.5)
 		.fillColor(BRAND.warn)
 		.text(
 			"AI-generated analysis. Estimates are not measurements; review before relying on them.",
 			left + 14,
-			y + 9,
+			y + 8,
 			{ width: W - 24, lineBreak: false },
 		);
-	doc.y = y + 26 + 14;
+	doc.y = y + 24 + 12;
 	doc.x = left;
 
 	/* Session --------------------------------------------------------------- */
@@ -2004,7 +2050,7 @@ export async function buildPostProcessingPdf(args: {
 			);
 		}
 		doc.x = left;
-		doc.y += 18;
+		doc.y += SECTION_GAP;
 	}
 	attachUserResponses(doc, userResponses, appendices.user_responses);
 
