@@ -9,6 +9,12 @@ import {
 import { createAuthClient } from "better-auth/react";
 import type { auth } from ".";
 
+export {
+	encryptAuthPasswords,
+	encryptPassword,
+	isPasswordEncryptionConfigured,
+} from "./lib/password-crypto";
+
 export const authClient = createAuthClient({
 	plugins: [
 		inferAdditionalFields<typeof auth>(),

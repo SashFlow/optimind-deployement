@@ -1,5 +1,5 @@
 "use client";
-import { authClient } from "@repo/auth/client";
+import { authClient, encryptAuthPasswords } from "@repo/auth/client";
 import { config } from "@repo/config";
 import { Button } from "@repo/ui/button";
 import { Card } from "@repo/ui/card";
@@ -61,8 +61,9 @@ export function TwoFactorBlock() {
 	const enableTwoFactorMutation = useMutation({
 		mutationKey: ["enableTwoFactor"],
 		mutationFn: async () => {
+			const encrypted = await encryptAuthPasswords({ password });
 			const { data, error } = await authClient.twoFactor.enable({
-				password,
+				password: encrypted.password,
 			});
 
 			if (error) {
@@ -85,8 +86,9 @@ export function TwoFactorBlock() {
 	const disableTwoFactorMutation = useMutation({
 		mutationKey: ["disableTwoFactor"],
 		mutationFn: async () => {
+			const encrypted = await encryptAuthPasswords({ password });
 			const { error } = await authClient.twoFactor.disable({
-				password,
+				password: encrypted.password,
 			});
 
 			if (error) {

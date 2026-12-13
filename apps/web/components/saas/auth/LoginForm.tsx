@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useAuthErrorMessages } from "@hooks/use-auth-error-messages";
-import { authClient } from "@repo/auth/client";
+import { authClient, encryptAuthPasswords } from "@repo/auth/client";
 import { config } from "@repo/config";
 import { Alert, AlertDescription, AlertTitle } from "@repo/ui/alert";
 import { Button } from "@repo/ui/button";
@@ -91,8 +91,12 @@ export function LoginForm() {
 		try {
 			if (values.mode === "password") {
 				const captchaToken = await getRecaptchaToken("login");
+				const encrypted = await encryptAuthPasswords({
+					email: values.email,
+					password: values.password,
+				});
 				const { data, error } = await authClient.signIn.email({
-					...values,
+					...encrypted,
 					fetchOptions: {
 						headers: recaptchaHeaders(captchaToken),
 					},

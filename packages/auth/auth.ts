@@ -15,6 +15,7 @@ import { cancelSubscription } from "@repo/payments";
 import { getBaseUrl } from "@repo/utils";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { APIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import {
 	admin,
@@ -30,6 +31,7 @@ import { passkey } from "better-auth/plugins/passkey";
 import { parse as parseCookies } from "cookie";
 import { buildOrganizationInviteUrl } from "./lib/invite";
 import { updateSeatsInOrganizationSubscription } from "./lib/organization";
+import { decryptAuthPasswords } from "./lib/password-crypto";
 import { invitationOnlyPlugin } from "./plugins/invitation-only";
 import { platformAdminOrgAccessPlugin } from "./plugins/platform-admin-org-access";
 import { resilientStopImpersonatingPlugin } from "./plugins/resilient-stop-impersonating";
@@ -178,12 +180,30 @@ export const auth = betterAuth({
 			}
 		}),
 		before: createAuthMiddleware(async (ctx) => {
+			let body = ctx.body as Record<string, unknown> | undefined;
+
+			if (body && typeof body === "object") {
+				try {
+					body = await decryptAuthPasswords(body);
+				} catch (error) {
+					throw new APIError("BAD_REQUEST", {
+						message:
+							error instanceof Error
+								? error.message
+								: "Invalid encrypted password",
+					});
+				}
+			}
+
 			if (
 				ctx.path.startsWith("/delete-user") ||
 				ctx.path.startsWith("/organization/delete")
 			) {
 				const userId = ctx.context.session?.session.userId;
-				const { organizationId } = ctx.body;
+				const organizationId =
+					typeof body?.organizationId === "string"
+						? body.organizationId
+						: undefined;
 
 				if (userId || organizationId) {
 					const purchases = organizationId
@@ -205,6 +225,15 @@ export const auth = betterAuth({
 						}
 					}
 				}
+			}
+
+			if (body && body !== ctx.body) {
+				return {
+					context: {
+						...ctx,
+						body,
+					},
+				};
 			}
 		}),
 	},

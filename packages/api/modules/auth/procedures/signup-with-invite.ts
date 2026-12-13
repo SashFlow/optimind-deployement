@@ -1,5 +1,9 @@
 import { ORPCError } from "@orpc/server";
-import { signupWithInvitation, verifyRecaptchaToken } from "@repo/auth";
+import {
+	decryptPassword,
+	signupWithInvitation,
+	verifyRecaptchaToken,
+} from "@repo/auth";
 import { z } from "zod";
 import { publicProcedure } from "../../../orpc/procedures";
 
@@ -30,11 +34,29 @@ export const signupWithInvite = publicProcedure
 			});
 		}
 
+		let password: string;
+		try {
+			password = await decryptPassword(input.password);
+		} catch (error) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					error instanceof Error
+						? error.message
+						: "Invalid encrypted password",
+			});
+		}
+
+		if (password.length < 8) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Password must be at least 8 characters",
+			});
+		}
+
 		try {
 			return await signupWithInvitation({
 				invitationId: input.invitationId,
 				name: input.name,
-				password: input.password,
+				password,
 			});
 		} catch (error) {
 			throw new ORPCError("BAD_REQUEST", {

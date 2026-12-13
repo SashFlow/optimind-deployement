@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useAuthErrorMessages } from "@hooks/use-auth-error-messages";
-import { authClient } from "@repo/auth/client";
+import { authClient, encryptAuthPasswords } from "@repo/auth/client";
 import { config } from "@repo/config";
 import { Alert, AlertTitle } from "@repo/ui/alert";
 import { Button } from "@repo/ui/button";
@@ -79,9 +79,10 @@ export function SignupForm({
 					throw new Error("An invitation is required to sign up");
 				}
 				const captchaToken = await getRecaptchaToken("signup");
+				const encrypted = await encryptAuthPasswords({ password });
 				const { error } = await authClient.signUp.email({
 					email: form.getValues("email"),
-					password,
+					password: encrypted.password,
 					name,
 					callbackURL: redirectTo ?? config.auth.redirectAfterSignIn,
 					fetchOptions: {
@@ -95,17 +96,18 @@ export function SignupForm({
 			}
 
 			const inviteCaptchaToken = await getRecaptchaToken("signup_invite");
+			const encryptedInvite = await encryptAuthPasswords({ password });
 			const result = await orpcClient.auth.signupWithInvite({
 				invitationId,
 				name,
-				password,
+				password: encryptedInvite.password,
 				captchaToken: inviteCaptchaToken ?? undefined,
 			});
 
 			const signInCaptchaToken = await getRecaptchaToken("login");
 			const { error: signInError } = await authClient.signIn.email({
 				email: result.email,
-				password,
+				password: encryptedInvite.password,
 				fetchOptions: {
 					headers: recaptchaHeaders(signInCaptchaToken),
 				},

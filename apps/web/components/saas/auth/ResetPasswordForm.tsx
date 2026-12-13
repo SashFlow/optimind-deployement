@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { authClient } from "@repo/auth/client";
+import { authClient, encryptAuthPasswords } from "@repo/auth/client";
 import { config } from "@repo/config";
 import { Alert, AlertTitle } from "@repo/ui/alert";
 import { Button } from "@repo/ui/button";
@@ -48,9 +48,12 @@ export function ResetPasswordForm() {
 
 	const onSubmit = form.handleSubmit(async ({ password }) => {
 		try {
+			const encrypted = await encryptAuthPasswords({
+				newPassword: password,
+			});
 			const { error } = await authClient.resetPassword({
 				token: token ?? undefined,
-				newPassword: password,
+				newPassword: encrypted.newPassword,
 			});
 
 			if (error) {

@@ -1,6 +1,6 @@
 "use client";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { authClient } from "@repo/auth/client";
+import { authClient, encryptAuthPasswords } from "@repo/auth/client";
 import { Button } from "@repo/ui/button";
 import {
 	Form,
@@ -36,8 +36,9 @@ export function ChangePasswordForm() {
 	});
 
 	const onSubmit = form.handleSubmit(async (values) => {
+		const encrypted = await encryptAuthPasswords(values);
 		const { error } = await authClient.changePassword({
-			...values,
+			...encrypted,
 			revokeOtherSessions: true,
 		});
 

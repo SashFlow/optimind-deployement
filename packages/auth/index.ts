@@ -7,6 +7,13 @@ export {
 	validateInvitation,
 } from "./lib/invite";
 export {
+	decryptAuthPasswords,
+	decryptPassword,
+	encryptAuthPasswords,
+	encryptPassword,
+	isPasswordEncryptionConfigured,
+} from "./lib/password-crypto";
+export {
 	isRecaptchaConfigured,
 	verifyRecaptchaToken,
 } from "./lib/recaptcha";
