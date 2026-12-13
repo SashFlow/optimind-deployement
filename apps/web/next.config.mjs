@@ -80,6 +80,10 @@ const nextConfig = {
 				source: "/optimodel-api/v2.1/avatar/:id",
 				destination: "/optimodel-api/v2/avatar/:id",
 			},
+			{
+				source: "/optimodel/:path*",
+				destination: "/optimodel-api/v1/asset/:path*",
+			},
 		];
 	},
 	/**

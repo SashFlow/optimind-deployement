@@ -1,7 +1,14 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { NextResponse } from "next/server";
-import { relativizeRemotes, toAvatarAsset } from "@/lib/optimodel/avatar-asset";
+import {
+	requestOrigin,
+	sessionTokenFromRequest,
+	verifyOptiModelSession,
+} from "@/lib/optimodel/asset-session";
+import { assetExists, readClearAsset } from "@/lib/optimodel/asset-store";
+import {
+	packAvatarAsset,
+	relativizeRemotes,
+} from "@/lib/optimodel/avatar-asset";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,17 +18,25 @@ type IndexJson = {
 };
 
 async function loadIndex(): Promise<IndexJson> {
-	const raw = await readFile(
-		join(process.cwd(), "public/optimodel/index.json"),
-		"utf8",
-	);
-	return JSON.parse(raw) as IndexJson;
+	const raw = await readClearAsset("index.json");
+	return JSON.parse(raw.toString("utf8")) as IndexJson;
 }
 
 export async function GET(
-	_req: Request,
+	req: Request,
 	ctx: { params: Promise<{ id: string }> },
 ) {
+	const origin = requestOrigin(req);
+	if (
+		!origin ||
+		!verifyOptiModelSession(sessionTokenFromRequest(req), origin)
+	) {
+		return NextResponse.json(
+			{ errors: [{ title: "unauthorized", detail: "invalid session" }] },
+			{ status: 401, headers: { "Cache-Control": "no-store" } },
+		);
+	}
+
 	const { id: rawId } = await ctx.params;
 	const characterId = decodeURIComponent(rawId);
 
@@ -44,19 +59,27 @@ export async function GET(
 			);
 		}
 
-		const metaPath = join(
-			process.cwd(),
-			"public/optimodel",
-			entry.dir,
-			"character.json",
+		const info = JSON.parse(
+			(await readClearAsset(`${entry.dir}/model_info.json`)).toString(
+				"utf8",
+			),
+		) as { version?: string; camera?: Record<string, unknown> };
+		const compressedGs = (await assetExists(
+			`${entry.dir}/point_cloud_low.csplat.gz`,
+		))
+			? "point_cloud_low.csplat.gz"
+			: (await assetExists(`${entry.dir}/point_cloud_low.ply.gz`))
+				? "point_cloud_low.ply.gz"
+				: null;
+		const payload = relativizeRemotes(
+			packAvatarAsset({
+				dir: entry.dir,
+				version: info.version,
+				camera: info.camera ?? null,
+				compressedGs,
+				hasMono: await assetExists(`${entry.dir}/mono.pb`),
+			}),
 		);
-		const meta = JSON.parse(await readFile(metaPath, "utf8")) as Record<
-			string,
-			unknown
-		>;
-		// Always path-absolute (`/optimodel/...`). Never emit
-		// https://localhost:3000/... — Docker/SITE_URL absolutizing breaks prod.
-		const payload = relativizeRemotes(toAvatarAsset(meta, entry.dir));
 
 		return NextResponse.json(payload, {
 			headers: { "Cache-Control": "no-store" },

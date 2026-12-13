@@ -50,3 +50,6 @@ usecases
 # Fitted ARKit→FLAME conversion matrix (server/worker only)
 packages/arkit-flame/assets/arkit2flame-mat.json
 
+# OptiModel AES-GCM envelopes (derived from OPTIMODEL_ASSET_SECRET)
+apps/web/optimodel-assets/.enc/
+

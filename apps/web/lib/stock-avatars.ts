@@ -1,6 +1,6 @@
 /**
  * OptiModel catalog ids → SpatialReal character packs under
- * `public/optimodel/avatars/`.
+ * `optimodel-assets/avatars/` (served via signed `/optimodel-api` routes).
  */
 export type OptiModelAsset = {
 	/** Spatius / SpatialReal character UUID (AvatarManager.load id). */
@@ -52,7 +52,7 @@ export function getGsplatAvatarZipUrl(
 	externalAvatarId: string | null | undefined,
 ): string {
 	const asset = getOptiModelAsset(externalAvatarId);
-	return `/optimodel/${asset.dir}/character.json`;
+	return `/optimodel/${asset.dir}/point_cloud_low.ply`;
 }
 
 export function getAvatarPreviewUrl(

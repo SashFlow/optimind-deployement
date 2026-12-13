@@ -1,85 +1,84 @@
-/**
- * Map cached character.json onto the `/v2.1/avatar/{id}` shape that
- */
-
 type ResourceNode = {
-	local?: string;
-	remote?: string;
-	type?: string;
+	local: string;
+	remote: string;
+	type: string;
 };
 
 type ResourceHolder = {
-	resource?: ResourceNode;
-	xrResource?: ResourceHolder["resource"];
-	xr_resource?: ResourceHolder["resource"];
+	resource: ResourceNode;
+	xrResource?: ResourceNode;
 };
 
-export function toAvatarAsset(
-	meta: Record<string, unknown>,
-	publicDir: string,
-): Record<string, unknown> {
-	const models = (meta.models ?? {}) as Record<string, ResourceHolder>;
-	const animations = (meta.animations ?? {}) as Record<
-		string,
-		ResourceHolder
-	>;
-	const settings = (meta.character_settings ??
-		meta.characterSettings ??
-		{}) as Record<string, unknown>;
-	const inlineCamera =
-		(meta.camera &&
-		typeof meta.camera === "object" &&
-		!("resource" in (meta.camera as object))
-			? meta.camera
-			: null) ??
-		settings.camera ??
-		null;
+export type PackAvatarInput = {
+	dir: string;
+	version?: string;
+	camera?: Record<string, unknown> | null;
+	compressedGs?: string | null;
+	hasMono?: boolean;
+};
 
-	const shape = models.shape;
-	const gs =
-		models.gs ??
-		models.gsStandard ??
-		(models.gs_standard as ResourceHolder | undefined);
-
-	const frameIdle =
-		animations.frameIdle ??
-		(animations.frame_idle as ResourceHolder | undefined);
-	const frameFallback =
-		animations.frameFallback ??
-		(animations.frame_fallback as ResourceHolder | undefined) ??
-		(animations.frame_mono as ResourceHolder | undefined) ??
-		frameIdle;
-
-	const flags = (meta.compatibilityFlags ??
-		meta.compatibility_flags ??
-		[]) as string[];
-
-	const holder = (h: ResourceHolder | undefined) => {
-		if (!h?.resource) return undefined;
-		const xr = h.xrResource ?? h.xr_resource;
-		return {
-			resource: h.resource,
-			...(xr ? { xrResource: xr } : {}),
-		};
+function file(dir: string, local: string, type: string): ResourceNode {
+	return {
+		local,
+		remote: `/optimodel/${dir}/${local}`,
+		type,
 	};
+}
+
+function holder(
+	dir: string,
+	local: string,
+	type: string,
+	xr?: { local: string; type: string },
+): ResourceHolder {
+	return {
+		resource: file(dir, local, type),
+		...(xr ? { xrResource: file(dir, xr.local, xr.type) } : {}),
+	};
+}
+
+/**
+ * AvatarKit `/v2.1/avatar/{id}` payload from pack layout + `model_info.json`.
+ * No per-avatar `character.json`.
+ */
+export function packAvatarAsset(
+	input: PackAvatarInput,
+): Record<string, unknown> {
+	const { dir } = input;
+	const animations: Record<string, unknown> = {
+		frameIdle: holder(dir, "idle.pb", "frame"),
+		customAnimations: [],
+	};
+	if (input.hasMono) {
+		animations.frameFallback = holder(dir, "mono.pb", "frame");
+	} else {
+		animations.frameFallback = holder(dir, "idle.pb", "frame");
+	}
+
+	const gs = holder(
+		dir,
+		"point_cloud_low.ply",
+		"ply",
+		input.compressedGs
+			? {
+					local: input.compressedGs,
+					type: input.compressedGs.endsWith(".gz") ? "gz" : "ply",
+				}
+			: undefined,
+	);
 
 	return {
-		version: meta.version ?? "2.1.1",
-		compatibilityFlags: flags,
-		updatedAt: meta.updatedAt ?? meta.updated_at ?? null,
+		version: input.version ?? "2.1.0",
+		compatibilityFlags: [],
+		updatedAt: null,
 		models: {
-			...(shape ? { shape: holder(shape) } : {}),
-			...(gs ? { gs: holder(gs) } : {}),
+			shape: holder(dir, "shape.pb", "shape"),
+			gs,
 		},
-		animations: {
-			...(frameIdle ? { frameIdle: holder(frameIdle) } : {}),
-			...(frameFallback ? { frameFallback: holder(frameFallback) } : {}),
-			customAnimations:
-				meta.customAnimations ?? meta.custom_animations ?? [],
-		},
-		camera: inlineCamera,
-		transform: meta.transform ?? settings.transform ?? null,
-		_localDir: publicDir,
+		animations,
+		camera: input.camera ?? null,
+		transform: { scale: 1, x: 0, y: 0 },
+		_localDir: dir,
 	};
 }
 
@@ -89,8 +88,12 @@ export function toAvatarAsset(
  * localhost, which becomes ERR_CONNECTION_REFUSED in production).
  */
 export function relativizeRemotes(node: unknown): unknown {
-	if (!node || typeof node !== "object") return node;
-	if (Array.isArray(node)) return node.map((n) => relativizeRemotes(n));
+	if (!node || typeof node !== "object") {
+		return node;
+	}
+	if (Array.isArray(node)) {
+		return node.map((n) => relativizeRemotes(n));
+	}
 	const out: Record<string, unknown> = {};
 	for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
 		if (k === "remote" && typeof v === "string") {
@@ -103,7 +106,9 @@ export function relativizeRemotes(node: unknown): unknown {
 }
 
 function toPathAbsoluteRemote(remote: string): string {
-	if (remote.startsWith("/")) return remote;
+	if (remote.startsWith("/")) {
+		return remote;
+	}
 	try {
 		const parsed = new URL(remote);
 		if (
@@ -116,20 +121,4 @@ function toPathAbsoluteRemote(remote: string): string {
 		/* keep original */
 	}
 	return remote;
-}
-
-/** @deprecated Prefer path-absolute remotes via {@link relativizeRemotes}. */
-export function absolutizeRemotes(node: unknown, origin: string): unknown {
-	if (!node || typeof node !== "object") return node;
-	if (Array.isArray(node))
-		return node.map((n) => absolutizeRemotes(n, origin));
-	const out: Record<string, unknown> = {};
-	for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
-		if (k === "remote" && typeof v === "string" && v.startsWith("/")) {
-			out[k] = `${origin}${v}`;
-		} else {
-			out[k] = absolutizeRemotes(v, origin);
-		}
-	}
-	return out;
 }

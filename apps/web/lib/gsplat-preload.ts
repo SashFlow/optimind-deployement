@@ -7,7 +7,7 @@
  *
  * Lobby flow:
  * 1. Patch fetch: local packs + rewrite/stub SpatialWalk cloud calls
- * 2. Prefetch shape / ply / idle / flame template into memory + Cache API
+ * 2. Prefetch shape / ply / idle / flame template into memory (no Cache API)
  * 3. `AvatarSDK.initialize` in host mode (`region` pinned, local endpoint)
  * 4. `AvatarManager.load` from `/optimodel-api`
  *
@@ -15,11 +15,15 @@
  * mounts AvatarView on already-cached bytes.
  */
 
+import {
+	decryptOmencEnvelope,
+	importAssetDek,
+} from "@/lib/optimodel/asset-crypto-web";
 import { getOptiModelAsset } from "@/lib/stock-avatars";
 
-/** Bump when cached API JSON may still embed unreachable localhost remotes. */
-const OPTIMODEL_CACHE_NAME = "optimind-optimodel-assets-v3";
 const LOCAL_API = "/optimodel-api";
+const SESSION_PATH = "/optimodel-api/v1/session";
+const ASSET_API_PREFIX = "/optimodel-api/v1/asset/";
 const LOCAL_TOKEN = "local-offline";
 const LOCAL_APP_ID = "local-offline";
 /** Pin region so AvatarKit skips `global.spatialwalk.top/bootstrap`. */
@@ -40,7 +44,6 @@ const UNIFIED_MODEL_PATH = "unified_model_body.pb.gz";
 
 /** Pack files shared by every OptiModel avatar (compressed GS is per-avatar). */
 const PREFETCH_FILES = [
-	"character.json",
 	"model_info.json",
 	"shape.pb",
 	"idle.pb",
@@ -62,9 +65,23 @@ let nativeFetch: typeof fetch | null = null;
 const memoryBytes = new Map<string, ArrayBuffer>();
 const memoryInflight = new Map<string, Promise<ArrayBuffer>>();
 
+type AssetSession = {
+	token: string;
+	exp: number;
+	origin: string;
+	dek: CryptoKey;
+};
+
+let assetSession: AssetSession | null = null;
+let assetSessionInflight: Promise<AssetSession> | null = null;
+
 function resolveRequestUrl(input: RequestInfo | URL): string {
-	if (typeof input === "string") return input;
-	if (input instanceof URL) return input.href;
+	if (typeof input === "string") {
+		return input;
+	}
+	if (input instanceof URL) {
+		return input.href;
+	}
 	return input.url;
 }
 
@@ -78,7 +95,18 @@ function pathnameOf(url: string): string {
 
 function isOptiModelAssetUrl(url: string): boolean {
 	const path = pathnameOf(url);
+	if (path === SESSION_PATH || path.startsWith(`${SESSION_PATH}?`)) {
+		return false;
+	}
 	return path.startsWith("/optimodel/") || path.startsWith("/optimodel-api/");
+}
+
+function dropExpiredPlaintextCaches(): void {
+	if (typeof caches === "undefined") {
+		return;
+	}
+	void caches.delete("optimind-optimodel-assets-v3");
+	void caches.delete("optimind-optimodel-assets-v2");
 }
 
 /**
@@ -124,7 +152,9 @@ function hostnameOf(url: string): string | null {
 /** Region / clock-sync bootstrap — stubbed so OptiModel never needs SpatialWalk. */
 function isSpatialWalkBootstrapUrl(url: string): boolean {
 	const host = hostnameOf(url);
-	if (!host) return false;
+	if (!host) {
+		return false;
+	}
 	return (
 		(host === "global.spatialwalk.top" ||
 			host === "global.spatialwalk.cloud" ||
@@ -137,7 +167,9 @@ function isSpatialWalkBootstrapUrl(url: string): boolean {
 /** OTel / metrics / traces — optional; fail closed locally under COEP. */
 function isSpatialWalkTelemetryUrl(url: string): boolean {
 	const host = hostnameOf(url);
-	if (!host) return false;
+	if (!host) {
+		return false;
+	}
 	return (
 		host === "t.spatialwalk.top" ||
 		host === "t.spatialwalk.cloud" ||
@@ -181,53 +213,90 @@ function cacheKeyFor(url: string): string {
 
 function arrayBufferResponse(bytes: ArrayBuffer, url: string): Response {
 	const path = pathnameOf(url);
-	const contentType = path.startsWith("/optimodel-api/")
+	const contentType = path.startsWith("/optimodel-api/v2")
 		? "application/json"
 		: path.endsWith(".json")
 			? "application/json"
-			: path.endsWith(".pb")
-				? "application/octet-stream"
-				: path.endsWith(".ply")
-					? "application/octet-stream"
-					: path.endsWith(".gz")
-						? "application/gzip"
-						: "application/octet-stream";
+			: path.endsWith(".wav")
+				? "audio/wav"
+				: path.endsWith(".gz")
+					? "application/gzip"
+					: "application/octet-stream";
 	return new Response(bytes.slice(0), {
 		status: 200,
 		headers: {
 			"Content-Type": contentType,
-			"Cache-Control": "public, max-age=3600",
+			"Cache-Control": "no-store",
 		},
 	});
 }
 
-async function readCache(url: string): Promise<ArrayBuffer | null> {
-	const key = cacheKeyFor(url);
-	const hit = memoryBytes.get(key);
-	if (hit) return hit;
-	if (typeof caches === "undefined") return null;
-	try {
-		const cache = await caches.open(OPTIMODEL_CACHE_NAME);
-		const response = await cache.match(key);
-		if (!response) return null;
-		const bytes = await response.arrayBuffer();
-		memoryBytes.set(key, bytes);
-		return bytes;
-	} catch {
-		return null;
-	}
+function sessionStillValid(session: AssetSession): boolean {
+	return (
+		session.origin === window.location.origin &&
+		session.exp * 1000 - 30_000 > Date.now()
+	);
 }
 
-async function writeCache(url: string, bytes: ArrayBuffer): Promise<void> {
-	const key = cacheKeyFor(url);
-	memoryBytes.set(key, bytes);
-	if (typeof caches === "undefined") return;
-	try {
-		const cache = await caches.open(OPTIMODEL_CACHE_NAME);
-		await cache.put(key, arrayBufferResponse(bytes, key));
-	} catch {
-		/* private mode / quota */
+async function ensureAssetSession(): Promise<AssetSession> {
+	if (assetSession && sessionStillValid(assetSession)) {
+		return assetSession;
 	}
+	if (assetSessionInflight) {
+		return assetSessionInflight;
+	}
+
+	const fetchImpl = nativeFetch ?? fetch;
+	assetSessionInflight = (async () => {
+		const response = await fetchImpl(SESSION_PATH, {
+			credentials: "same-origin",
+			headers: { Accept: "application/json" },
+		});
+		if (!response.ok) {
+			throw new Error(
+				`Failed to mint OptiModel session (${response.status})`,
+			);
+		}
+		const json = (await response.json()) as {
+			token: string;
+			exp: number;
+			origin: string;
+			dek: string;
+		};
+		if (!json.token || !json.dek) {
+			throw new Error("Invalid OptiModel session");
+		}
+		const session: AssetSession = {
+			token: json.token,
+			exp: json.exp,
+			origin: json.origin,
+			dek: await importAssetDek(json.dek),
+		};
+		assetSession = session;
+		return session;
+	})().finally(() => {
+		assetSessionInflight = null;
+	});
+	return assetSessionInflight;
+}
+
+function packRelPathFromUrl(url: string): string | null {
+	const path = pathnameOf(url);
+	if (path.startsWith(ASSET_API_PREFIX)) {
+		return path.slice(ASSET_API_PREFIX.length);
+	}
+	if (path.startsWith("/optimodel/")) {
+		return path.slice("/optimodel/".length);
+	}
+	return null;
+}
+
+function gatedAssetUrl(url: string): string {
+	const rel = packRelPathFromUrl(url);
+	if (!rel) {
+		return url;
+	}
+	return `${window.location.origin}${ASSET_API_PREFIX}${rel}`;
 }
 
 async function loadOptiModelBytes(
@@ -235,26 +304,61 @@ async function loadOptiModelBytes(
 	init?: RequestInit,
 ): Promise<ArrayBuffer> {
 	const key = cacheKeyFor(url);
-	const cached = await readCache(key);
-	if (cached) return cached;
+	const cached = memoryBytes.get(key);
+	if (cached) {
+		return cached;
+	}
 
 	const inflight = memoryInflight.get(key);
-	if (inflight) return inflight;
+	if (inflight) {
+		return inflight;
+	}
 
 	const fetchImpl = nativeFetch ?? fetch;
 	const promise = (async () => {
-		const response = await fetchImpl(key, {
+		const session = await ensureAssetSession();
+		const gated = gatedAssetUrl(key);
+		const path = pathnameOf(key);
+		const target = path.startsWith("/optimodel-api/v2") ? key : gated;
+		const response = await fetchImpl(target, {
 			...init,
 			credentials: "same-origin",
+			headers: {
+				...headersFromInit(init),
+				Authorization: `Bearer ${session.token}`,
+			},
 		});
+		if (response.status === 401) {
+			assetSession = null;
+			const retrySession = await ensureAssetSession();
+			const retry = await fetchImpl(target, {
+				...init,
+				credentials: "same-origin",
+				headers: {
+					...headersFromInit(init),
+					Authorization: `Bearer ${retrySession.token}`,
+				},
+			});
+			if (!retry.ok) {
+				throw new Error(
+					`Failed to download OptiModel asset (${retry.status}) ${key}`,
+				);
+			}
+			const decrypted = await decryptFetchedAsset(
+				retry,
+				retrySession.dek,
+			);
+			memoryBytes.set(key, decrypted);
+			return decrypted;
+		}
 		if (!response.ok) {
 			throw new Error(
 				`Failed to download OptiModel asset (${response.status}) ${key}`,
 			);
 		}
-		const bytes = await response.arrayBuffer();
-		await writeCache(key, bytes);
-		return bytes;
+		const decrypted = await decryptFetchedAsset(response, session.dek);
+		memoryBytes.set(key, decrypted);
+		return decrypted;
 	})().finally(() => {
 		memoryInflight.delete(key);
 	});
@@ -263,16 +367,39 @@ async function loadOptiModelBytes(
 	return promise;
 }
 
+function headersFromInit(init?: RequestInit): Record<string, string> {
+	if (!init?.headers) {
+		return {};
+	}
+	if (init.headers instanceof Headers) {
+		return Object.fromEntries(init.headers.entries());
+	}
+	if (Array.isArray(init.headers)) {
+		return Object.fromEntries(init.headers);
+	}
+	return { ...init.headers };
+}
+
+async function decryptFetchedAsset(
+	response: Response,
+	dek: CryptoKey,
+): Promise<ArrayBuffer> {
+	return decryptOmencEnvelope(await response.arrayBuffer(), dek);
+}
+
 /**
  * Patch window.fetch for OptiModel offline mode:
- * - `/optimodel/*` + `/optimodel-api/*` → memory + Cache API
+ * - `/optimodel/*` + `/optimodel-api/*` → origin-bound session + memory
  * - SpatialWalk flame CDN → `/optimodel/sdk/*`
  * - SpatialWalk bootstrap / telemetry → local stubs (no cloud, COEP-safe)
  */
 export function installOptiModelAssetCache(): void {
-	if (fetchCacheInstalled || typeof window === "undefined") return;
+	if (fetchCacheInstalled || typeof window === "undefined") {
+		return;
+	}
 	fetchCacheInstalled = true;
 	nativeFetch = window.fetch.bind(window);
+	dropExpiredPlaintextCaches();
 
 	window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
 		const raw = resolveRequestUrl(input);
@@ -336,6 +463,7 @@ export async function prefetchOptiModelAssets(
 	avatarId: string | null | undefined,
 ): Promise<void> {
 	installOptiModelAssetCache();
+	await ensureAssetSession();
 	await Promise.all(
 		assetUrlsFor(avatarId).map((url) =>
 			loadOptiModelBytes(url).catch(() => null),
@@ -350,7 +478,9 @@ export async function prefetchOptiModelAssets(
 export function warmOptiModelRuntime(
 	avatarId: string | null | undefined,
 ): Promise<void> {
-	if (!avatarId) return Promise.resolve();
+	if (!avatarId) {
+		return Promise.resolve();
+	}
 	const asset = getOptiModelAsset(avatarId);
 	const key = asset.characterId;
 
@@ -408,7 +538,9 @@ export function waitForOptiModelWarmupIdle(): Promise<void> {
 
 /** Fire-and-forget lobby warm (assets + SDK + AvatarManager.load). */
 export function warmGsplatAvatar(avatarId: string | null | undefined): void {
-	if (!avatarId) return;
+	if (!avatarId) {
+		return;
+	}
 	void runOptiModelWarmup(async () => {
 		await warmOptiModelRuntime(avatarId);
 	});

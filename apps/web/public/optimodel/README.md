@@ -1,27 +1,21 @@
-# OptiModel local packs
+# OptiModel public URL shim
 
-Character Gaussian splat + FLAME assets served from this folder (fully offline).
+Pack files are **not** in `/public`. They live in `apps/web/optimodel-assets/`
+and are served only through `/optimodel-api/v1/asset/*` with a short-lived
+origin-bound session. `/optimodel/:path*` rewrites to that API and returns 401
+without a token.
 
 ## Seed from upstream avatar repo (example)
 
 ```bash
-cp -R ../../../avatar/public/spatialreal/avatars/samira-a0a234f5 ./optimodel/avatars/
-cp -R ../../../avatar/public/spatialreal/avatars/sanjay-3c409ac5 ./optimodel/avatars/
-
-mkdir -p ./optimodel/sdk
-cp ../../../avatar/public/spatialreal/sdk/unified_model_body.pb.gz ./optimodel/sdk/
+mkdir -p ../optimodel-assets/avatars ../optimodel-assets/sdk
+cp -R ../../../../avatar/public/spatialreal/avatars/samira-a0a234f5 ../optimodel-assets/avatars/
+cp -R ../../../../avatar/public/spatialreal/avatars/sanjay-3c409ac5 ../optimodel-assets/avatars/
+cp ../../../../avatar/public/spatialreal/sdk/unified_model_body.pb.gz ../optimodel-assets/sdk/
 ```
 
-## URLs
+Optional: pre-encrypt binaries (`optimodel-assets/.enc/`, gitignored):
 
-| Path | Purpose |
-|------|---------|
-| `/optimodel/avatars/...` | Character packs |
-| `/optimodel/sdk/unified_model_body.pb.gz` | Flame template (replaces `cdn.spatialwalk.*/public/...`) |
-| `/optimodel-api/v2/avatar/{id}` | AvatarKit metadata |
-
-The web app fetch interceptor:
-
-- rewrites `cdn.spatialwalk.*/public/*` → `/optimodel/sdk/*`
-
-OptiModel is **fully offline** — it does not use `SPATIALREAL_*` / `SPATIUS_*` env vars.
+```bash
+pnpm --filter @repo/web encrypt:optimodel
+```

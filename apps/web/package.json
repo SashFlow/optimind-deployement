@@ -124,6 +124,7 @@
 		"build": "pnpm build:embed && next build",
 		"build:embed": "node ./scripts/embed/build.mjs",
 		"dev": "next dev",
+		"encrypt:optimodel": "node ./scripts/encrypt-optimodel-assets.mjs",
 		"e2e": "pnpm exec playwright test --ui",
 		"e2e:ci": "pnpm exec playwright install && pnpm exec playwright test",
 		"shadcn-ui": "pnpm dlx shadcn@latest",

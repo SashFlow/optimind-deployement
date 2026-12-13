@@ -65,12 +65,12 @@ COPY --from=installer --chown=nextjs:nodejs /app/node_modules ./node_modules
 COPY --from=installer /app/package.json ./package.json
 COPY --from=installer /app/pnpm-lock.yaml ./pnpm-lock.yaml
 
-# OptiModel packs must be present at runtime. `_avatarkit` WASM is copied when
-# next.config loads during build — fail here if packs are missing.
-RUN test -f apps/web/public/optimodel/index.json \
-	&& test -f apps/web/public/optimodel/sdk/unified_model_body.pb.gz \
-	&& test -d apps/web/public/optimodel/avatars/samira-a0a234f5 \
-	&& test -d apps/web/public/optimodel/avatars/sanjay-3c409ac5
+# OptiModel packs must be present at runtime (private dir, not /public).
+# `_avatarkit` WASM is copied when next.config loads during build.
+RUN test -f apps/web/optimodel-assets/index.json \
+	&& test -f apps/web/optimodel-assets/sdk/unified_model_body.pb.gz \
+	&& test -d apps/web/optimodel-assets/avatars/samira-a0a234f5 \
+	&& test -d apps/web/optimodel-assets/avatars/sanjay-3c409ac5
 
 USER nextjs
 EXPOSE 3000
