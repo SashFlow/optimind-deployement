@@ -145,12 +145,12 @@ export const auth = betterAuth({
 			},
 		},
 	},
-	account: {
-		accountLinking: {
-			enabled: true,
-			trustedProviders: ["google", "github"],
-		},
-	},
+	// account: {
+	// 	accountLinking: {
+	// 		enabled: true,
+	// 		trustedProviders: ["google", "github"],
+	// 	},
+	// },
 	hooks: {
 		after: createAuthMiddleware(async (ctx) => {
 			if (ctx.path.startsWith("/organization/accept-invitation")) {
@@ -308,18 +308,18 @@ export const auth = betterAuth({
 			});
 		},
 	},
-	socialProviders: {
-		google: {
-			clientId: process.env.GOOGLE_CLIENT_ID as string,
-			clientSecret: process.env.GOOGLE_CLIENT_SECRET as string,
-			scope: ["email", "profile"],
-		},
-		github: {
-			clientId: process.env.GITHUB_CLIENT_ID as string,
-			clientSecret: process.env.GITHUB_CLIENT_SECRET as string,
-			scope: ["user:email"],
-		},
-	},
+	// socialProviders: {
+	// 	google: {
+	// 		clientId: process.env.GOOGLE_CLIENT_ID as string,
+	// 		clientSecret: process.env.GOOGLE_CLIENT_SECRET as string,
+	// 		scope: ["email", "profile"],
+	// 	},
+	// 	github: {
+	// 		clientId: process.env.GITHUB_CLIENT_ID as string,
+	// 		clientSecret: process.env.GITHUB_CLIENT_SECRET as string,
+	// 		scope: ["user:email"],
+	// 	},
+	// },
 	plugins: [
 		username(),
 		admin({
