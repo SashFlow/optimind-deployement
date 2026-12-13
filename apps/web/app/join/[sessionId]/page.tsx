@@ -36,13 +36,7 @@ function JoinLoading() {
 	);
 }
 
-function JoinMessage({
-	title,
-	detail,
-}: {
-	title: string;
-	detail: string;
-}) {
+function JoinMessage({ title, detail }: { title: string; detail: string }) {
 	return (
 		<div className="mx-auto flex min-h-screen w-full max-w-xl flex-col items-center justify-center gap-2 px-6 text-center">
 			<p className="font-medium text-foreground">{title}</p>

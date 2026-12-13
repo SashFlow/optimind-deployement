@@ -1304,11 +1304,7 @@ export const startEmbedSession = publicProcedure
 	});
 
 function embedScriptError(
-	status:
-		| "UNAUTHORIZED"
-		| "FORBIDDEN"
-		| "BAD_REQUEST"
-		| "NOT_FOUND",
+	status: "UNAUTHORIZED" | "FORBIDDEN" | "BAD_REQUEST" | "NOT_FOUND",
 	code:
 		| "invalid_token"
 		| "domain_not_allowed"
@@ -1368,9 +1364,7 @@ export const initEmbedV1 = publicProcedure
 		const originHost =
 			hostFromOriginOrReferer(context.headers.get("origin")) ??
 			hostFromOriginOrReferer(context.headers.get("referer"));
-		if (
-			!isEmbedHostAllowed(originHost, agent.embedAllowedDomains)
-		) {
+		if (!isEmbedHostAllowed(originHost, agent.embedAllowedDomains)) {
 			embedScriptError(
 				"FORBIDDEN",
 				"domain_not_allowed",
@@ -1408,12 +1402,20 @@ export const initEmbedV1 = publicProcedure
 				? {
 						kind: "external",
 						externalId: input.externalId,
-						name: input.name || (participantName !== "Guest" ? participantName : null),
+						name:
+							input.name ||
+							(participantName !== "Guest"
+								? participantName
+								: null),
 						metadata: contactMetadata,
 					}
 				: {
 						kind: "anonymous",
-						name: input.name || (participantName !== "Guest" ? participantName : null),
+						name:
+							input.name ||
+							(participantName !== "Guest"
+								? participantName
+								: null),
 					},
 		);
 

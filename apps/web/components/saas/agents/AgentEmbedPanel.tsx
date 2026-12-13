@@ -48,7 +48,10 @@ function normalizeDomainInput(value: string): string | null {
 	} catch {
 		return null;
 	}
-	const host = raw.split("/")[0]?.split("?")[0]?.replace(/^\.+|\.+$/g, "");
+	const host = raw
+		.split("/")[0]
+		?.split("?")[0]
+		?.replace(/^\.+|\.+$/g, "");
 	if (!host || host.includes(" ") || host.includes("@")) {
 		return null;
 	}
@@ -173,9 +176,7 @@ export function AgentEmbedPanel({ agentId }: { agentId: string }) {
 
 	if (agentQuery.isLoading || (needsProvision && !token)) {
 		return (
-			<p className="text-sm text-muted-foreground">
-				Preparing embed…
-			</p>
+			<p className="text-sm text-muted-foreground">Preparing embed…</p>
 		);
 	}
 
@@ -280,7 +281,9 @@ export function AgentEmbedPanel({ agentId }: { agentId: string }) {
 					<Button
 						type="button"
 						size="sm"
-						disabled={!domainsDirty || saveDomainsMutation.isPending}
+						disabled={
+							!domainsDirty || saveDomainsMutation.isPending
+						}
 						onClick={() =>
 							saveDomainsMutation.mutate({
 								id: agentId,

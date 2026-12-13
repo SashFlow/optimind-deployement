@@ -113,6 +113,7 @@
 		"@types/uuid": "^11.0.0",
 		"autoprefixer": "10.4.22",
 		"dotenv": "^17.2.3",
+		"esbuild": "^0.28.2",
 		"mdx": "^0.3.1",
 		"mdx-bundler": "^10.1.1",
 		"postcss": "8.5.6",
@@ -123,7 +124,8 @@
 	"name": "@repo/web",
 	"private": true,
 	"scripts": {
-		"build": "next build",
+		"build": "pnpm build:embed && next build",
+		"build:embed": "node ./scripts/embed/build.mjs",
 		"dev": "next dev",
 		"e2e": "pnpm exec playwright test --ui",
 		"e2e:ci": "pnpm exec playwright install && pnpm exec playwright test",

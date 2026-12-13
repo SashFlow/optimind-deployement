@@ -1,1 +1,3 @@
 pnpm format
+pnpm --filter @repo/web build:embed
+git add apps/web/public/embed/v1.js

@@ -178,7 +178,10 @@ export const update = protectedProcedure
 			/** When true, ensures embedEnabled + a public embed token exist. */
 			ensureEmbedToken: z.boolean().optional(),
 			/** Hostnames allowed to load the VoiceAI embed (normalized on write). */
-			embedAllowedDomains: z.array(z.string().min(1).max(253)).max(50).optional(),
+			embedAllowedDomains: z
+				.array(z.string().min(1).max(253))
+				.max(50)
+				.optional(),
 			/** Trial org agent session quota. Null clears (unlimited). */
 			usageLimit: z.number().int().min(0).nullable().optional(),
 			resetUsageCount: z.boolean().optional(),
@@ -195,9 +198,8 @@ export const update = protectedProcedure
 			...rest,
 			...(embedAllowedDomains !== undefined
 				? {
-						embedAllowedDomains: normalizeEmbedAllowedDomains(
-							embedAllowedDomains,
-						),
+						embedAllowedDomains:
+							normalizeEmbedAllowedDomains(embedAllowedDomains),
 					}
 				: {}),
 		};
