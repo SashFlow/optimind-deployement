@@ -2,7 +2,8 @@
 
 import { Button } from "@repo/ui/button";
 import { cn } from "@repo/ui/utils";
-import { Video, VideoOff } from "lucide-react";
+import { Loader, Video, VideoOff } from "lucide-react";
+import { useState } from "react";
 import { ProctoringVideoPreview } from "@/components/saas/agents/proctoring/ProctoringVideoPreview";
 import { useProctoringContext } from "@/context/proctoring-provider";
 
@@ -10,6 +11,21 @@ export function PlaygroundCameraPreview({ className }: { className?: string }) {
 	const proctoring = useProctoringContext();
 	const track = proctoring?.previewTrack ?? null;
 	const ready = Boolean(proctoring?.isCameraReady && track);
+	const [starting, setStarting] = useState(false);
+
+	async function onEnableCamera() {
+		if (!proctoring?.enableCamera || starting) {
+			return;
+		}
+		setStarting(true);
+		try {
+			await proctoring.enableCamera();
+		} catch {
+			// LocalProctoringProvider already toasts the error.
+		} finally {
+			setStarting(false);
+		}
+	}
 
 	return (
 		<div className={cn("flex flex-col gap-3", className)}>
@@ -22,12 +38,18 @@ export function PlaygroundCameraPreview({ className }: { className?: string }) {
 							: "border-muted-foreground/30 text-muted-foreground",
 					)}
 				>
-					{ready ? (
+					{starting ? (
+						<Loader className="size-3.5 animate-spin" />
+					) : ready ? (
 						<Video className="size-3.5" />
 					) : (
 						<VideoOff className="size-3.5" />
 					)}
-					{ready ? "Camera ready" : "Camera off"}
+					{starting
+						? "Starting…"
+						: ready
+							? "Camera ready"
+							: "Camera off"}
 				</span>
 			</div>
 
@@ -42,8 +64,14 @@ export function PlaygroundCameraPreview({ className }: { className?: string }) {
 					/>
 				) : (
 					<div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center text-sm text-white/80">
-						<VideoOff className="size-5 opacity-70" />
-						<span>Camera is off</span>
+						{starting ? (
+							<Loader className="size-5 animate-spin opacity-70" />
+						) : (
+							<VideoOff className="size-5 opacity-70" />
+						)}
+						<span>
+							{starting ? "Starting camera…" : "Camera is off"}
+						</span>
 					</div>
 				)}
 			</div>
@@ -54,9 +82,10 @@ export function PlaygroundCameraPreview({ className }: { className?: string }) {
 					variant="outline"
 					size="sm"
 					className="w-fit"
-					onClick={() => void proctoring?.enableCamera?.()}
+					disabled={starting || !proctoring?.enableCamera}
+					onClick={() => void onEnableCamera()}
 				>
-					Enable camera
+					{starting ? "Starting…" : "Enable camera"}
 				</Button>
 			) : null}
 		</div>

@@ -20,7 +20,7 @@ export const BODY_CAPTURE_HINTS: Record<BodyCaptureHint, string> = {
 	move_closer: "Step a little closer to the camera",
 	move_back:
 		"Step farther back — a face close-up is not enough for body capture",
-	center: "Center your body in the frame",
+	center: "Make sure your full body is visible in the frame",
 	blurry: "Hold still — the photo is too blurry",
 	hold_steady: "Hold steady — capturing soon…",
 };
@@ -35,7 +35,7 @@ export const BODY_FRAMING_CONTEXT: Record<BodyCaptureHint, string> = {
 		"The candidate is too far from the camera. Ask them to step closer so their body fills more of the frame.",
 	move_back:
 		"The candidate is too close — likely face-only. Ask them to step back so shoulders, hips, and legs fit in the frame.",
-	center: "The candidate is off-center. Ask them to center their body in the frame.",
+	center: "Ask the candidate to make sure their full body is visible in the frame.",
 	blurry: "The body frame is blurry. Ask the candidate to hold still so a sharp photo can be taken.",
 	hold_steady:
 		"The candidate's body is well framed. A short countdown is running before capture.",
@@ -340,13 +340,8 @@ export function evaluateBodyFraming(
 	}
 
 	const box = landmarksBox(extent);
+	// Guide is only a size reference — body does not need to be centered.
 	const guide = bodyGuideRect(frameWidth, frameHeight, config);
-	const bodyCenterX = box.x + box.width / 2;
-	const bodyCenterY = box.y + box.height / 2;
-	const guideCenterX = guide.x + guide.width / 2;
-	const guideCenterY = guide.y + guide.height / 2;
-	const offsetX = Math.abs(bodyCenterX - guideCenterX) / guide.width;
-	const offsetY = Math.abs(bodyCenterY - guideCenterY) / guide.height;
 	const heightRatio = box.height / guide.height;
 
 	const visibilityScores = core.map((p) =>
@@ -363,11 +358,6 @@ export function evaluateBodyFraming(
 		hint = "move_closer";
 	} else if (heightRatio > config.maxBodyHeightRatio) {
 		hint = "move_back";
-	} else if (
-		offsetX > config.centerTolerance ||
-		offsetY > config.centerTolerance
-	) {
-		hint = "center";
 	} else if (video) {
 		const sharpness = measureBodySharpness(video, box);
 		if (sharpness < config.minSharpness) {

@@ -3,18 +3,11 @@
 import { Button } from "@repo/ui/button";
 import { cn } from "@repo/ui/utils";
 import { Loader, XIcon } from "lucide-react";
-import {
-	BodyGuideMask,
-	captureGuideTone,
-} from "@/components/saas/agents/proctoring/capture-guide-mask";
 import { ProctoringVideoPreview } from "@/components/saas/agents/proctoring/ProctoringVideoPreview";
 import { useProctoringContext } from "@/context/proctoring-provider";
-import {
-	BODY_CAPTURE_HINTS,
-	bodyGuideRect,
-} from "@/lib/proctoring/bodyCapture";
+import { BODY_CAPTURE_HINTS } from "@/lib/proctoring/bodyCapture";
 
-/** Full-screen camera view with a body-silhouette guide. */
+/** Full-screen camera view for body capture (no silhouette mask). */
 export function BodyCaptureOverlay() {
 	const proctoring = useProctoringContext();
 
@@ -23,7 +16,6 @@ export function BodyCaptureOverlay() {
 	}
 
 	const {
-		config,
 		isCameraReady,
 		previewTrack,
 		previewWidth,
@@ -40,7 +32,6 @@ export function BodyCaptureOverlay() {
 
 	const width = previewWidth || 1280;
 	const height = previewHeight || 720;
-	const guide = bodyGuideRect(width, height, config.bodyCapture);
 
 	const hint = bodyCaptureCountdown
 		? `Hold steady… ${bodyCaptureCountdown}`
@@ -75,9 +66,9 @@ export function BodyCaptureOverlay() {
 						Verify your body position
 					</h2>
 					<p className="text-muted-foreground text-sm">
-						Stand so your full body lines up with the silhouette. We
-						count down from 3, then capture and submit automatically
-						once you hold still.
+						Stand so your full body is clearly visible in the frame.
+						We count down from 3, then capture and submit
+						automatically once you hold still.
 					</p>
 				</div>
 
@@ -98,13 +89,6 @@ export function BodyCaptureOverlay() {
 								track={previewTrack}
 								mirrored
 								className="absolute inset-0 size-full object-contain"
-							/>
-							<BodyGuideMask
-								guide={guide}
-								tone={captureGuideTone({
-									detected: bodyDetection?.detected,
-									found: bodyDetection?.bodyFound,
-								})}
 							/>
 							{bodyCaptureCountdown ? (
 								<div

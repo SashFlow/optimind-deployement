@@ -1,6 +1,10 @@
 "use client";
 
-import { LocalVideoTrack, Track } from "livekit-client";
+import {
+	createLocalVideoTrack,
+	type LocalVideoTrack,
+	Track,
+} from "livekit-client";
 import {
 	type ReactNode,
 	useCallback,
@@ -46,6 +50,26 @@ function stopLocalTrack(track: LocalVideoTrack | undefined) {
 	}
 }
 
+function cameraErrorMessage(error: unknown) {
+	if (!(error instanceof Error)) {
+		return "Could not enable camera";
+	}
+	const name = "name" in error ? String(error.name) : "";
+	if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+		return "Camera permission denied. Allow camera access and try again.";
+	}
+	if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+		return "No camera was found on this device.";
+	}
+	if (name === "NotReadableError" || name === "TrackStartError") {
+		return "Camera is already in use by another app.";
+	}
+	if (name === "OverconstrainedError") {
+		return "No camera matched the requested settings.";
+	}
+	return error.message || "Could not enable camera";
+}
+
 async function openLocalCamera(): Promise<LocalVideoTrack> {
 	if (
 		typeof navigator === "undefined" ||
@@ -53,29 +77,26 @@ async function openLocalCamera(): Promise<LocalVideoTrack> {
 	) {
 		throw new Error("Camera is not available in this browser");
 	}
-	const stream = await navigator.mediaDevices.getUserMedia({
-		video: {
+
+	// Prefer LiveKit's helper (handles constraints/fallbacks). If that fails
+	// with OverconstrainedError, retry with the browser default camera.
+	try {
+		const local = await createLocalVideoTrack({
 			facingMode: "user",
-			width: { ideal: 1280 },
-			height: { ideal: 720 },
-		},
-		audio: false,
-	});
-	const mediaTrack = stream.getVideoTracks()[0];
-	if (!mediaTrack) {
-		for (const track of stream.getTracks()) {
-			track.stop();
+			resolution: { width: 1280, height: 720 },
+		});
+		local.source = Track.Source.Camera;
+		return local;
+	} catch (error) {
+		const name =
+			error instanceof Error && "name" in error ? String(error.name) : "";
+		if (name !== "OverconstrainedError" && name !== "NotFoundError") {
+			throw error;
 		}
-		throw new Error("No video track from camera");
+		const local = await createLocalVideoTrack();
+		local.source = Track.Source.Camera;
+		return local;
 	}
-	const deviceId = mediaTrack.getSettings().deviceId;
-	const local = new LocalVideoTrack(
-		mediaTrack,
-		deviceId ? { deviceId } : mediaTrack.getConstraints(),
-		false,
-	);
-	local.source = Track.Source.Camera;
-	return local;
 }
 
 interface LocalProctoringProviderProps {
@@ -110,6 +131,7 @@ export function LocalProctoringProvider({
 	const [videoTrack, setVideoTrack] = useState<LocalVideoTrack | undefined>();
 	const [cameraEnabled, setCameraEnabled] = useState(false);
 	const videoTrackRef = useRef<LocalVideoTrack | undefined>(undefined);
+	const startInFlightRef = useRef<Promise<void> | null>(null);
 
 	const adoptTrack = useCallback((local: LocalVideoTrack) => {
 		stopLocalTrack(videoTrackRef.current);
@@ -119,17 +141,31 @@ export function LocalProctoringProvider({
 	}, []);
 
 	const startCamera = useCallback(async () => {
-		try {
-			const local = await openLocalCamera();
-			adoptTrack(local);
-		} catch (error) {
-			setCameraEnabled(false);
-			toast.error(
-				error instanceof Error
-					? error.message
-					: "Could not enable camera",
-			);
+		if (videoTrackRef.current?.mediaStreamTrack?.readyState === "live") {
+			setCameraEnabled(true);
+			setVideoTrack(videoTrackRef.current);
+			return;
 		}
+		if (startInFlightRef.current) {
+			await startInFlightRef.current;
+			return;
+		}
+
+		const pending = (async () => {
+			try {
+				const local = await openLocalCamera();
+				adoptTrack(local);
+			} catch (error) {
+				setCameraEnabled(false);
+				setVideoTrack(undefined);
+				toast.error(cameraErrorMessage(error));
+				throw error;
+			} finally {
+				startInFlightRef.current = null;
+			}
+		})();
+		startInFlightRef.current = pending;
+		await pending;
 	}, [adoptTrack]);
 
 	// Do not auto-request getUserMedia on mount. Face Matching and other

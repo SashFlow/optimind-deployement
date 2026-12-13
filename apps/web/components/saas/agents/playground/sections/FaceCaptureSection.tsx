@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@repo/ui/button";
+import { useEffect } from "react";
 import { useProctoringContext } from "@/context/proctoring-provider";
 import { PlaygroundCameraPreview } from "../PlaygroundCameraPreview";
 import { PlaygroundCaptureOutput } from "../PlaygroundCaptureOutput";
@@ -12,6 +13,18 @@ export function FaceCaptureSection() {
 		Boolean(proctoring?.isIdCaptureActive) ||
 		Boolean(proctoring?.isFaceCaptureActive) ||
 		Boolean(proctoring?.isBodyCaptureActive);
+
+	const isCameraReady = Boolean(proctoring?.isCameraReady);
+	const enableCamera = proctoring?.enableCamera;
+
+	useEffect(() => {
+		if (isCameraReady || !enableCamera) {
+			return;
+		}
+		void enableCamera().catch(() => {
+			// Provider toasts permission / device errors.
+		});
+	}, [enableCamera, isCameraReady]);
 
 	return (
 		<PlaygroundSplitLayout

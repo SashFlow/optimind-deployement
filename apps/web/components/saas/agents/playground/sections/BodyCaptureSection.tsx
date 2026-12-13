@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@repo/ui/button";
+import { useEffect } from "react";
 import { useProctoringContext } from "@/context/proctoring-provider";
 import { PlaygroundCameraPreview } from "../PlaygroundCameraPreview";
 import { PlaygroundCaptureOutput } from "../PlaygroundCaptureOutput";
@@ -13,13 +14,26 @@ export function BodyCaptureSection() {
 		Boolean(proctoring?.isFaceCaptureActive) ||
 		Boolean(proctoring?.isBodyCaptureActive);
 
+	const isCameraReady = Boolean(proctoring?.isCameraReady);
+	const enableCamera = proctoring?.enableCamera;
+
+	// Body capture needs the camera; start it when this section is shown.
+	useEffect(() => {
+		if (isCameraReady || !enableCamera) {
+			return;
+		}
+		void enableCamera().catch(() => {
+			// Provider toasts permission / device errors.
+		});
+	}, [enableCamera, isCameraReady]);
+
 	return (
 		<PlaygroundSplitLayout
 			capture={
 				<>
 					<p className="text-sm text-muted-foreground">
-						Start a guided full-body capture. Step back until the
-						body guide is satisfied and the frame is submitted.
+						Start a guided full-body capture. Step back until your
+						full body is in frame and the capture submits.
 					</p>
 					<PlaygroundCameraPreview />
 					<Button
