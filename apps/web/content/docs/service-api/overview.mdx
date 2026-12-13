@@ -1,0 +1,38 @@
+---
+title: Overview
+subtitle: Per-agent Backend Service API
+---
+
+The Backend Service API lets you start web and phone sessions for a published agent, poll status, cancel, and fetch transcripts, media, and post-processing reports from your own backend.
+
+## Base URL
+
+```
+{APP_ORIGIN}/api/v1
+```
+
+Interactive OpenAPI docs: [`/api/v1/docs`](/api/v1/docs).
+
+## Create keys
+
+1. Open an agent → **Access** → **API**.
+2. Click **API Key** → **Create new Secret key**.
+3. Copy the secret (`opt_…`) once — it is not shown again.
+
+Keys are scoped to a single agent. You can create up to 10 active keys per agent.
+
+## Endpoints at a glance
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/sessions/web` | Start a web session → `join_room_link` |
+| `POST` | `/sessions/phone` | Queue an outbound call → `queue_position` |
+| `GET` | `/sessions/{id}/status` | `pending` / `ongoing` / `completed` |
+| `POST` | `/sessions/{id}/cancel` | Cancel a session |
+| `GET` | `/sessions/{id}/result` | Transcript, duration, end reason |
+| `GET` | `/sessions/{id}/media` | Signed recording and file URLs |
+| `GET` | `/sessions/{id}/report` | Post-processing JSON + signed URLs |
+
+## Phone concurrency
+
+Outbound phone sessions are queued. Dial starts when the organization is under its concurrency limit (`Organization.metadata.maxConcurrentPhoneSessions`, default `1`).

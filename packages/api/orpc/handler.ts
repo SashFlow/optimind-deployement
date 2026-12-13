@@ -5,6 +5,7 @@ import { RPCHandler } from "@orpc/server/fetch";
 import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4";
 import { logger } from "@repo/logs";
 import { router } from "./router";
+import { serviceRouter } from "./service-router";
 
 export const rpcHandler = new RPCHandler(router, {
 	clientInterceptors: [
@@ -15,6 +16,19 @@ export const rpcHandler = new RPCHandler(router, {
 });
 
 export const openApiHandler = new OpenAPIHandler(router, {
+	plugins: [
+		new SmartCoercionPlugin({
+			schemaConverters: [new ZodToJsonSchemaConverter()],
+		}),
+	],
+	clientInterceptors: [
+		onError((error) => {
+			logger.error(error);
+		}),
+	],
+});
+
+export const serviceOpenApiHandler = new OpenAPIHandler(serviceRouter, {
 	plugins: [
 		new SmartCoercionPlugin({
 			schemaConverters: [new ZodToJsonSchemaConverter()],

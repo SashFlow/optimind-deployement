@@ -3,12 +3,15 @@ import { getBullMqConnection } from "./connection";
 import {
 	MERGE_TRACKS_QUEUE,
 	type MergeTracksJobData,
+	PHONE_DIAL_QUEUE,
+	type PhoneDialJobData,
 	POST_PROCESSING_QUEUE,
 	type PostProcessingJobData,
 } from "./types";
 
 let mergeTracksQueue: Queue<MergeTracksJobData> | null = null;
 let postProcessingQueue: Queue<PostProcessingJobData> | null = null;
+let phoneDialQueue: Queue<PhoneDialJobData> | null = null;
 
 const defaultJobOptions = {
 	attempts: 3,
@@ -38,4 +41,19 @@ export function getPostProcessingQueue(): Queue<PostProcessingJobData> {
 		);
 	}
 	return postProcessingQueue;
+}
+
+export function getPhoneDialQueue(): Queue<PhoneDialJobData> {
+	if (!phoneDialQueue) {
+		phoneDialQueue = new Queue<PhoneDialJobData>(PHONE_DIAL_QUEUE, {
+			connection: getBullMqConnection(),
+			defaultJobOptions: {
+				...defaultJobOptions,
+				// Soft concurrency: delay and retry when org is at capacity.
+				attempts: 60,
+				backoff: { type: "fixed" as const, delay: 5000 },
+			},
+		});
+	}
+	return phoneDialQueue;
 }

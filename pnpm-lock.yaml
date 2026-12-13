@@ -398,6 +398,9 @@ importers:
       '@aws-sdk/client-s3':
         specifier: ^3.758.0
         version: 3.1090.0
+      '@repo/api':
+        specifier: workspace:*
+        version: link:../../packages/api
       '@repo/database':
         specifier: workspace:*
         version: link:../../packages/database

@@ -58,6 +58,29 @@ export function organizationMetadataForKind(
 	return base;
 }
 
+/** Max concurrent ACTIVE phone sessions for service-API dial queue. Default 1. */
+export function getMaxConcurrentPhoneSessions(
+	metadata: string | Record<string, unknown> | null | undefined,
+): number {
+	const base =
+		typeof metadata === "string"
+			? (() => {
+					try {
+						return JSON.parse(metadata) as Record<string, unknown>;
+					} catch {
+						return {};
+					}
+				})()
+			: metadata && typeof metadata === "object"
+				? metadata
+				: {};
+	const raw = base.maxConcurrentPhoneSessions;
+	if (typeof raw === "number" && Number.isFinite(raw) && raw >= 1) {
+		return Math.floor(raw);
+	}
+	return 1;
+}
+
 export async function getOrganizations({
 	limit,
 	offset,

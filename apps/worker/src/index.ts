@@ -4,6 +4,10 @@ import {
 	MERGE_TRACKS_QUEUE,
 	type MergeTracksJobData,
 	mergeTracksJobDataSchema,
+	PHONE_DIAL_JOB_NAME,
+	PHONE_DIAL_QUEUE,
+	type PhoneDialJobData,
+	phoneDialJobDataSchema,
 	POST_PROCESSING_JOB_NAME,
 	POST_PROCESSING_QUEUE,
 	type PostProcessingJobData,
@@ -12,6 +16,7 @@ import {
 import { logger } from "@repo/logs";
 import { Worker } from "bullmq";
 import { handleMergeTracks } from "./handlers/merge-tracks";
+import { handlePhoneDial } from "./handlers/phone-dial";
 import { handlePostProcessing } from "./handlers/post-processing";
 
 const connection = getBullMqConnection();
@@ -96,9 +101,52 @@ postProcessingWorker.on("completed", (job) => {
 	});
 });
 
+const phoneDialWorker = new Worker<PhoneDialJobData>(
+	PHONE_DIAL_QUEUE,
+	async (job) => {
+		if (job.name !== PHONE_DIAL_JOB_NAME) {
+			logger.warn("Ignoring unexpected phone-dial job name", {
+				name: job.name,
+				id: job.id,
+			});
+			return;
+		}
+		const data = phoneDialJobDataSchema.parse(job.data);
+		await handlePhoneDial(data);
+	},
+	{
+		connection,
+		concurrency: 2,
+	},
+);
+
+phoneDialWorker.on("ready", () => {
+	logger.info("Phone-dial worker ready", { queue: PHONE_DIAL_QUEUE });
+});
+
+phoneDialWorker.on("failed", (job, error) => {
+	logger.error("Phone-dial job failed", {
+		jobId: job?.id,
+		sessionId: job?.data?.sessionId,
+		attemptsMade: job?.attemptsMade,
+		error,
+	});
+});
+
+phoneDialWorker.on("completed", (job) => {
+	logger.info("Phone-dial job completed", {
+		jobId: job.id,
+		sessionId: job.data.sessionId,
+	});
+});
+
 async function shutdown(signal: string) {
 	logger.info("Shutting down worker", { signal });
-	await Promise.all([mergeWorker.close(), postProcessingWorker.close()]);
+	await Promise.all([
+		mergeWorker.close(),
+		postProcessingWorker.close(),
+		phoneDialWorker.close(),
+	]);
 	process.exit(0);
 }
 

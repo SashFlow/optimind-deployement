@@ -1,0 +1,30 @@
+---
+title: Authentication
+subtitle: API key bearer auth
+---
+
+All Service API requests require an agent API key in the `Authorization` header:
+
+```http
+Authorization: Bearer opt_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+```
+
+## Rules
+
+- Create keys under the agent **Access → API** tab (server-side only).
+- Never embed keys in front-end code or public repositories.
+- Revoked keys fail with `401 Unauthorized`.
+- A key may only call endpoints for **its own agent**. Passing a different `agent_id` returns `403`.
+
+## Example
+
+```bash
+curl -sS -X POST "$ORIGIN/api/v1/sessions/web" \
+  -H "Authorization: Bearer $OPTIMIND_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "agent_id": "YOUR_AGENT_ID",
+    "endUser": { "external_id": "user-123", "name": "Alex" },
+    "variables": { "role": "candidate" }
+  }'
+```

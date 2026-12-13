@@ -48,6 +48,13 @@
 	},
 	"main": "./index.ts",
 	"name": "@repo/api",
+	"exports": {
+		".": "./index.ts",
+		"./orpc/router": "./orpc/router.ts",
+		"./modules/sessions/public-types": "./modules/sessions/public-types.ts",
+		"./modules/sessions/lib/service-session": "./modules/sessions/lib/service-session.ts",
+		"./modules/sessions/lib/*": "./modules/sessions/lib/*.ts"
+	},
 	"scripts": {
 		"type-check": "tsc --noEmit"
 	},

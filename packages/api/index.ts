@@ -11,8 +11,13 @@ import { cors } from "hono/cors";
 import { logger as honoLogger } from "hono/logger";
 import { mergeOpenApiSchemas } from "./lib/openapi-schema";
 import { livekitWebhookHandler } from "./modules/sessions/webhooks/livekit";
-import { openApiHandler, rpcHandler } from "./orpc/handler";
+import {
+	openApiHandler,
+	rpcHandler,
+	serviceOpenApiHandler,
+} from "./orpc/handler";
 import { router } from "./orpc/router";
+import { serviceRouter } from "./orpc/service-router";
 
 export const app = new Hono()
 	.basePath("/api")
@@ -77,6 +82,54 @@ export const app = new Hono()
 			url: "/api/openapi",
 		}),
 	)
+	// Public Backend Service API OpenAPI + docs
+	.get("/v1/openapi", async (c) => {
+		const appSchema = await new OpenAPIGenerator({
+			schemaConverters: [new ZodToJsonSchemaConverter()],
+		}).generate(serviceRouter, {
+			info: {
+				title: `${config.appName} Service API`,
+				version: "1.0.0",
+				description:
+					"Per-agent Backend Service API. Authenticate with `Authorization: Bearer <api_key>`.",
+			},
+			servers: [
+				{
+					url: getBaseUrl(),
+					description: "API server",
+				},
+			],
+		});
+		const schema = appSchema as Record<string, unknown>;
+		const components =
+			schema.components && typeof schema.components === "object"
+				? (schema.components as Record<string, unknown>)
+				: {};
+		schema.components = {
+			...components,
+			securitySchemes: {
+				...(typeof components.securitySchemes === "object"
+					? (components.securitySchemes as object)
+					: {}),
+				bearerAuth: {
+					type: "http",
+					scheme: "bearer",
+					bearerFormat: "API Key",
+					description:
+						"Agent API key created under Access → API (prefix opt_…)",
+				},
+			},
+		};
+		schema.security = [{ bearerAuth: [] }];
+		return c.json(schema);
+	})
+	.get(
+		"/v1/docs",
+		Scalar({
+			theme: "saturn",
+			url: "/api/v1/openapi",
+		}),
+	)
 	// Payments webhook handler
 	.post("/webhooks/payments", (c) => paymentsWebhookHandler(c.req.raw))
 	// LiveKit egress / room webhook handler
@@ -124,6 +177,19 @@ export const app = new Hono()
 		};
 
 		const isRpc = c.req.path.includes("/rpc/");
+		const isServiceApi =
+			!isRpc &&
+			(c.req.path === "/api/v1" || c.req.path.startsWith("/api/v1/"));
+
+		if (isServiceApi) {
+			const { matched, response } = await serviceOpenApiHandler.handle(
+				c.req.raw,
+				{ context },
+			);
+			if (matched) {
+				return c.newResponse(response.body, response);
+			}
+		}
 
 		const handler = isRpc ? rpcHandler : openApiHandler;
 

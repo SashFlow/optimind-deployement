@@ -30,3 +30,18 @@ export type PostProcessingJobData = z.infer<typeof postProcessingJobDataSchema>;
 export function postProcessingJobId(sessionId: string): string {
 	return `post-processing-${sessionId}`;
 }
+
+export const PHONE_DIAL_QUEUE = "phone-dial" as const;
+export const PHONE_DIAL_JOB_NAME = "phone-dial" as const;
+
+export const phoneDialJobDataSchema = z.object({
+	sessionId: z.string().min(1),
+	organizationId: z.string().min(1),
+});
+
+export type PhoneDialJobData = z.infer<typeof phoneDialJobDataSchema>;
+
+/** BullMQ custom job ids cannot contain `:`. */
+export function phoneDialJobId(sessionId: string): string {
+	return `phone-dial-${sessionId}`;
+}

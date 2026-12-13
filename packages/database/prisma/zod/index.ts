@@ -83,6 +83,12 @@ export const AgentScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt'
 
 export type AgentScalarFieldEnum = z.infer<typeof AgentScalarFieldEnumSchema>;
 
+// File: AgentApiKeyScalarFieldEnum.schema.ts
+
+export const AgentApiKeyScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'agentId', 'name', 'prefix', 'keyHash', 'lastUsedAt', 'revokedAt', 'createdByUserId'])
+
+export type AgentApiKeyScalarFieldEnum = z.infer<typeof AgentApiKeyScalarFieldEnumSchema>;
+
 // File: AgentVersionScalarFieldEnum.schema.ts
 
 export const AgentVersionScalarFieldEnumSchema = z.enum(['id', 'agentId', 'createdAt', 'updatedAt', 'organizationId', 'isDraft', 'config'])
@@ -733,6 +739,25 @@ export const AgentSchema = z.object({
 });
 
 export type AgentType = z.infer<typeof AgentSchema>;
+
+
+// File: AgentApiKey.schema.ts
+
+export const AgentApiKeySchema = z.object({
+  id: z.string(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+  organizationId: z.string(),
+  agentId: z.string(),
+  name: z.string().default("Secret key"),
+  prefix: z.string(),
+  keyHash: z.string(),
+  lastUsedAt: z.date().nullish(),
+  revokedAt: z.date().nullish(),
+  createdByUserId: z.string().nullish(),
+});
+
+export type AgentApiKeyType = z.infer<typeof AgentApiKeySchema>;
 
 
 // File: AgentVersion.schema.ts

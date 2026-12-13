@@ -1,0 +1,85 @@
+---
+title: Sessions
+subtitle: Start, poll, cancel, and fetch results
+---
+
+## Start a web session
+
+`POST /api/v1/sessions/web`
+
+```json
+{
+  "agent_id": "clx...",
+  "endUser": {
+    "external_id": "user-123",
+    "name": "Alex",
+    "email": "alex@example.com"
+  },
+  "variables": { "role": "candidate" },
+  "metadata": { "source_system": "ats" },
+  "participant_name": "Alex"
+}
+```
+
+Response:
+
+```json
+{
+  "session_id": "clx...",
+  "join_room_link": "https://app.example.com/join/clx...?t=...&u=..."
+}
+```
+
+Send `join_room_link` to the end user. The page connects to LiveKit with the embedded participant token.
+
+## Start a phone session
+
+`POST /api/v1/sessions/phone`
+
+```json
+{
+  "agent_id": "clx...",
+  "phone_number": "+14155550123",
+  "endUser": { "external_id": "lead-9", "name": "Jordan" },
+  "variables": { "campaign": "spring" }
+}
+```
+
+Response:
+
+```json
+{
+  "session_id": "clx...",
+  "queue_position": 2
+}
+```
+
+The call is enqueued. Position `1` is next to dial. Increase org concurrency via `Organization.metadata.maxConcurrentPhoneSessions` (default `1`).
+
+## Status
+
+`GET /api/v1/sessions/{id}/status`
+
+| `status` | Lifecycle |
+| --- | --- |
+| `pending` | `QUEUED` |
+| `ongoing` | `ACTIVE` |
+| `completed` | `COMPLETED`, `FAILED`, or `CANCELLED` |
+
+Phone sessions that are still queued also return `queue_position`.
+
+## Cancel
+
+`POST /api/v1/sessions/{id}/cancel` → `{ "cancelled": true }`
+
+## Result
+
+`GET /api/v1/sessions/{id}/result` returns transcript segments (when available), `duration_ms`, and `end_reason`.
+
+## Media
+
+`GET /api/v1/sessions/{id}/media` returns signed `recordings[]` and `files[]` URLs (typically valid for ~1 hour).
+
+## Report
+
+`GET /api/v1/sessions/{id}/report` returns `post_processing` JSON plus signed URLs for the PDF and related files when post-processing has finished.

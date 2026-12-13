@@ -1,7 +1,9 @@
 import { ORPCError } from "@orpc/client";
 import {
 	attachKnowledgeBaseToAgent,
+	countActiveAgentApiKeys,
 	createAgent,
+	createAgentApiKey,
 	createAgentTrial,
 	deleteAgentTrial,
 	detachKnowledgeBaseFromAgent,
@@ -9,9 +11,12 @@ import {
 	ensureAgentEmbedToken,
 	getAgentById,
 	getAgentTrialById,
+	listAgentApiKeys,
 	listAgents,
 	listAgentTrials,
+	MAX_AGENT_API_KEYS,
 	publishAgentVersion,
+	revokeAgentApiKey,
 	syncAgentKnowledgeBases,
 	updateAgent,
 	updateAgentDraftConfig,
@@ -611,4 +616,116 @@ export const stats = protectedProcedure
 				latency: latencyAgg,
 			},
 		};
+	});
+
+async function requireAgentApiKeyManager(agentId: string, userId: string) {
+	const agent = await getAgentById(agentId);
+	if (!agent) {
+		throw new ORPCError("NOT_FOUND");
+	}
+	const membership = await requireOrgMembership(agent.organizationId, userId);
+	if (membership.role === "member") {
+		throw new ORPCError("FORBIDDEN", {
+			message: "Members cannot manage API keys",
+		});
+	}
+	return { agent, membership };
+}
+
+export const listApiKeys = protectedProcedure
+	.route({
+		method: "GET",
+		path: "/agents/{id}/api-keys",
+		tags: ["Agents"],
+		summary: "List agent Backend Service API keys",
+	})
+	.input(z.object({ id: z.string() }))
+	.handler(async ({ input, context }) => {
+		await requireAgentApiKeyManager(input.id, context.user.id);
+		const keys = await listAgentApiKeys(input.id);
+		return { keys, maxKeys: MAX_AGENT_API_KEYS };
+	});
+
+export const createApiKey = protectedProcedure
+	.route({
+		method: "POST",
+		path: "/agents/{id}/api-keys",
+		tags: ["Agents"],
+		summary: "Create an agent Backend Service API key",
+	})
+	.input(
+		z.object({
+			id: z.string(),
+			name: z.string().trim().min(1).max(80).optional(),
+		}),
+	)
+	.handler(async ({ input, context }) => {
+		const { agent } = await requireAgentApiKeyManager(
+			input.id,
+			context.user.id,
+		);
+		const activeCount = await countActiveAgentApiKeys(agent.id);
+		if (activeCount >= MAX_AGENT_API_KEYS) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `You can create up to ${MAX_AGENT_API_KEYS} API keys`,
+			});
+		}
+
+		const key = await createAgentApiKey({
+			organizationId: agent.organizationId,
+			agentId: agent.id,
+			name: input.name,
+			createdByUserId: context.user.id,
+		});
+
+		await recordAudit({
+			headers: context.headers,
+			userId: context.user.id,
+			organizationId: agent.organizationId,
+			actionType: "CREATE",
+			resourceType: "agent_access",
+			resourceId: key.id,
+			after: {
+				agentId: agent.id,
+				kind: "api_key",
+				prefix: key.prefix,
+				name: key.name,
+			},
+		});
+
+		return { key };
+	});
+
+export const revokeApiKey = protectedProcedure
+	.route({
+		method: "DELETE",
+		path: "/agents/{id}/api-keys/{keyId}",
+		tags: ["Agents"],
+		summary: "Revoke an agent Backend Service API key",
+	})
+	.input(z.object({ id: z.string(), keyId: z.string() }))
+	.handler(async ({ input, context }) => {
+		const { agent } = await requireAgentApiKeyManager(
+			input.id,
+			context.user.id,
+		);
+		const revoked = await revokeAgentApiKey(input.keyId, agent.id);
+		if (!revoked) {
+			throw new ORPCError("NOT_FOUND");
+		}
+		await recordAudit({
+			headers: context.headers,
+			userId: context.user.id,
+			organizationId: agent.organizationId,
+			actionType: "DELETE",
+			resourceType: "agent_access",
+			resourceId: revoked.id,
+			before: {
+				agentId: agent.id,
+				kind: "api_key",
+				prefix: revoked.prefix,
+				name: revoked.name,
+			},
+		});
+		return { success: true };
 	});

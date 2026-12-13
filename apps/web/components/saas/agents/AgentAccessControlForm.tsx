@@ -28,6 +28,7 @@ import { CopyIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AgentEmbedPanel } from "@/components/saas/agents/AgentEmbedPanel";
+import { AgentServiceApiPanel } from "@/components/saas/agents/AgentServiceApiPanel";
 import {
 	DataTableBulkBar,
 	IdentityCell,
@@ -126,7 +127,9 @@ async function copyTrialUrl(path: string) {
 
 export function AgentAccessControlForm({ agentId }: { agentId: string }) {
 	const queryClient = useQueryClient();
-	const { activeOrganization } = useActiveOrganization();
+	const { activeOrganization, activeOrganizationUserRole } =
+		useActiveOrganization();
+	const canManageApiKeys = activeOrganizationUserRole !== "member";
 	const isTrialOrg = isTrialOrganizationMetadata(
 		activeOrganization?.metadata as
 			| string
@@ -704,7 +707,10 @@ export function AgentAccessControlForm({ agentId }: { agentId: string }) {
 					value="api"
 					className="mt-0 min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden"
 				>
-					<AgentEmbedPanel agentId={agentId} />
+					<AgentServiceApiPanel
+						agentId={agentId}
+						canManage={canManageApiKeys}
+					/>
 				</TabsContent>
 
 				<Dialog open={dialogOpen} onOpenChange={handleDialogOpenChange}>

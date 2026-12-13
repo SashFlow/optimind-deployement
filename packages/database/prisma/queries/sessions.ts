@@ -736,6 +736,74 @@ export async function patchAgentSessionMetadata(
 	});
 }
 
+/** 1-based position among QUEUED phone sessions for an org (earlier = lower). */
+export async function getPhoneQueuePosition(params: {
+	organizationId: string;
+	sessionId: string;
+	createdAt: Date;
+}) {
+	const ahead = await db.agentSession.count({
+		where: {
+			organizationId: params.organizationId,
+			channel: "PHONE",
+			status: "QUEUED",
+			createdAt: { lt: params.createdAt },
+			id: { not: params.sessionId },
+		},
+	});
+	return ahead + 1;
+}
+
+/** Active (in-progress) phone sessions for org concurrency checks. */
+export async function countActivePhoneSessions(organizationId: string) {
+	return db.agentSession.count({
+		where: {
+			organizationId,
+			channel: "PHONE",
+			status: "ACTIVE",
+		},
+	});
+}
+
+/** Phone sessions still waiting for dial dispatch. */
+export async function countQueuedPhoneSessions(organizationId: string) {
+	return db.agentSession.count({
+		where: {
+			organizationId,
+			channel: "PHONE",
+			status: "QUEUED",
+		},
+	});
+}
+
+/**
+ * QUEUED phone sessions that already had LiveKit room dispatch
+ * (occupy a concurrency slot until ACTIVE or terminal).
+ */
+export async function countDispatchedQueuedPhoneSessions(
+	organizationId: string,
+	excludeSessionId?: string,
+) {
+	const rows = await db.agentSession.findMany({
+		where: {
+			organizationId,
+			channel: "PHONE",
+			status: "QUEUED",
+			...(excludeSessionId ? { id: { not: excludeSessionId } } : {}),
+		},
+		select: { metadata: true },
+	});
+	return rows.filter((row) => {
+		const meta =
+			row.metadata &&
+			typeof row.metadata === "object" &&
+			!Array.isArray(row.metadata)
+				? (row.metadata as Record<string, unknown>)
+				: {};
+		return meta.phoneDispatched === true;
+	}).length;
+}
+
 export async function linkCampaignSessionToAgentSession(
 	campaignSessionId: string,
 	agentSessionId: string,

@@ -162,6 +162,7 @@ model Organization {
     callbackSchedules   CallbackSchedule[]
     sessionFiles        SessionFile[]
     endUsers            EndUser[]
+    agentApiKeys        AgentApiKey[]
 
     @@unique([slug])
     @@map("organization")
@@ -301,9 +302,33 @@ model Agent {
     /// Max agent sessions allowed when the organization is a Trial. Null = unlimited.
     usageLimit         Int?
     usageCount         Int                  @default(0)
+    apiKeys            AgentApiKey[]
 
     @@index([organizationId])
     @@map("agent")
+}
+
+/// Per-agent Backend Service API keys (hashed; plaintext shown once on create).
+model AgentApiKey {
+    id              String       @id @default(cuid())
+    createdAt       DateTime     @default(now())
+    updatedAt       DateTime     @updatedAt
+    organizationId  String
+    organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+    agentId         String
+    agent           Agent        @relation(fields: [agentId], references: [id], onDelete: Cascade)
+    name            String       @default("Secret key")
+    /// Visible prefix for UI masking, e.g. "opt_a1b2".
+    prefix          String
+    /// SHA-256 hex of the full secret.
+    keyHash         String       @unique
+    lastUsedAt      DateTime?
+    revokedAt       DateTime?
+    createdByUserId String?
+
+    @@index([agentId])
+    @@index([organizationId])
+    @@map("agent_api_key")
 }
 
 model AgentVersion {
