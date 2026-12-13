@@ -1368,7 +1368,9 @@ export const initEmbedV1 = publicProcedure
 			embedScriptError(
 				"FORBIDDEN",
 				"domain_not_allowed",
-				"This domain is not allowed to embed this agent",
+				originHost
+					? `Domain "${originHost}" is not allowed to embed this agent. Add it under Access → Embed.`
+					: "This domain is not allowed to embed this agent (missing Origin). Add the site hostname under Access → Embed.",
 			);
 		}
 

@@ -2,12 +2,14 @@
  * VoiceAI embed script v1
  *
  * Usage:
+ *   <div id="voiceai"></div>
  *   <script src="https://app.example.com/embed/v1.js"></script>
  *   <script>
  *     VoiceAI.init({
  *       token: "...",
  *       agentId: "...",
  *       baseUrl: "https://app.example.com",
+ *       container: "#voiceai",
  *       metadata: { ... },
  *       ui: { theme: "light" }
  *     });
@@ -65,6 +67,29 @@
 		document.head.appendChild(style);
 	}
 
+	function ensureBody() {
+		return new Promise(function (resolve) {
+			if (document.body) {
+				resolve(document.body);
+				return;
+			}
+			if (document.readyState === "loading") {
+				document.addEventListener("DOMContentLoaded", function () {
+					resolve(document.body);
+				});
+				return;
+			}
+			var tries = 0;
+			var timer = setInterval(function () {
+				tries += 1;
+				if (document.body || tries > 50) {
+					clearInterval(timer);
+					resolve(document.body);
+				}
+			}, 20);
+		});
+	}
+
 	function resolveContainer(options) {
 		if (options.container) {
 			if (typeof options.container === "string") {
@@ -83,6 +108,11 @@
 		var existing = document.querySelector("[" + MOUNT_ATTR + "]");
 		if (existing && existing.parentNode) {
 			return existing.parentNode;
+		}
+		if (!document.body) {
+			throw new Error(
+				"VoiceAI.init: document.body is not ready; pass container or wait for DOMContentLoaded",
+			);
 		}
 		var wrap = document.createElement("div");
 		document.body.appendChild(wrap);
@@ -135,7 +165,9 @@
 			case "domain_not_allowed":
 				return {
 					title: "Domain not allowed",
-					detail: "This site is not on the agent's allowed domain list.",
+					detail:
+						fallbackMessage ||
+						"This site is not on the agent's allowed domain list.",
 				};
 			case "unpublished":
 				return {
@@ -202,6 +234,7 @@
 			);
 		}
 
+		await ensureBody();
 		var container = resolveContainer(options);
 		var mount = createMount(container, theme, height);
 
@@ -268,6 +301,31 @@
 		iframe.allow = "microphone; camera; autoplay; clipboard-write";
 		iframe.setAttribute("allowfullscreen", "true");
 		mount.appendChild(iframe);
+
+		// document.referrer is dropped on https→http.
+		// Announce so the join page can read event.origin, which the browser sets.
+		function announceParent() {
+			try {
+				if (!iframe.contentWindow) {
+					return;
+				}
+				iframe.contentWindow.postMessage(
+					{ type: "voiceai-embed-parent" },
+					"*",
+				);
+			} catch (e) {
+				/* ignore */
+			}
+		}
+		iframe.addEventListener("load", announceParent);
+		var ticks = 0;
+		var announcer = setInterval(function () {
+			announceParent();
+			ticks += 1;
+			if (ticks >= 20) {
+				clearInterval(announcer);
+			}
+		}, 250);
 
 		return {
 			ok: true,

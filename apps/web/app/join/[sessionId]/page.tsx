@@ -86,17 +86,57 @@ function JoinSessionPageContent() {
 		let cancelled = false;
 		setEmbedGate("checking");
 
+		function referrerOrigin(): string | undefined {
+			try {
+				if (!document.referrer) {
+					return undefined;
+				}
+				const origin = new URL(document.referrer).origin;
+				// Same-origin referrer is this join page, not the embedding site.
+				if (origin === window.location.origin) {
+					return undefined;
+				}
+				return origin;
+			} catch {
+				return undefined;
+			}
+		}
+
+		function waitForParentOrigin(): Promise<string | undefined> {
+			const fromReferrer = referrerOrigin();
+			if (fromReferrer || window.parent === window) {
+				return Promise.resolve(fromReferrer);
+			}
+			return new Promise((resolve) => {
+				const timer = window.setTimeout(() => {
+					window.removeEventListener("message", onMessage);
+					resolve(referrerOrigin());
+				}, 2000);
+				function onMessage(event: MessageEvent) {
+					if (event.source !== window.parent) {
+						return;
+					}
+					const data = event.data as { type?: string } | null;
+					if (data?.type !== "voiceai-embed-parent") {
+						return;
+					}
+					if (!event.origin || event.origin === "null") {
+						return;
+					}
+					window.clearTimeout(timer);
+					window.removeEventListener("message", onMessage);
+					resolve(event.origin);
+				}
+				window.addEventListener("message", onMessage);
+			});
+		}
+
 		void (async () => {
 			try {
-				let parentOrigin: string | undefined;
-				try {
-					if (document.referrer) {
-						parentOrigin = new URL(document.referrer).origin;
-					}
-				} catch {
-					parentOrigin = undefined;
+				const parentOrigin = await waitForParentOrigin();
+				if (cancelled) {
+					return;
 				}
-
 				const result = await orpcClient.sessions.checkEmbedFrame({
 					sessionId,
 					parentOrigin,

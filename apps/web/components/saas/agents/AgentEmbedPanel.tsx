@@ -127,12 +127,14 @@ export function AgentEmbedPanel({ agentId }: { agentId: string }) {
 		}
 		const baseUrl = siteOrigin();
 		const scriptSrc = absoluteUrl("/embed/v1.js");
-		return `<script src="${scriptSrc}"></script>
+		return `<div id="voiceai"></div>
+<script src="${scriptSrc}"></script>
 <script>
   VoiceAI.init({
     token: "${token}",
     agentId: "${agent.id}",
     baseUrl: "${baseUrl}",
+    container: "#voiceai",
     metadata: {
       customer_name: "John Doe",
       policy_number: "POL-123456",
@@ -219,15 +221,10 @@ export function AgentEmbedPanel({ agentId }: { agentId: string }) {
 				<div className="space-y-1">
 					<Label htmlFor="embed-domain">Allowed domains</Label>
 					<p className="text-xs text-muted-foreground">
-						Hostnames only (e.g.{" "}
+						Hostnames only e.g.{" "}
 						<code className="rounded bg-muted px-1 py-0.5">
 							example.com
 						</code>
-						,{" "}
-						<code className="rounded bg-muted px-1 py-0.5">
-							localhost:3000
-						</code>
-						).
 					</p>
 				</div>
 				<div className="flex flex-col gap-2 sm:flex-row">
