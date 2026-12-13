@@ -3,6 +3,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { SESSION_TTL_SEC } from "./asset-protect";
 import { getOptiModelAssetSecret, getOptiModelDek } from "./asset-secret";
 
+export { requestOrigin } from "./asset-origin";
+
 export type OptiModelSessionPayload = {
 	exp: number;
 	o: string;
@@ -71,41 +73,6 @@ export function sessionTokenFromRequest(req: Request): string | null {
 	const header = req.headers.get("authorization");
 	if (header?.toLowerCase().startsWith("bearer ")) {
 		return header.slice(7).trim();
-	}
-	return null;
-}
-
-/**
- * Bind the session to this page origin so a copied token is useless elsewhere.
- */
-export function requestOrigin(req: Request): string | null {
-	const url = new URL(req.url);
-	const expected = url.origin;
-	const originHeader = req.headers.get("origin");
-	if (originHeader) {
-		try {
-			if (new URL(originHeader).origin !== expected) {
-				return null;
-			}
-			return expected;
-		} catch {
-			return null;
-		}
-	}
-	const referer = req.headers.get("referer");
-	if (referer) {
-		try {
-			if (new URL(referer).origin !== expected) {
-				return null;
-			}
-			return expected;
-		} catch {
-			return null;
-		}
-	}
-	const site = req.headers.get("sec-fetch-site");
-	if (site === "same-origin" || site === "none") {
-		return expected;
 	}
 	return null;
 }
