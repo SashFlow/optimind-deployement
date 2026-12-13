@@ -1,6 +1,5 @@
 /**
- * Map cached character.json onto the `/v2/avatar/{id}` shape that
- * `@spatius/avatarkit` expects (models.gs + compatibilityFlags).
+ * Map cached character.json onto the `/v2.1/avatar/{id}` shape that
  */
 
 type ResourceNode = {

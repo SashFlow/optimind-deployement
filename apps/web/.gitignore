@@ -37,3 +37,7 @@ yarn-error.log*
 next-env.d.ts
 
 .content-collections
+
+# Copied by @repo/optimodel/next (withAvatarkit) on Next config load.
+/public/_avatarkit/
+/public/assets/

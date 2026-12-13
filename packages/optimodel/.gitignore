@@ -1,0 +1,3 @@
+.vendor-tmp
+vendor/.cache
+*.tsbuildinfo

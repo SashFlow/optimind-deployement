@@ -19,6 +19,7 @@ import {
 	type SessionPrejoinMediaSelection,
 	SessionPrejoinLobby,
 } from "@/components/saas/agents/preview/SessionPrejoinLobby";
+import { ProctoringProvider } from "@/context/proctoring-provider";
 import { SessionInteractionProvider } from "@/context/session-interaction-provider";
 import { useOptiModelPrejoinGate } from "@/hooks/useOptiModelPrejoinGate";
 import { parseJoinRoomLink } from "@/lib/parse-join-room-link";
@@ -26,8 +27,13 @@ import {
 	DISABLED_PREVIEW_AVATAR,
 	resolvePreviewAvatar,
 } from "@/lib/preview-avatar";
+import { uploadBodyCaptureFiles } from "@/lib/proctoring/upload-body-capture";
+import { uploadFaceCaptureFiles } from "@/lib/proctoring/upload-face-capture";
+import { uploadIdCaptureFiles } from "@/lib/proctoring/upload-id-capture";
+import { withLocationMetadata } from "@/lib/session-location";
 import {
 	DEFAULT_SESSION_MODALITIES,
+	hasCameraSessionFeatures,
 	isTrackMandatory,
 	normalizeSessionModalities,
 } from "@/lib/session-modalities";
@@ -200,10 +206,14 @@ function JoinEmbedLobbyPageContent() {
 	const sessionModalities = useMemo(
 		() =>
 			normalizeSessionModalities(
-				embedAgentQuery.data?.agent.sessionModalities ??
+				joinUi?.sessionModalities ??
+					embedAgentQuery.data?.agent.sessionModalities ??
 					DEFAULT_SESSION_MODALITIES,
 			),
-		[embedAgentQuery.data?.agent.sessionModalities],
+		[
+			embedAgentQuery.data?.agent.sessionModalities,
+			joinUi?.sessionModalities,
+		],
 	);
 	const needsOptiModel =
 		previewAvatar.enabled && previewAvatar.provider === "arkit";
@@ -214,6 +224,13 @@ function JoinEmbedLobbyPageContent() {
 		avatarId: previewAvatar.avatarId,
 	});
 	const audioMandatory = isTrackMandatory(sessionModalities.audio_track);
+	const proctoringEnabled = sessionModalities.proctoring.enabled;
+	const cameraFeaturesEnabled = hasCameraSessionFeatures(
+		sessionModalities.proctoring,
+	);
+	const videoMandatory =
+		isTrackMandatory(sessionModalities.video_track) ||
+		cameraFeaturesEnabled;
 	const chatMandatory = isTrackMandatory(sessionModalities.chat);
 	const themeClass =
 		theme === "light"
@@ -289,7 +306,10 @@ function JoinEmbedLobbyPageContent() {
 					title="Join session"
 					subtitle="Ready when you are"
 					audioMandatory={audioMandatory}
-					videoMandatory={false}
+					videoMandatory={videoMandatory}
+					locationTracking={
+						sessionModalities.location_tracking ?? "disabled"
+					}
 					showWebMedia
 					startLabel="Join session"
 					startingLabel="Joining…"
@@ -304,7 +324,10 @@ function JoinEmbedLobbyPageContent() {
 							const init = await orpcClient.sessions.initEmbedV1({
 								token: embedToken,
 								agentId,
-								metadata: embedConfig?.metadata,
+								metadata: withLocationMetadata(
+									embedConfig?.metadata ?? {},
+									media.location,
+								),
 								name: embedConfig?.name,
 								externalId: embedConfig?.externalId,
 								participantName: embedConfig?.participantName,
@@ -365,7 +388,7 @@ function JoinEmbedLobbyPageContent() {
 			onParticipantTokenRefresh={() => undefined}
 			maxDurationSeconds={joinUi.maxDurationSeconds}
 			chatMandatory={chatMandatory}
-			proctoringEnabled={false}
+			proctoringEnabled={proctoringEnabled}
 			prefetchedCamera={Boolean(joinMedia?.cameraTrack)}
 			embedded
 			onEnd={() => {
@@ -417,7 +440,61 @@ function JoinEmbedLobbyPageContent() {
 					sessionId={credentials.sessionId}
 					participantToken={credentials.participantToken}
 				>
-					{controls}
+					{cameraFeaturesEnabled ? (
+						<ProctoringProvider
+							enabled={proctoringEnabled}
+							proactiveResponse={
+								sessionModalities.proctoring.proactive_response
+							}
+							idVerification={
+								sessionModalities.proctoring.id_verification
+							}
+							faceVerification={
+								sessionModalities.proctoring.face_verification
+							}
+							bodyVerification={
+								sessionModalities.proctoring.body_verification
+							}
+							sessionId={credentials.sessionId}
+							participantToken={credentials.participantToken}
+							config={{
+								bodyCapture: {
+									contextIntervalMs:
+										(sessionModalities.proctoring
+											.body_capture_interval_seconds ??
+											5) * 1000,
+								},
+							}}
+							onIdCapture={(result) =>
+								uploadIdCaptureFiles({
+									sessionId: credentials.sessionId,
+									participantToken:
+										credentials.participantToken,
+									result,
+								})
+							}
+							onFaceCapture={(result) =>
+								uploadFaceCaptureFiles({
+									sessionId: credentials.sessionId,
+									participantToken:
+										credentials.participantToken,
+									result,
+								})
+							}
+							onBodyCapture={(result) =>
+								uploadBodyCaptureFiles({
+									sessionId: credentials.sessionId,
+									participantToken:
+										credentials.participantToken,
+									result,
+								})
+							}
+						>
+							{controls}
+						</ProctoringProvider>
+					) : (
+						controls
+					)}
 				</SessionInteractionProvider>
 			</LiveKitRoom>
 		</div>

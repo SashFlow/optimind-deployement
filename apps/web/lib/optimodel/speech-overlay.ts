@@ -9,7 +9,7 @@ export const DEFAULT_SPEECH_RELEASE_MS = 450;
 /** Default ease-in from idle into first speech frame (hard-capped at 100ms). */
 export const DEFAULT_SPEECH_ATTACK_MS = 100;
 /**
- * Speech neck delta multiplier on top of idle.pb neck.
+ * Speech neck delta multiplier on top of the zip idle clip.
  * Keep low: idle already carries most head motion; >1 stacks too hard.
  */
 export const DEFAULT_NECK_SCALE = 2;
@@ -80,7 +80,7 @@ export function cloneSpeechOverlay(src: SpeechOverlay): SpeechOverlay {
 
 /**
  * Idle snapshot for attack/release fades. Neck is set to rest (zero speech
- * delta) so additive composite eases neck without fighting idle.pb motion.
+ * delta) so additive composite eases neck without fighting idle-clip motion.
  */
 export function speechOverlayFromIdle(
 	idle: FlameKeyframe,
@@ -194,7 +194,7 @@ function sampleFade(
 
 /**
  * Composites speech expression+jawPose onto idle FLAME with attack/release fades.
- * Neck is idle.pb + neckScale × (speechNeck − rest); eyes/body/translation stay idle.
+ * Neck is idle clip + neckScale × (speechNeck − rest); eyes/body/translation stay idle.
  */
 export class SpeechOverlayController {
 	private speech: SpeechOverlay | null = null;

@@ -48,7 +48,7 @@ const PREFETCH_FILES = [
 	"point_cloud_low.ply",
 ] as const;
 
-type SpatiusAvatarKit = typeof import("@spatius/avatarkit");
+type SpatiusAvatarKit = typeof import("@repo/optimodel");
 
 let sdkPromise: Promise<SpatiusAvatarKit> | null = null;
 /** Serializes preload work so Join can wait until it settles. */
@@ -181,15 +181,17 @@ function cacheKeyFor(url: string): string {
 
 function arrayBufferResponse(bytes: ArrayBuffer, url: string): Response {
 	const path = pathnameOf(url);
-	const contentType = path.endsWith(".json")
+	const contentType = path.startsWith("/optimodel-api/")
 		? "application/json"
-		: path.endsWith(".pb")
-			? "application/octet-stream"
-			: path.endsWith(".ply")
+		: path.endsWith(".json")
+			? "application/json"
+			: path.endsWith(".pb")
 				? "application/octet-stream"
-				: path.endsWith(".gz")
-					? "application/gzip"
-					: "application/octet-stream";
+				: path.endsWith(".ply")
+					? "application/octet-stream"
+					: path.endsWith(".gz")
+						? "application/gzip"
+						: "application/octet-stream";
 	return new Response(bytes.slice(0), {
 		status: 200,
 		headers: {
@@ -294,8 +296,9 @@ export function installOptiModelAssetCache(): void {
 /** Shared AvatarSDK.initialize options for OptiModel host / offline mode. */
 export function getOptiModelSdkInitConfig(kit: SpatiusAvatarKit) {
 	return {
-		drivingServiceMode: kit.DrivingServiceMode.backend,
-		logLevel: kit.LogLevel.warning,
+		drivingServiceMode:
+			kit.DrivingServiceMode?.backend ?? ("backend" as const),
+		logLevel: kit.LogLevel?.warning ?? ("warning" as const),
 		region: LOCAL_REGION,
 		customEndpoint: `${window.location.origin}${LOCAL_API}`,
 	} as const;
@@ -311,7 +314,7 @@ export function getOptiModelLocalToken(): string {
 
 export function preloadOptiModelSdk(): Promise<SpatiusAvatarKit> {
 	if (!sdkPromise) {
-		sdkPromise = import("@spatius/avatarkit");
+		sdkPromise = import("@repo/optimodel");
 	}
 	return sdkPromise;
 }
@@ -322,7 +325,7 @@ function assetUrlsFor(avatarId: string | null | undefined): string[] {
 	const urls = PREFETCH_FILES.map((file) => `${base}/${file}`);
 	// Only the format that exists for this pack (samira: csplat.gz, sanjay: ply.gz).
 	urls.push(`${base}/${asset.compressedGs}`);
-	urls.push(`/optimodel-api/v2/avatar/${asset.characterId}`);
+	urls.push(`/optimodel-api/v2.1/avatar/${asset.characterId}`);
 	// Required by AvatarSDK.initialize (flame template) — must be same-origin.
 	urls.push(`${LOCAL_FLAME_SDK_BASE}/${UNIFIED_MODEL_PATH}`);
 	return urls;

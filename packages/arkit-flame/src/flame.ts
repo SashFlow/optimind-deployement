@@ -1,4 +1,4 @@
-/** FLAME keyframe shape (SpatialReal / Spatius KeyframeData). */
+/** FLAME keyframe shape on the LiveKit `avatar.flame` wire. */
 export type FlameKeyframe = {
 	translation: number[];
 	rotation: number[];

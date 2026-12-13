@@ -39,7 +39,7 @@ function cacheKey(options: ProctoringDetectorOptions): string {
 
 /**
  * Prefer CPU for continuous proctoring. GPU (WebGL) fights client avatars
- * (Spatius / Gsplat) and desyncs the first TTS/lip-sync turn. 1 Hz inference
+ * (OptiModel / Gsplat) and desyncs the first TTS/lip-sync turn. 1 Hz inference
  * is cheap enough on CPU.
  */
 async function createDetectors(

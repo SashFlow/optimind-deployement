@@ -652,7 +652,7 @@ export function SessionPrejoinLobby({
 								{subtitle}
 							</p>
 						) : null}
-						{preloadNotice && !canStart ? (
+						{/* {preloadNotice && !canStart ? (
 							<p className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
 								{preloadNotice ===
 								"Downloading avatar packages…" ? (
@@ -660,7 +660,7 @@ export function SessionPrejoinLobby({
 								) : null}
 								{preloadNotice}
 							</p>
-						) : null}
+						) : null} */}
 					</div>
 
 					{children ? (

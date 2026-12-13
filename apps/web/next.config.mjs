@@ -1,14 +1,13 @@
 import { withContentCollections } from "@content-collections/next";
 import { PrismaPlugin } from "@prisma/nextjs-monorepo-workaround-plugin";
-import { withAvatarkit } from "@spatius/avatarkit/next";
-import { existsSync } from "node:fs";
+import { withAvatarkit } from "@repo/optimodel/next";
+import { existsSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import nextIntlPlugin from "next-intl/plugin";
 
 const withNextIntl = nextIntlPlugin("./i18n/request.ts");
-
-const configDir = dirname(fileURLToPath(import.meta.url));
+const require = createRequire(import.meta.url);
 
 /** @type {import("next").NextConfig} */
 const nextConfig = {
@@ -25,6 +24,7 @@ const nextConfig = {
 	transpilePackages: [
 		"@repo/api",
 		"@repo/arkit-flame",
+		"@repo/optimodel",
 		"@repo/auth",
 		"@repo/database",
 		"@repo/jobs",
@@ -36,37 +36,30 @@ const nextConfig = {
 		"@repo/ui",
 		"@repo/logs",
 		"@repo/livekit",
-		"@myned-ai/gsplat-flame-avatar-renderer",
 	],
 	images: {
 		remotePatterns: [
 			{
-				// google profile images
 				protocol: "https",
 				hostname: "lh3.googleusercontent.com",
 			},
 			{
-				// github profile images
 				protocol: "https",
 				hostname: "avatars.githubusercontent.com",
 			},
 			{
-				// unsplash images
 				protocol: "https",
 				hostname: "images.unsplash.com",
 			},
 			{
-				// placeholder images
 				protocol: "https",
 				hostname: "picsum.photos",
 			},
 			{
-				// aceternity images
 				protocol: "https",
 				hostname: "assets.aceternity.com",
 			},
 			{
-				// tweakcn images
 				protocol: "https",
 				hostname: "tweakcn.com",
 			},
@@ -81,10 +74,17 @@ const nextConfig = {
 			},
 		];
 	},
+	async rewrites() {
+		return [
+			{
+				source: "/optimodel-api/v2.1/avatar/:id",
+				destination: "/optimodel-api/v2/avatar/:id",
+			},
+		];
+	},
 	/**
-	 * SharedArrayBuffer / WASM threads for `@myned-ai/gsplat-flame-avatar-renderer`
-	 * require cross-origin isolation (same as the avatar Vite app).
-	 * Scoped to session surfaces so marketing pages keep third-party embeds.
+	 * SharedArrayBuffer / WASM threads for OptiModel require cross-origin
+	 * isolation. Scoped to session surfaces so marketing pages keep embeds.
 	 */
 	async headers() {
 		const isolation = [
@@ -100,10 +100,7 @@ const nextConfig = {
 		return [
 			{ source: "/app/:path*", headers: isolation },
 			{ source: "/share/:path*", headers: isolation },
-			// /embed/v1.js is a cross-origin script — do not isolate /embed/*
-			// COEP require-corp needs CORP on every subresource (WASM, workers,
-			// chunks, model packs) — missing headers block OptiModel in Firefox
-			// and break Workers under Chrome when isolation is on.
+			{ source: "/join/:path*", headers: isolation },
 			{ source: "/_next/static/:path*", headers: corp },
 			{ source: "/_avatarkit/:path*", headers: corp },
 			{ source: "/assets/:path*", headers: corp },
@@ -127,20 +124,31 @@ const nextConfig = {
 	},
 };
 
-/** Scope AvatarKit WASM glue loader to `@spatius/avatarkit` only. */
+/** Scope AvatarKit WASM glue loader to the vendored SDK only. */
 function withAvatarkitWasmLoader(config) {
-	const avatarKitLoader = join(
-		configDir,
-		"node_modules/@spatius/avatarkit/.cache/wasm-script-dir-loader.cjs",
-	);
+	const vendorDir = dirname(require.resolve("@repo/optimodel/next"));
+	const avatarKitLoader = join(vendorDir, ".cache/wasm-script-dir-loader.cjs");
 
 	const turbopackRules = { ...(config.turbopack?.rules ?? {}) };
 	delete turbopackRules["**/avatar_core_wasm*.js"];
 	if (existsSync(avatarKitLoader)) {
-		turbopackRules["**/node_modules/@spatius/**/avatar_core_wasm*.js"] = {
+		turbopackRules["**/packages/optimodel/vendor/**/avatar_core_wasm*.js"] = {
 			loaders: [avatarKitLoader],
 			as: "*.js",
 		};
+	}
+
+	const distAssets = join(vendorDir, "dist", "assets");
+	const opusWorkers = existsSync(distAssets)
+		? readdirSync(distAssets).filter(
+				(file) => file.includes(".worker-") && file.endsWith(".js"),
+			)
+		: [];
+	const resolveAlias = { ...(config.turbopack?.resolveAlias ?? {}) };
+	for (const file of opusWorkers) {
+		const abs = join(distAssets, file).replace(/\\/g, "/");
+		resolveAlias[`assets/${file}`] = abs;
+		resolveAlias[`./assets/${file}`] = abs;
 	}
 
 	const prevWebpack = config.webpack;
@@ -150,6 +158,7 @@ function withAvatarkitWasmLoader(config) {
 		turbopack: {
 			...config.turbopack,
 			rules: turbopackRules,
+			resolveAlias,
 		},
 		webpack: (webpackConfig, context) => {
 			const resolved =
@@ -170,7 +179,7 @@ function withAvatarkitWasmLoader(config) {
 			if (existsSync(avatarKitLoader)) {
 				resolved.module.rules.push({
 					test: /avatar_core_wasm.*\.js$/,
-					include: /[\\/]node_modules[\\/]@spatius[\\/]/,
+					include: /[\\/]packages[\\/]optimodel[\\/]vendor[\\/]/,
 					enforce: "pre",
 					use: [{ loader: avatarKitLoader }],
 				});

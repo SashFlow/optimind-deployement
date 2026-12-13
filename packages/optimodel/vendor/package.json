@@ -1,0 +1,109 @@
+{
+  "name": "@spatius/avatarkit",
+  "type": "module",
+  "version": "1.3.14",
+  "packageManager": "pnpm@10.18.2",
+  "description": "AvatarKit — real-time, audio-driven avatar rendering SDK for Web.",
+  "author": "AvatarKit Team",
+  "keywords": [
+    "avatar",
+    "3d",
+    "webgl",
+    "webgpu",
+    "wasm"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./vite": {
+      "types": "./vite.d.ts",
+      "import": "./vite.js"
+    },
+    "./next": {
+      "types": "./next.d.ts",
+      "import": "./next.js"
+    },
+    "./internal-telemetry": {
+      "types": "./dist/internal-telemetry.d.ts",
+      "import": "./dist/internal-telemetry.js"
+    },
+    "./*": {
+      "types": "./dist/*.d.ts",
+      "import": "./dist/*.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "README.md",
+    "CHANGELOG.md",
+    "dist",
+    "vite.js",
+    "vite.d.ts",
+    "next.js",
+    "next.d.ts",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES"
+  ],
+  "scripts": {
+    "build": "SDK_BUILD=true vite build --mode library && npm run build:vite-plugin && npm run build:next-plugin && node scripts/shipped-comments.mjs strip vite.js next.js && node scripts/shipped-comments.mjs check dist vite.js next.js && npm run check:next-artifacts",
+    "build:vite-plugin": "tsc vite.ts --outDir . --module esnext --target es2020 --moduleResolution bundler --esModuleInterop --skipLibCheck --declaration --declarationMap",
+    "build:next-plugin": "tsc next.ts --outDir . --module esnext --target es2020 --moduleResolution bundler --esModuleInterop --skipLibCheck --declaration --declarationMap",
+    "prepare": "npm run build",
+    "dev": "vite build --mode library --watch",
+    "demo": "vite --config demo/vite.config.mjs",
+    "demo:benchmark": "vite --config benchmark-demo/vite.config.mjs",
+    "test:integration": "vite --config tests/integration-runner/vite.config.mjs",
+    "clean": "rm -rf dist",
+    "typecheck": "tsc --noEmit",
+    "test": "cd tests && pnpm test",
+    "test:watch": "cd tests && pnpm run test:watch",
+    "test:e2e": "cd tests && pnpm run test:e2e",
+    "test:perf": "cd tests && pnpm run test:perf",
+    "check:next-artifacts": "npm run test:next-loader && node scripts/check-next-artifacts.mjs",
+    "test:next-loader": "node --test scripts/test-next-loader.mjs",
+    "test:connection:browser": "node tests/browser-connection/run.mjs"
+  },
+  "peerDependencies": {
+    "@webgpu/types": "*",
+    "next": ">=13.0.0",
+    "vite": ">=5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    },
+    "next": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "^2.10.0",
+    "@guiiai/logg": "^1.2.4",
+    "@opentelemetry/api": "^1.9.1",
+    "@opentelemetry/api-logs": "^0.219.0",
+    "@opentelemetry/exporter-logs-otlp-http": "^0.219.0",
+    "@opentelemetry/exporter-metrics-otlp-http": "0.219.0",
+    "@opentelemetry/exporter-trace-otlp-http": "0.219.0",
+    "@opentelemetry/resources": "^2.8.0",
+    "@opentelemetry/sdk-logs": "^0.219.0",
+    "@opentelemetry/sdk-metrics": "2.8.0",
+    "@opentelemetry/sdk-trace-web": "2.8.0",
+    "@opentelemetry/semantic-conventions": "^1.41.1",
+    "fflate": "0.8.3",
+    "nanoid": "^5.1.6",
+    "opusscript": "0.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.30",
+    "@webgpu/types": "^0.1.65",
+    "terser": "^5.51.2",
+    "tsx": "^4.20.6",
+    "typescript": "^5.0.0",
+    "vite": "^8.0.0",
+    "vite-plugin-dts": "^4.5.4"
+  }
+}

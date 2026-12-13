@@ -100,6 +100,32 @@ function resolveAvatarProvider(
 }
 
 /**
+ * Align session_modalities UI flags with `prebuilt_tools` so the join/embed
+ * client registers the same OTP / capture / cognition overlays the worker has.
+ */
+export function resolvePrebuiltSessionConfig(config: Record<string, unknown>): {
+	prebuilt: ReturnType<typeof normalizePrebuiltTools>;
+	session_modalities: unknown;
+} {
+	const modalitiesRaw =
+		config.session_modalities &&
+		typeof config.session_modalities === "object" &&
+		!Array.isArray(config.session_modalities)
+			? (config.session_modalities as Record<string, unknown>)
+			: null;
+	const prebuilt = migrateModalitiesToPrebuiltTools(
+		normalizePrebuiltTools(config.prebuilt_tools),
+		modalitiesRaw,
+	);
+	return {
+		prebuilt,
+		session_modalities: modalitiesRaw
+			? syncSessionModalitiesFromPrebuiltTools(modalitiesRaw, prebuilt)
+			: config.session_modalities,
+	};
+}
+
+/**
  * Build dispatch metadata with:
  * - mega prompt in config.instructions (variables substituted)
  * - full tool definitions in config.tool_definitions (resolved from org tools by ID)
@@ -121,25 +147,12 @@ export async function buildDispatchMetadata(
 		input.organization_id,
 		toolIds,
 	);
-	const prebuilt = migrateModalitiesToPrebuiltTools(
-		normalizePrebuiltTools(rawConfig.prebuilt_tools),
-		rawConfig.session_modalities &&
-			typeof rawConfig.session_modalities === "object"
-			? (rawConfig.session_modalities as Record<string, unknown>)
-			: null,
-	);
+	const { prebuilt, session_modalities: syncedModalities } =
+		resolvePrebuiltSessionConfig(rawConfig);
 	const prebuiltToolDefinitions = resolvePrebuiltToolDefinitions(
 		prebuilt,
 		typeof input.agent_id === "string" ? input.agent_id : "",
 	);
-	const syncedModalities =
-		rawConfig.session_modalities &&
-		typeof rawConfig.session_modalities === "object"
-			? syncSessionModalitiesFromPrebuiltTools(
-					rawConfig.session_modalities as Record<string, unknown>,
-					prebuilt,
-				)
-			: rawConfig.session_modalities;
 	const configWithPrebuilt = {
 		...rawConfig,
 		prebuilt_tools: prebuilt,

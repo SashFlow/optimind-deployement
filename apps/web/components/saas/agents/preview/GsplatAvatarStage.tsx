@@ -39,9 +39,9 @@ export default function GsplatAvatarStage({
 				<p className="text-sm text-white/90">Avatar failed to load</p>
 				{!compact ? (
 					<p className="text-xs text-white/60">
-						Ensure the OptiModel pack under{" "}
+						Ensure the OptiModel zip under{" "}
 						<code className="text-white/80">
-							/optimodel/avatars/
+							/optimodel/samira.zip
 						</code>{" "}
 						is present and COOP/COEP isolation is enabled.
 					</p>

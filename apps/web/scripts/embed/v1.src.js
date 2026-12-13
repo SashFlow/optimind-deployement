@@ -304,7 +304,7 @@
 		iframe.title = "VoiceAI session";
 		// Explicit * so nested cross-origin join pages inherit mic/camera.
 		iframe.allow =
-			"microphone *; camera *; autoplay *; clipboard-write *; fullscreen *";
+			"microphone *; camera *; geolocation *; autoplay *; clipboard-write *; fullscreen *";
 		iframe.setAttribute("allowfullscreen", "true");
 		mount.appendChild(iframe);
 

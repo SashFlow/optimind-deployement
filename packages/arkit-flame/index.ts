@@ -76,3 +76,9 @@ export {
 	getDefaultArkitFlameFilter,
 	getDefaultFlameRestNeck,
 } from "./src/defaults";
+
+export {
+	flameNeckToOverride,
+	flameSpeechToArkit,
+	type FlameToArkitOptions,
+} from "./src/inverse";

@@ -47,7 +47,3 @@ cred.json
 .pnpm-store
 usecases
 
-apps/web/public/_avatarkit/
-
-# # Local 3DGS LAM export (see apps/web/public/gsplat/)
-# apps/web/public/gsplat/avatar.zip

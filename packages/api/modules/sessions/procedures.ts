@@ -40,6 +40,7 @@ import { requireOrgMembership } from "../shared/require-org-membership";
 import {
 	buildDispatchMetadata,
 	resolveAvatarProviderId,
+	resolvePrebuiltSessionConfig,
 	serializeDispatchMetadata,
 } from "./lib/dispatch-metadata";
 import { backfillTrackEgressJobsFromStorage } from "./lib/backfill-egress-from-storage";
@@ -667,6 +668,17 @@ function normalizeTrialSessionModalities(
 	};
 }
 
+function publicSessionModalitiesFromConfig(
+	config: Record<string, unknown> | null | undefined,
+): PublicAgentPreview["sessionModalities"] {
+	if (!config) {
+		return normalizeTrialSessionModalities(undefined);
+	}
+	return normalizeTrialSessionModalities(
+		resolvePrebuiltSessionConfig(config).session_modalities,
+	);
+}
+
 function normalizeTrialMaxDurationSeconds(raw: unknown): number | null {
 	if (typeof raw !== "number" || !Number.isFinite(raw) || raw <= 0) {
 		return null;
@@ -772,9 +784,7 @@ export const getTrialLink = publicProcedure
 				avatarId: avatarConfig?.external_avatar_id ?? null,
 				hasPublishedVersion,
 				variables: normalizeTrialVariables(config?.variables),
-				sessionModalities: normalizeTrialSessionModalities(
-					config?.session_modalities,
-				),
+				sessionModalities: publicSessionModalitiesFromConfig(config),
 				maxDurationSeconds: normalizeTrialMaxDurationSeconds(
 					callEnding?.max_duration_seconds,
 				),
@@ -1020,9 +1030,7 @@ export const getEmbedAgent = publicProcedure
 				avatarId: avatarConfig?.external_avatar_id ?? null,
 				hasPublishedVersion,
 				variables: normalizeTrialVariables(config?.variables),
-				sessionModalities: normalizeTrialSessionModalities(
-					config?.session_modalities,
-				),
+				sessionModalities: publicSessionModalitiesFromConfig(config),
 				maxDurationSeconds: normalizeTrialMaxDurationSeconds(
 					callEnding?.max_duration_seconds,
 				),
@@ -2558,9 +2566,7 @@ export const getJoinSessionUi = publicProcedure
 				avatarProvider,
 				avatarId: avatarConfig?.external_avatar_id ?? null,
 			},
-			sessionModalities: normalizeTrialSessionModalities(
-				config.session_modalities,
-			),
+			sessionModalities: publicSessionModalitiesFromConfig(config),
 			maxDurationSeconds: normalizeTrialMaxDurationSeconds(
 				callEnding?.max_duration_seconds,
 			),
