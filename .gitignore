@@ -26,6 +26,9 @@ coverage
 out/
 build
 dist
+# Vendored AvatarKit build (not a package output). Required by @repo/optimodel.
+!packages/optimodel/vendor/dist/
+!packages/optimodel/vendor/dist/**
 
 
 # Debug

@@ -12,6 +12,9 @@ node_modules
 
 dist
 **/dist
+# Vendored AvatarKit SDK — imported as ./vendor/dist/index.js
+!packages/optimodel/vendor/dist
+!packages/optimodel/vendor/dist/**
 coverage
 **/coverage
 

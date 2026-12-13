@@ -14,7 +14,10 @@ const IV_BYTES = 12;
 const SALT = "optimind-optimodel-assets-v1";
 const CLEAR = new Set(["index.json", "model_info.json"]);
 
-const root = join(fileURLToPath(new URL("..", import.meta.url)), "optimodel-assets");
+const root = join(
+	fileURLToPath(new URL("..", import.meta.url)),
+	"optimodel-assets",
+);
 
 function secret() {
 	return (
@@ -36,7 +39,13 @@ function encrypt(plain) {
 	const iv = randomBytes(IV_BYTES);
 	const cipher = createCipheriv("aes-256-gcm", dek(), iv);
 	const ciphertext = Buffer.concat([cipher.update(plain), cipher.final()]);
-	return Buffer.concat([MAGIC, Buffer.from([1]), iv, ciphertext, cipher.getAuthTag()]);
+	return Buffer.concat([
+		MAGIC,
+		Buffer.from([1]),
+		iv,
+		ciphertext,
+		cipher.getAuthTag(),
+	]);
 }
 
 async function walk(dir, acc = []) {
