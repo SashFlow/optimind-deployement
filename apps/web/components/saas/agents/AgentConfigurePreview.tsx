@@ -28,8 +28,6 @@ import { useActiveOrganization } from "@/context/ActiveOrganizationProvider";
 import { ProctoringProvider } from "@/context/proctoring-provider";
 import { SessionInteractionProvider } from "@/context/session-interaction-provider";
 import { useGsplatAvatarWarmup } from "@/hooks/useGsplatAvatarWarmup";
-import { useSpatialRealAvatarWarmup } from "@/hooks/useSpatialRealAvatarWarmup";
-import { useSpatiusHostRoom } from "@/hooks/useSpatiusHostRoom";
 import type {
 	AgentVariableDefinition,
 	SessionModalitiesConfig,
@@ -51,7 +49,6 @@ import {
 } from "@/lib/session-modalities";
 import { fetchSessionCredentials } from "@/services/api/livekit";
 import { uploadPreviewAsset } from "@/services/api/preview-assets";
-import { fetchConfigureSpatialRealWarmup } from "@/services/api/spatialreal-warmup";
 import type { Agent } from "@/services/api/types";
 import {
 	releasePrefetchedCameraTrack,
@@ -232,10 +229,6 @@ export function AgentConfigurePreview({
 		sessionId: string;
 		token: string;
 		serverUrl: string;
-		spatialRealAppId: string | null;
-		spatialRealSessionToken: string | null;
-		spatialRealRendererToken: string | null;
-		spatiusAppId: string | null;
 		contactMetadata: Record<string, unknown>;
 	} | null>(null);
 
@@ -249,22 +242,6 @@ export function AgentConfigurePreview({
 			resolvePreviewMedia(sessionModalities.call_type, current),
 		);
 	}, [sessionModalities.call_type]);
-
-	useSpatialRealAvatarWarmup({
-		enabled:
-			!sessionCredentials &&
-			Boolean(activeOrganizationId) &&
-			avatar.enabled &&
-			avatar.provider === "spatialreal",
-		avatarId: avatar.avatarId,
-		fetchCredentials: activeOrganizationId
-			? () =>
-					fetchConfigureSpatialRealWarmup({
-						organizationId: activeOrganizationId,
-						agentId: agent.id,
-					})
-			: undefined,
-	});
 
 	useGsplatAvatarWarmup({
 		enabled:
@@ -363,10 +340,6 @@ export function AgentConfigurePreview({
 			sessionId: credentials.sessionId,
 			token: credentials.participantToken,
 			serverUrl: credentials.serverUrl,
-			spatialRealAppId: credentials.spatialRealAppId,
-			spatialRealSessionToken: credentials.spatialRealSessionToken,
-			spatialRealRendererToken: credentials.spatialRealRendererToken,
-			spatiusAppId: credentials.spatiusAppId,
 			contactMetadata,
 		});
 	}
@@ -469,12 +442,6 @@ export function AgentConfigurePreview({
 		onCancel?.();
 	}
 
-	const spatiusSessionActive =
-		Boolean(sessionCredentials) &&
-		avatar.enabled &&
-		avatar.provider === "spatius";
-	const spatiusHost = useSpatiusHostRoom(spatiusSessionActive);
-
 	// Hide floating mobile nav/top chrome while a live preview call is open.
 	useEffect(() => {
 		const setHidden = appHeader?.setMobileChromeHidden;
@@ -493,15 +460,6 @@ export function AgentConfigurePreview({
 			<PreviewSessionControls
 				agent={agent}
 				avatar={avatar}
-				spatialRealAppId={sessionCredentials.spatialRealAppId}
-				spatialRealSessionToken={
-					sessionCredentials.spatialRealSessionToken
-				}
-				spatialRealRendererToken={
-					sessionCredentials.spatialRealRendererToken
-				}
-				spatiusAppId={sessionCredentials.spatiusAppId}
-				onSpatiusAttached={spatiusHost.markAttached}
 				serverUrl={sessionCredentials.serverUrl}
 				sessionId={sessionCredentials.sessionId}
 				participantToken={sessionCredentials.token}
@@ -525,8 +483,6 @@ export function AgentConfigurePreview({
 			<LiveKitRoom
 				token={sessionCredentials.token}
 				serverUrl={sessionCredentials.serverUrl}
-				room={spatiusHost.room}
-				connect={spatiusHost.connect}
 				audio={audio}
 				video={video}
 				className="flex min-h-0 flex-1 flex-col"
@@ -619,9 +575,6 @@ export function AgentConfigurePreview({
 		sessionModalities.memory_test.enabled,
 		sessionModalities.drawing_test.enabled,
 		sessionModalities.proctoring.proactive_response,
-		spatiusHost.connect,
-		spatiusHost.markAttached,
-		spatiusHost.room,
 	]);
 
 	if (sessionCredentials) {

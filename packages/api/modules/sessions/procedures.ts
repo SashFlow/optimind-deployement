@@ -83,9 +83,9 @@ import { buildJoinRoomLink } from "./lib/service-session";
 import { workerProcedure } from "./lib/worker-procedure";
 import type {
 	GetEmbedAgentOutput,
+	GetJoinSessionUiOutput,
 	GetTrialLinkOutput,
 	PublicAgentPreview,
-	SpatialRealWarmupCredentials,
 	StartPublicSessionOutput,
 } from "./public-types";
 
@@ -105,126 +105,6 @@ async function createAgentSessionWithQuota(
 		}
 		throw error;
 	}
-}
-
-/**
- * SpatialReal app id, handed out only with a started web session so it stays
- * out of the client bundle (the browser SDK still needs it at runtime).
- */
-function getSpatialRealAppId(): string | null {
-	return process.env.SPATIALREAL_APP_ID?.trim() || null;
-}
-
-function getSpatialRealApiKey(): string | null {
-	return process.env.SPATIALREAL_API_KEY?.trim() || null;
-}
-
-/**
- * Spatius App ID for AvatarKit. Returned with web sessions; the API key stays
- * on the voice worker (never exposed to the browser).
- */
-function getSpatiusAppId(): string | null {
-	return process.env.SPATIUS_APP_ID?.trim() || null;
-}
-
-async function mintSpatialRealSessionToken(): Promise<string | null> {
-	const apiKey = getSpatialRealApiKey();
-	if (!apiKey) {
-		return null;
-	}
-
-	try {
-		const res = await fetch(
-			"https://api.spatialreal.com/v1/auth/session-token",
-			{
-				method: "POST",
-				headers: {
-					"X-API-KEY": apiKey,
-					"Content-Type": "application/json",
-				},
-				body: JSON.stringify({
-					expire_at: Math.floor(Date.now() / 1000) + 3600,
-				}),
-			},
-		);
-
-		if (!res.ok) {
-			logger.error("SpatialReal session-token mint failed", {
-				status: res.status,
-				body: await res.text().catch(() => null),
-			});
-			return null;
-		}
-
-		const data = (await res.json()) as { session_token?: unknown };
-		return typeof data.session_token === "string"
-			? data.session_token
-			: null;
-	} catch (error) {
-		logger.error("SpatialReal session-token mint error", { error });
-		return null;
-	}
-}
-
-async function mintSpatialRealClientCredentials(opts: {
-	sessionId: string;
-	roomName: string;
-}): Promise<{
-	spatialRealAppId: string | null;
-	spatialRealSessionToken: string | null;
-	spatialRealRendererToken: string | null;
-}> {
-	const spatialRealAppId = getSpatialRealAppId();
-	if (!spatialRealAppId) {
-		return {
-			spatialRealAppId: null,
-			spatialRealSessionToken: null,
-			spatialRealRendererToken: null,
-		};
-	}
-
-	const spatialRealSessionToken = await mintSpatialRealSessionToken();
-
-	let spatialRealRendererToken: string | null = null;
-	try {
-		spatialRealRendererToken = await createParticipantToken({
-			identity: `spatialreal-renderer-${opts.sessionId}`,
-			name: "SpatialReal Renderer",
-			roomName: opts.roomName,
-		});
-	} catch (error) {
-		logger.error("SpatialReal renderer LiveKit token mint failed", {
-			error,
-			sessionId: opts.sessionId,
-			roomName: opts.roomName,
-		});
-	}
-
-	return {
-		spatialRealAppId,
-		spatialRealSessionToken,
-		spatialRealRendererToken,
-	};
-}
-
-function getSpatiusClientCredentials(): { spatiusAppId: string | null } {
-	return { spatiusAppId: getSpatiusAppId() };
-}
-
-/** App id + session token only — enough for client-side avatar asset warmup. */
-async function mintSpatialRealWarmupCredentials(): Promise<SpatialRealWarmupCredentials> {
-	const spatialRealAppId = getSpatialRealAppId();
-	if (!spatialRealAppId) {
-		return {
-			spatialRealAppId: null,
-			spatialRealSessionToken: null,
-		};
-	}
-
-	return {
-		spatialRealAppId,
-		spatialRealSessionToken: await mintSpatialRealSessionToken(),
-	};
 }
 
 function configRecordingEnabled(config: unknown): boolean {
@@ -501,30 +381,12 @@ export const create = protectedProcedure
 			});
 		}
 
-		const spatialReal =
-			input.channel === "WEB"
-				? await mintSpatialRealClientCredentials({
-						sessionId: session.id,
-						roomName,
-					})
-				: {
-						spatialRealAppId: null,
-						spatialRealSessionToken: null,
-						spatialRealRendererToken: null,
-					};
-		const spatious =
-			input.channel === "WEB"
-				? getSpatiusClientCredentials()
-				: { spatiusAppId: null };
-
 		return {
 			session,
 			roomName,
 			serverUrl: cfg.url,
 			participantToken,
 			dispatchMetadata,
-			...spatialReal,
-			...spatious,
 		};
 	});
 
@@ -902,7 +764,7 @@ export const getTrialLink = publicProcedure
 				name: trial.agent.name,
 				avatarEnabled: Boolean(avatarConfig?.enabled),
 				// The share page needs these to pick the avatar renderer:
-				// anam publishes a video track; spatialreal/spatius render a canvas.
+				// anam publishes a video track; arkit renders a client canvas.
 				avatarProvider: resolveAvatarProviderId(
 					avatarConfig?.external_avatar_id,
 					avatarConfig?.provider_id,
@@ -1080,10 +942,6 @@ export const startTrialSession = publicProcedure
 				serverUrl: null,
 				participantToken: null,
 				phoneNumber: normalizedPhone,
-				spatialRealAppId: null,
-				spatialRealSessionToken: null,
-				spatialRealRendererToken: null,
-				spatiusAppId: null,
 			};
 		}
 
@@ -1094,10 +952,6 @@ export const startTrialSession = publicProcedure
 		});
 
 		const cfg = getLiveKitConfig();
-		const spatialReal = await mintSpatialRealClientCredentials({
-			sessionId: session.id,
-			roomName,
-		});
 		return {
 			sessionId: session.id,
 			roomName,
@@ -1105,8 +959,6 @@ export const startTrialSession = publicProcedure
 			serverUrl: cfg.url,
 			participantToken,
 			phoneNumber: null,
-			...spatialReal,
-			...getSpatiusClientCredentials(),
 		};
 	});
 
@@ -1287,10 +1139,6 @@ export const startEmbedSession = publicProcedure
 		});
 
 		const cfg = getLiveKitConfig();
-		const spatialReal = await mintSpatialRealClientCredentials({
-			sessionId: session.id,
-			roomName,
-		});
 		return {
 			sessionId: session.id,
 			roomName,
@@ -1298,8 +1146,6 @@ export const startEmbedSession = publicProcedure
 			serverUrl: cfg.url,
 			participantToken,
 			phoneNumber: null,
-			...spatialReal,
-			...getSpatiusClientCredentials(),
 		};
 	});
 
@@ -1338,6 +1184,8 @@ export const initEmbedV1 = publicProcedure
 			name: z.string().trim().max(120).optional(),
 			externalId: z.string().trim().min(1).max(200).optional(),
 			participantName: z.string().min(1).max(120).optional(),
+			/** Parent page origin when running inside an embed iframe. */
+			embedParentOrigin: z.string().trim().min(1).max(512).optional(),
 			ui: z
 				.object({
 					theme: z.enum(["light", "dark"]).optional(),
@@ -1362,6 +1210,7 @@ export const initEmbedV1 = publicProcedure
 		}
 
 		const originHost =
+			hostFromOriginOrReferer(input.embedParentOrigin) ??
 			hostFromOriginOrReferer(context.headers.get("origin")) ??
 			hostFromOriginOrReferer(context.headers.get("referer"));
 		if (!isEmbedHostAllowed(originHost, agent.embedAllowedDomains)) {
@@ -1499,6 +1348,33 @@ export const initEmbedV1 = publicProcedure
  * Join-page check for embed iframes: parent origin must match session embedOrigin
  * and remain on the agent's allowlist.
  */
+export const checkEmbedHost = publicProcedure
+	.route({
+		method: "POST",
+		path: "/sessions/embed/v1/host-check",
+		tags: ["Sessions"],
+		summary:
+			"Validate parent origin for an embed token (pre-session lobby)",
+	})
+	.input(
+		z.object({
+			token: z.string().min(1),
+			parentOrigin: z.string().trim().min(1).max(512).optional(),
+		}),
+	)
+	.handler(async ({ input }) => {
+		const agent = await getAgentByEmbedToken(input.token);
+		if (!agent?.token) {
+			throw new ORPCError("NOT_FOUND", {
+				message: "This embed link is invalid",
+			});
+		}
+		const originHost = hostFromOriginOrReferer(input.parentOrigin);
+		return {
+			allowed: isEmbedHostAllowed(originHost, agent.embedAllowedDomains),
+		};
+	});
+
 export const checkEmbedFrame = publicProcedure
 	.route({
 		method: "POST",
@@ -1559,106 +1435,6 @@ export const checkEmbedFrame = publicProcedure
 			allowed: false,
 			code: "domain_not_allowed" as const,
 		};
-	});
-
-/**
- * Mint SpatialReal credentials for prejoin avatar asset warmup (configure preview).
- * Does not create a LiveKit room or dispatch an agent.
- */
-export const warmSpatialRealCredentials = protectedProcedure
-	.route({
-		method: "POST",
-		path: "/sessions/spatialreal-warmup",
-		tags: ["Sessions"],
-		summary: "Mint SpatialReal credentials for avatar preload",
-	})
-	.input(
-		z.object({
-			organizationId: z.string(),
-			agentId: z.string(),
-		}),
-	)
-	.output(type<SpatialRealWarmupCredentials>())
-	.handler(async ({ input, context }) => {
-		await requireOrgMembership(input.organizationId, context.user.id);
-
-		const agent = await getAgentById(input.agentId);
-		if (!agent || agent.organizationId !== input.organizationId) {
-			throw new ORPCError("NOT_FOUND", { message: "Agent not found" });
-		}
-
-		return mintSpatialRealWarmupCredentials();
-	});
-
-/**
- * Mint SpatialReal credentials for prejoin avatar asset warmup (share / trial link).
- */
-export const warmTrialSpatialRealCredentials = publicProcedure
-	.route({
-		method: "POST",
-		path: "/sessions/trial-links/{token}/spatialreal-warmup",
-		tags: ["Sessions"],
-		summary: "Mint SpatialReal credentials for trial-link avatar preload",
-	})
-	.input(z.object({ token: z.string().min(1) }))
-	.output(type<SpatialRealWarmupCredentials>())
-	.handler(async ({ input }) => {
-		const existing = await getAgentTrialByToken(input.token);
-		if (!existing?.token) {
-			throw new ORPCError("NOT_FOUND", {
-				message: "This shared link is invalid",
-			});
-		}
-
-		const precheckReason = trialUnavailableReason({
-			enabled: existing.enabled,
-			expiresAt: existing.expiresAt,
-			usageLimit: existing.usageLimit,
-			usageCount: existing.usageCount,
-			hasPublishedVersion: Boolean(existing.agent.publishedVersion),
-		});
-		if (precheckReason) {
-			const messages = {
-				disabled: "This shared link has been disabled",
-				expired: "This shared link has expired",
-				exhausted: "This shared link has no sessions left",
-				unpublished: "This agent is not published yet",
-			} as const;
-			throw new ORPCError("FORBIDDEN", {
-				message: messages[precheckReason],
-			});
-		}
-
-		return mintSpatialRealWarmupCredentials();
-	});
-
-/**
- * Mint SpatialReal credentials for prejoin avatar asset warmup (embed link).
- */
-export const warmEmbedSpatialRealCredentials = publicProcedure
-	.route({
-		method: "POST",
-		path: "/sessions/embed/{token}/spatialreal-warmup",
-		tags: ["Sessions"],
-		summary: "Mint SpatialReal credentials for embed avatar preload",
-	})
-	.input(z.object({ token: z.string().min(1) }))
-	.output(type<SpatialRealWarmupCredentials>())
-	.handler(async ({ input }) => {
-		const agent = await getAgentByEmbedToken(input.token);
-		if (!agent?.token) {
-			throw new ORPCError("NOT_FOUND", {
-				message: "This embed link is invalid",
-			});
-		}
-
-		if (!agent.publishedVersion) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "This agent is not published yet",
-			});
-		}
-
-		return mintSpatialRealWarmupCredentials();
 	});
 
 const egressTrackSchema = z.object({
@@ -2703,6 +2479,91 @@ export const refreshParticipantToken = publicProcedure
 			roomName,
 			serverUrl: cfg.url,
 			participantToken,
+		};
+	});
+
+/**
+ * Join / Service-API / embed iframe: load avatar + tool modalities and mint
+ * client avatar credentials (participant JWT auth). Keeps secrets out of the URL.
+ */
+export const getJoinSessionUi = publicProcedure
+	.route({
+		method: "POST",
+		path: "/sessions/{id}/join-ui",
+		tags: ["Sessions"],
+		summary:
+			"Fetch join-page UI config and avatar credentials (participant JWT auth)",
+	})
+	.input(
+		z.object({
+			id: z.string(),
+			participantToken: z.string().min(1).optional(),
+			/** Reserved for future join-time credential minting. */
+			mintAvatarCredentials: z.boolean().optional().default(false),
+		}),
+	)
+	.output(type<GetJoinSessionUiOutput>())
+	.handler(async ({ input, context }) => {
+		const { session } = await requireParticipantSession({
+			sessionId: input.id,
+			headers: context.headers,
+			participantToken: input.participantToken,
+			inactiveMessage: "Session is no longer joinable",
+		});
+
+		const config =
+			session.configSnapshot &&
+			typeof session.configSnapshot === "object" &&
+			!Array.isArray(session.configSnapshot)
+				? (session.configSnapshot as Record<string, unknown>)
+				: {};
+		const avatarConfig =
+			config.avatar &&
+			typeof config.avatar === "object" &&
+			!Array.isArray(config.avatar)
+				? (config.avatar as {
+						enabled?: boolean;
+						provider_id?: string | null;
+						external_avatar_id?: string | null;
+					})
+				: null;
+		const callEnding =
+			config.call_ending &&
+			typeof config.call_ending === "object" &&
+			!Array.isArray(config.call_ending)
+				? (config.call_ending as Record<string, unknown>)
+				: null;
+
+		const avatarEnabled = Boolean(
+			avatarConfig?.enabled && avatarConfig.external_avatar_id,
+		);
+		const avatarProvider = resolveAvatarProviderId(
+			avatarConfig?.external_avatar_id,
+			avatarConfig?.provider_id,
+		);
+
+		const agentName =
+			session.agent &&
+			typeof session.agent === "object" &&
+			"name" in session.agent &&
+			typeof session.agent.name === "string"
+				? session.agent.name
+				: "Agent";
+
+		return {
+			agent: {
+				id: session.agentId,
+				name: agentName,
+				avatarEnabled,
+				avatarProvider,
+				avatarId: avatarConfig?.external_avatar_id ?? null,
+			},
+			sessionModalities: normalizeTrialSessionModalities(
+				config.session_modalities,
+			),
+			maxDurationSeconds: normalizeTrialMaxDurationSeconds(
+				callEnding?.max_duration_seconds,
+			),
 		};
 	});
 

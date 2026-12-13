@@ -6,14 +6,14 @@
 			"name": "samira",
 			"role": "female",
 			"dir": "avatars/samira-a0a234f5",
-			"character": "/spatialreal/avatars/samira-a0a234f5/character.json"
+			"character": "/optimodel/avatars/samira-a0a234f5/character.json"
 		},
 		{
 			"id": "3c409ac5-2637-4dd6-9c0c-c47c4b085966",
 			"name": "sanjay",
 			"role": "male",
 			"dir": "avatars/sanjay-3c409ac5",
-			"character": "/spatialreal/avatars/sanjay-3c409ac5/character.json"
+			"character": "/optimodel/avatars/sanjay-3c409ac5/character.json"
 		}
 	]
 }

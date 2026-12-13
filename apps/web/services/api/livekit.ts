@@ -21,10 +21,6 @@ export async function fetchSessionCredentials({
 	sessionId: string;
 	participantToken: string;
 	serverUrl: string;
-	spatialRealAppId: string | null;
-	spatialRealSessionToken: string | null;
-	spatialRealRendererToken: string | null;
-	spatiusAppId: string | null;
 }> {
 	const result = await orpcClient.sessions.create({
 		organizationId,
@@ -49,9 +45,5 @@ export async function fetchSessionCredentials({
 		sessionId: result.session.id,
 		participantToken: result.participantToken,
 		serverUrl: result.serverUrl,
-		spatialRealAppId: result.spatialRealAppId ?? null,
-		spatialRealSessionToken: result.spatialRealSessionToken ?? null,
-		spatialRealRendererToken: result.spatialRealRendererToken ?? null,
-		spatiusAppId: result.spatiusAppId ?? null,
 	};
 }

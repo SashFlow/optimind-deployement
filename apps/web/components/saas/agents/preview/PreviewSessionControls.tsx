@@ -1,7 +1,6 @@
 "use client";
 
 import {
-	AudioTrack,
 	RoomAudioRenderer,
 	type TrackReference,
 	TrackToggle,
@@ -48,59 +47,7 @@ import MessageList from "./MessageList";
 import PipStage from "./PipStage";
 import RpcCardList from "./RpcCardList";
 import SessionVoiceOrb from "./SessionVoiceOrb";
-import SpatialRealAvatarStage from "./SpatialRealAvatarStage";
-import SpatiusAvatarStage from "./SpatiusAvatarStage";
 import { usePreviewRoomData } from "./usePreviewRoomData";
-
-/** Default SpatialReal avatar identity; SDK owns its audio for lip-sync. */
-const SPATIALREAL_AVATAR_IDENTITY = "spatialreal-avatar";
-/** Spatius avatar worker identity (see livekit-plugins-spatius). */
-const SPATIUS_AVATAR_IDENTITY = "spatius-avatar-agent";
-
-function isSpatialRealOwnedAudioIdentity(identity: string) {
-	return (
-		identity === SPATIALREAL_AVATAR_IDENTITY ||
-		identity.startsWith("spatialreal-renderer-")
-	);
-}
-
-function isAvatarWorkerIdentity(identity: string) {
-	return (
-		isSpatialRealOwnedAudioIdentity(identity) ||
-		identity === SPATIUS_AVATAR_IDENTITY
-	);
-}
-
-/**
- * Like RoomAudioRenderer, but skips the SpatialReal avatar participant so the
- * SDK keeps the master clock (and we avoid double playback).
- */
-function SpatialRealSafeRoomAudio() {
-	const tracks = useTracks(
-		[
-			Track.Source.Microphone,
-			Track.Source.ScreenShareAudio,
-			Track.Source.Unknown,
-		],
-		{ updateOnlyOn: [], onlySubscribed: true },
-	).filter(
-		(ref) =>
-			!ref.participant.isLocal &&
-			ref.publication.kind === Track.Kind.Audio &&
-			!isSpatialRealOwnedAudioIdentity(ref.participant.identity),
-	);
-
-	return (
-		<div style={{ display: "none" }}>
-			{tracks.map((trackRef) => (
-				<AudioTrack
-					key={trackRef.publication.trackSid}
-					trackRef={trackRef}
-				/>
-			))}
-		</div>
-	);
-}
 
 function isUserParticipant(identity: string) {
 	return (
@@ -155,11 +102,6 @@ const CAMERA_STAGE_CLASS =
 export function PreviewSessionControls({
 	agent,
 	avatar,
-	spatialRealAppId,
-	spatialRealSessionToken,
-	spatialRealRendererToken,
-	spatiusAppId,
-	onSpatiusAttached,
 	serverUrl,
 	sessionId = null,
 	participantToken = null,
@@ -180,14 +122,6 @@ export function PreviewSessionControls({
 }: {
 	agent: Agent;
 	avatar: PreviewAvatar;
-	/** Returned by the session-start API; required for SpatialReal avatars. */
-	spatialRealAppId?: string | null;
-	spatialRealSessionToken?: string | null;
-	spatialRealRendererToken?: string | null;
-	/** Returned by the session-start API; required for Spatius avatars. */
-	spatiusAppId?: string | null;
-	/** Unlock LiveKitRoom connect after Spatius AvatarKit attach. */
-	onSpatiusAttached?: () => void;
 	serverUrl?: string | null;
 	/** Enables mid-session reconnect via refreshParticipantToken. */
 	sessionId?: string | null;
@@ -216,10 +150,7 @@ export function PreviewSessionControls({
 	const isConnected = connectionState === ConnectionState.Connected;
 	const localIdentity = room.localParticipant?.identity ?? "";
 	const hasAgent = participants.some(
-		(p) =>
-			p.identity !== localIdentity &&
-			!isUserParticipant(p.identity) &&
-			!isAvatarWorkerIdentity(p.identity),
+		(p) => p.identity !== localIdentity && !isUserParticipant(p.identity),
 	);
 	const [agentWaitTimedOut, setAgentWaitTimedOut] = useState(false);
 	const [chatOpen, setChatOpen] = useState(chatMandatory);
@@ -269,12 +200,10 @@ export function PreviewSessionControls({
 	]);
 
 	const shouldWaitForAgent = isConnected && !hasAgent;
-	// SpatialReal / arkit / Spatius render client-side; anam publishes video.
-	const isSpatialReal = avatar.enabled && avatar.provider === "spatialreal";
-	const isSpatius = avatar.enabled && avatar.provider === "spatius";
+	// OptiModel (arkit) renders client-side; anam publishes video.
 	const isGsplat = avatar.enabled && avatar.provider === "arkit";
 	const isClientAvatar = isClientRenderedAvatar(avatar.provider);
-	const isStableClientStage = isSpatius || isGsplat;
+	const isStableClientStage = isGsplat;
 	const hasAvatarVideo =
 		avatar.enabled && !isClientAvatar && Boolean(videoTrack);
 	const showAvatarFallback =
@@ -395,19 +324,9 @@ export function PreviewSessionControls({
 	const showAvatarPip = preferUserVideo && hasAvatarStage;
 
 	// Client-rendered avatars and anam video share the same stage slot.
-	// Spatius / arkit are mounted once below (never swapped main↔pip) so the
-	// renderer attach survives camera toggles without tearing down the room.
-	const avatarVideo = isSpatialReal ? (
-		<SpatialRealAvatarStage
-			room={room}
-			appId={spatialRealAppId}
-			sessionToken={spatialRealSessionToken}
-			rendererToken={spatialRealRendererToken}
-			serverUrl={serverUrl}
-			avatarId={avatar.avatarId}
-			compact={showAvatarPip}
-		/>
-	) : isStableClientStage ? null : hasAvatarVideo ? (
+	// OptiModel is mounted once below (never swapped main↔pip) so the renderer
+	// survives camera toggles without tearing down the room.
+	const avatarVideo = isStableClientStage ? null : hasAvatarVideo ? (
 		<VideoTrack trackRef={videoTrack} className={VIDEO_FILL_CLASS} />
 	) : showAvatarFallback || showAvatarWaiting ? (
 		<div className="flex size-full flex-col items-center justify-center gap-3 bg-muted/40">
@@ -423,17 +342,7 @@ export function PreviewSessionControls({
 		</div>
 	) : null;
 
-	const spatiousStage =
-		isSpatius && hasAvatarStage ? (
-			<SpatiusAvatarStage
-				room={room}
-				appId={spatiusAppId}
-				avatarId={avatar.avatarId}
-				compact={showAvatarPip}
-				onAttached={onSpatiusAttached}
-			/>
-		) : null;
-	const gsplatStage =
+	const stableClientStage =
 		isGsplat && hasAvatarStage ? (
 			<GsplatAvatarStage
 				room={room}
@@ -441,7 +350,6 @@ export function PreviewSessionControls({
 				compact={showAvatarPip}
 			/>
 		) : null;
-	const stableClientStage = spatiousStage ?? gsplatStage;
 	const orbState = mapAgentStateToOrb(state, hasAgent);
 
 	const connectingContent = (
@@ -532,15 +440,22 @@ export function PreviewSessionControls({
 			className={cn(
 				"flex flex-col overflow-hidden bg-black sm:bg-transparent",
 				embedded
-					? "min-h-0 flex-1"
+					? "h-full min-h-0 flex-1"
 					: "h-dvh sm:h-auto sm:min-h-0 sm:flex-1",
 			)}
 		>
-			<div className="relative flex min-h-0 flex-1 flex-col overflow-hidden sm:items-center sm:justify-center sm:p-4 md:p-5">
+			<div
+				className={cn(
+					"relative flex min-h-0 flex-1 flex-col overflow-hidden",
+					!embedded &&
+						"sm:items-center sm:justify-center sm:p-4 md:p-5",
+				)}
+			>
 				<div
 					className={cn(
 						"relative flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-black sm:h-full sm:max-h-full sm:max-w-5xl sm:rounded-xl sm:border sm:bg-card sm:shadow-sm xl:max-w-6xl",
-						embedded && "sm:max-w-none",
+						embedded &&
+							"rounded-none border-0 shadow-none sm:max-w-none sm:rounded-none sm:border-0 sm:shadow-none",
 					)}
 				>
 					{/* Full-bleed stage; controls float over the video */}
@@ -751,13 +666,7 @@ export function PreviewSessionControls({
 				</DialogContent>
 			</Dialog>
 
-			{/* SpatialReal: SDK owns avatar-worker audio. Everything else
-			    (including OptiModel/arkit) plays through the stock renderer. */}
-			{isSpatialReal ? (
-				<SpatialRealSafeRoomAudio />
-			) : (
-				<RoomAudioRenderer />
-			)}
+			<RoomAudioRenderer />
 		</div>
 	);
 }

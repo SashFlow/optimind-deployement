@@ -45,7 +45,7 @@
 		style.textContent =
 			"[" +
 			MOUNT_ATTR +
-			"]{position:relative;width:100%;min-height:560px;border:0;border-radius:12px;overflow:hidden;background:#0b0b0c;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}" +
+			"]{position:relative;box-sizing:border-box;width:100%;height:100%;min-height:100dvh;border:0;border-radius:0;overflow:hidden;background:#0b0b0c;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}" +
 			"[" +
 			MOUNT_ATTR +
 			"] iframe{position:absolute;inset:0;width:100%;height:100%;border:0}" +
@@ -63,7 +63,10 @@
 			"].voiceai-theme-light{background:#f7f7f8}" +
 			"[" +
 			MOUNT_ATTR +
-			"].voiceai-theme-light .voiceai-embed-status{color:#111}";
+			"].voiceai-theme-light .voiceai-embed-status{color:#111}" +
+			"[" +
+			MOUNT_ATTR +
+			"].voiceai-embed-sized{min-height:0;border-radius:12px}";
 		document.head.appendChild(style);
 	}
 
@@ -126,17 +129,55 @@
 		}
 	}
 
+	function resolveHeight(height) {
+		if (height == null || height === "") {
+			return null;
+		}
+		if (typeof height === "number" && isFinite(height)) {
+			return height + "px";
+		}
+		return String(height);
+	}
+
+	function isFillHeight(value) {
+		if (!value) {
+			return true;
+		}
+		var normalized = String(value).trim().toLowerCase();
+		return (
+			normalized === "100%" ||
+			normalized === "100vh" ||
+			normalized === "100dvh" ||
+			normalized === "100svh" ||
+			normalized === "fill" ||
+			normalized === "fullscreen"
+		);
+	}
+
 	function createMount(container, theme, height) {
 		ensureStyles();
 		clearMount(container);
 		var mount = document.createElement("div");
 		mount.setAttribute(MOUNT_ATTR, "1");
+		var classes = [];
 		if (theme === "light") {
-			mount.className = "voiceai-theme-light";
+			classes.push("voiceai-theme-light");
 		}
-		if (height) {
-			mount.style.minHeight =
-				typeof height === "number" ? height + "px" : String(height);
+		var resolved = resolveHeight(height);
+		if (resolved && !isFillHeight(resolved)) {
+			classes.push("voiceai-embed-sized");
+			mount.style.height = resolved;
+			mount.style.minHeight = resolved;
+		} else if (resolved) {
+			// Explicit viewport/parent fill — keep responsive full-bleed defaults.
+			mount.style.height =
+				resolved === "fill" || resolved === "fullscreen"
+					? "100dvh"
+					: resolved;
+			mount.style.minHeight = mount.style.height;
+		}
+		if (classes.length) {
+			mount.className = classes.join(" ");
 		}
 		container.appendChild(mount);
 		return mount;
@@ -238,11 +279,18 @@
 		var container = resolveContainer(options);
 		var mount = createMount(container, theme, height);
 
-		showStatus(mount, "Starting session…", "Please wait.");
+		showStatus(mount, "Loading…", "Preparing join page.");
 
-		var payload = {
-			token: token,
-			agentId: agentId,
+		var lobbyUrl = new URL(baseUrl + "/join/embed");
+		lobbyUrl.searchParams.set("token", token);
+		lobbyUrl.searchParams.set("agentId", agentId);
+		lobbyUrl.searchParams.set("embed", "1");
+		if (theme === "light" || theme === "dark") {
+			lobbyUrl.searchParams.set("theme", theme);
+		}
+
+		var embedConfig = {
+			type: "voiceai-embed-config",
 			metadata: options.metadata || undefined,
 			name: options.name || undefined,
 			externalId: options.externalId || options.id || undefined,
@@ -250,55 +298,13 @@
 			ui: theme ? { theme: theme } : undefined,
 		};
 
-		var response;
-		try {
-			response = await fetch(baseUrl + "/api/sessions/embed/v1/init", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(payload),
-				credentials: "omit",
-			});
-		} catch (err) {
-			var net = mapError(
-				"bad_request",
-				"Network error contacting VoiceAI.",
-			);
-			showStatus(mount, net.title, net.detail);
-			return { ok: false, error: "network" };
-		}
-
-		var body = null;
-		try {
-			body = await response.json();
-		} catch (e) {
-			body = null;
-		}
-
-		if (!response.ok) {
-			var parsed = parseErrorBody(body);
-			var mapped = mapError(
-				parsed.code,
-				parsed.message || "Request failed (" + response.status + ").",
-			);
-			showStatus(mount, mapped.title, mapped.detail);
-			return { ok: false, error: parsed.code || "bad_request" };
-		}
-
-		var joinLink = body && (body.join_room_link || body.joinRoomLink);
-		if (!joinLink) {
-			var missing = mapError(
-				"bad_request",
-				"Server did not return a join link.",
-			);
-			showStatus(mount, missing.title, missing.detail);
-			return { ok: false, error: "bad_request" };
-		}
-
 		mount.innerHTML = "";
 		var iframe = document.createElement("iframe");
-		iframe.src = appendJoinParams(joinLink, theme);
+		iframe.src = lobbyUrl.toString();
 		iframe.title = "VoiceAI session";
-		iframe.allow = "microphone; camera; autoplay; clipboard-write";
+		// Explicit * so nested cross-origin join pages inherit mic/camera.
+		iframe.allow =
+			"microphone *; camera *; autoplay *; clipboard-write *; fullscreen *";
 		iframe.setAttribute("allowfullscreen", "true");
 		mount.appendChild(iframe);
 
@@ -313,6 +319,7 @@
 					{ type: "voiceai-embed-parent" },
 					"*",
 				);
+				iframe.contentWindow.postMessage(embedConfig, "*");
 			} catch (e) {
 				/* ignore */
 			}
@@ -329,8 +336,8 @@
 
 		return {
 			ok: true,
-			sessionId: body.session_id || body.sessionId || null,
-			joinRoomLink: joinLink,
+			sessionId: null,
+			joinRoomLink: null,
 			iframe: iframe,
 			mount: mount,
 		};

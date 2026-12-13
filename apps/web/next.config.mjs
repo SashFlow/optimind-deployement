@@ -1,13 +1,7 @@
 import { withContentCollections } from "@content-collections/next";
 import { PrismaPlugin } from "@prisma/nextjs-monorepo-workaround-plugin";
-// withSpatialReal copies the SpatialReal WASM into public/_spatialreal and
-// rewrites the Emscripten scriptDirectory that bundlers otherwise break, for
-// both Turbopack and webpack. The package is ESM-only (its exports map has no
-// "require" condition), which is why this config is .mjs rather than .ts —
-// Next loads a .ts config as CommonJS and the subpath fails to resolve.
-import { withSpatialReal } from "@spatialreal/web-sdk/next";
 import { withAvatarkit } from "@spatius/avatarkit/next";
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import nextIntlPlugin from "next-intl/plugin";
@@ -112,11 +106,10 @@ const nextConfig = {
 			// and break Workers under Chrome when isolation is on.
 			{ source: "/_next/static/:path*", headers: corp },
 			{ source: "/_avatarkit/:path*", headers: corp },
-			{ source: "/_spatialreal/:path*", headers: corp },
 			{ source: "/assets/:path*", headers: corp },
 			{ source: "/gsplat/:path*", headers: corp },
-			{ source: "/spatialreal/:path*", headers: corp },
-			{ source: "/spatialreal-api/:path*", headers: corp },
+			{ source: "/optimodel/:path*", headers: corp },
+			{ source: "/optimodel-api/:path*", headers: corp },
 		];
 	},
 	webpack: (config, { webpack, isServer }) => {
@@ -134,34 +127,18 @@ const nextConfig = {
 	},
 };
 
-/**
- * withAvatarkit and withSpatialReal both register the same Turbopack/webpack
- * glob for `avatar_core_wasm*.js`. The outer wrapper wins, so SpatialReal's
- * glue is rewritten to `/_avatarkit/` and then 404s on a fresh build (that
- * folder only gets Spatius's WASM hash). Scope each loader to its package.
- */
-function fixAvatarWasmLoaders(config) {
-	const spatialRealLoader = join(
-		configDir,
-		"node_modules/@spatialreal/web-sdk/.cache/wasm-script-dir-loader.cjs",
-	);
-	const spatiumLoader = join(
+/** Scope AvatarKit WASM glue loader to `@spatius/avatarkit` only. */
+function withAvatarkitWasmLoader(config) {
+	const avatarKitLoader = join(
 		configDir,
 		"node_modules/@spatius/avatarkit/.cache/wasm-script-dir-loader.cjs",
 	);
 
 	const turbopackRules = { ...(config.turbopack?.rules ?? {}) };
 	delete turbopackRules["**/avatar_core_wasm*.js"];
-	if (existsSync(spatialRealLoader)) {
-		turbopackRules["**/node_modules/@spatialreal/**/avatar_core_wasm*.js"] =
-			{
-				loaders: [spatialRealLoader],
-				as: "*.js",
-			};
-	}
-	if (existsSync(spatiumLoader)) {
+	if (existsSync(avatarKitLoader)) {
 		turbopackRules["**/node_modules/@spatius/**/avatar_core_wasm*.js"] = {
-			loaders: [spatiumLoader],
+			loaders: [avatarKitLoader],
 			as: "*.js",
 		};
 	}
@@ -190,20 +167,12 @@ function fixAvatarWasmLoaders(config) {
 					),
 			);
 
-			if (existsSync(spatialRealLoader)) {
-				resolved.module.rules.push({
-					test: /avatar_core_wasm.*\.js$/,
-					include: /[\\/]node_modules[\\/]@spatialreal[\\/]/,
-					enforce: "pre",
-					use: [{ loader: spatialRealLoader }],
-				});
-			}
-			if (existsSync(spatiumLoader)) {
+			if (existsSync(avatarKitLoader)) {
 				resolved.module.rules.push({
 					test: /avatar_core_wasm.*\.js$/,
 					include: /[\\/]node_modules[\\/]@spatius[\\/]/,
 					enforce: "pre",
-					use: [{ loader: spatiumLoader }],
+					use: [{ loader: avatarKitLoader }],
 				});
 			}
 
@@ -212,26 +181,6 @@ function fixAvatarWasmLoaders(config) {
 	};
 }
 
-/** Client preload reads this so WASM loads from /_spatialreal instead of a 1.3MB data: URL. */
-function writeSpatialRealWasmManifest() {
-	const dir = join(configDir, "public/_spatialreal");
-	if (!existsSync(dir)) {
-		return;
-	}
-	const wasm = readdirSync(dir).find(
-		(file) => file.startsWith("avatar_core_wasm") && file.endsWith(".wasm"),
-	);
-	if (!wasm) {
-		return;
-	}
-	writeFileSync(join(dir, "manifest.json"), JSON.stringify({ wasm }));
-}
-
-// withAvatarkit / withSpatialReal wrap the config so WASM assets land under
-// /_avatarkit and /_spatialreal. Outer wrappers chain webpack/headers correctly.
-const withAvatarPlugins = fixAvatarWasmLoaders(
-	withAvatarkit(withSpatialReal(nextConfig)),
+export default withContentCollections(
+	withNextIntl(withAvatarkitWasmLoader(withAvatarkit(nextConfig))),
 );
-writeSpatialRealWasmManifest();
-
-export default withContentCollections(withNextIntl(withAvatarPlugins));

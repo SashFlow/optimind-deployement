@@ -85,11 +85,6 @@ export type StartPublicSessionOutput = {
 	serverUrl: string | null;
 	participantToken: string | null;
 	phoneNumber: string | null;
-	spatialRealAppId: string | null;
-	spatialRealSessionToken: string | null;
-	spatialRealRendererToken: string | null;
-	/** Spatius App ID for AvatarKit; API key stays on the worker. */
-	spatiusAppId: string | null;
 };
 
 export type StartEmbedSessionInput = {
@@ -110,8 +105,15 @@ export type StartTrialSessionInput = {
 	contactPhone?: string;
 };
 
-/** SpatialReal app id + session token for prejoin asset warmup (no LiveKit room). */
-export type SpatialRealWarmupCredentials = {
-	spatialRealAppId: string | null;
-	spatialRealSessionToken: string | null;
+/** Join / embed session UI — avatar, tools, and session modalities. */
+export type GetJoinSessionUiOutput = {
+	agent: {
+		id: string;
+		name: string;
+		avatarEnabled: boolean;
+		avatarProvider: string | null;
+		avatarId: string | null;
+	};
+	sessionModalities: PublicAgentPreview["sessionModalities"];
+	maxDurationSeconds: number | null;
 };

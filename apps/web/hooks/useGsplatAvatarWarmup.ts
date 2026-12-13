@@ -5,7 +5,7 @@ import { warmGsplatAvatar } from "@/lib/gsplat-preload";
 
 /**
  * Best-effort OptiModel warm during the prejoin / preview lobby:
- * 1. Install a shared `/spatialreal/*` fetch cache (memory + Cache API)
+ * 1. Install a shared `/optimodel/*` fetch cache (memory + Cache API)
  * 2. Prefetch the SpatialReal pack (shape / ply / idle / character)
  * 3. Initialize `@spatius/avatarkit` host mode + `AvatarManager.load`
  *

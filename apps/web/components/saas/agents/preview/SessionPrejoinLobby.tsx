@@ -30,14 +30,14 @@ import {
 	useState,
 } from "react";
 import { toast } from "sonner";
+import { useVisualViewportKeyboard } from "@/hooks/useVisualViewportKeyboard";
 import type { SessionLocationTracking } from "@/lib/agent-config";
+import { warmProctoringDetectors } from "@/lib/proctoring/detectors";
 import {
 	type LocationPermissionStatus,
 	requestSessionLocation,
 	type SessionLocation,
 } from "@/lib/session-location";
-import { warmProctoringDetectors } from "@/lib/proctoring/detectors";
-import { useVisualViewportKeyboard } from "@/hooks/useVisualViewportKeyboard";
 import {
 	type LocalPreviewMedia,
 	useLocalPreviewMedia,
@@ -89,6 +89,10 @@ export type SessionPrejoinLobbyProps = {
 	 * share/embed pages; set false inside the app shell (floating bottom nav).
 	 */
 	stickyMobileCta?: boolean;
+	/** When false, blocks Join until prerequisites (e.g. OptiModel download) finish. */
+	canStart?: boolean;
+	/** Status line while canStart is false (shown under the title). */
+	preloadNotice?: string | null;
 	children?: ReactNode;
 	className?: string;
 	lobbyRef?: Ref<SessionPrejoinLobbyHandle>;
@@ -252,7 +256,7 @@ function PreviewStage({
 	}, [media.audioOutputDeviceId]);
 
 	return (
-		<div className="relative mx-auto aspect-video w-full max-w-xl overflow-hidden rounded-2xl bg-zinc-900 shadow-sm ring-1 ring-black/10 sm:max-w-2xl lg:mx-0 lg:w-full lg:max-w-none">
+		<div className="relative mx-auto aspect-video max-h-[min(55dvh,24rem)] w-full max-w-xl overflow-hidden rounded-2xl bg-zinc-900 shadow-sm ring-1 ring-black/10 sm:max-w-2xl lg:mx-0 lg:h-full lg:max-h-[min(55dvh,28rem)] lg:w-full lg:max-w-none lg:aspect-auto">
 			<video
 				ref={videoRef}
 				autoPlay
@@ -358,6 +362,8 @@ export function SessionPrejoinLobby({
 	onCancel,
 	cancelLabel = "Cancel",
 	stickyMobileCta = true,
+	canStart = true,
+	preloadNotice = null,
 	children,
 	className,
 	lobbyRef,
@@ -485,6 +491,12 @@ export function SessionPrejoinLobby({
 	}
 
 	async function handleStart() {
+		if (!canStart) {
+			if (preloadNotice) {
+				toast.error(preloadNotice);
+			}
+			return;
+		}
 		if (missingNotices.length > 0) {
 			setHighlightMissing(true);
 			toast.error(missingNotices.join(" · "));
@@ -518,6 +530,7 @@ export function SessionPrejoinLobby({
 
 	const busy =
 		starting ||
+		!canStart ||
 		media.permissionPending !== null ||
 		locationStatus === "requesting";
 
@@ -540,21 +553,21 @@ export function SessionPrejoinLobby({
 			type="button"
 			size="lg"
 			className="h-12 w-full rounded-full text-base sm:h-11 sm:text-sm"
-			loading={starting}
-			disabled={starting}
+			loading={starting || (!canStart && Boolean(preloadNotice))}
+			disabled={starting || !canStart}
 			onClick={() => void handleStart()}
 		>
 			{starting ? (
 				<>
-					<Spinner className="size-4" />
+					<Spinner className="size-3 mr-1" />
 					{startingLabel}
 				</>
 			) : (
 				<>
 					{isPhoneStart ? (
-						<PhoneIcon className="size-4" />
+						<PhoneIcon className="size-3 mr-1" />
 					) : (
-						<PlayIcon className="size-4" />
+						<PlayIcon className="size-3 mr-1" />
 					)}
 					{startLabel}
 				</>
@@ -572,7 +585,7 @@ export function SessionPrejoinLobby({
 			<div
 				ref={scrollRootRef}
 				className={cn(
-					"mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden sm:gap-5 sm:p-5 sm:pb-8 lg:flex-row lg:items-stretch lg:gap-8 lg:overflow-hidden lg:p-6 lg:pb-6",
+					"mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden sm:gap-5 sm:p-5 sm:pb-8 lg:flex-row lg:items-stretch lg:gap-8 lg:p-6 lg:pb-6",
 					// Sticky CTA: room for the fixed start bar. In-app: clear the floating bottom nav.
 					// When the keyboard is open, drop the sticky-bar reserve so fields aren't crushed.
 					stickyMobileCta
@@ -637,6 +650,15 @@ export function SessionPrejoinLobby({
 						{subtitle ? (
 							<p className="text-sm text-muted-foreground">
 								{subtitle}
+							</p>
+						) : null}
+						{preloadNotice && !canStart ? (
+							<p className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+								{preloadNotice ===
+								"Downloading avatar packages…" ? (
+									<Spinner className="size-4" />
+								) : null}
+								{preloadNotice}
 							</p>
 						) : null}
 					</div>

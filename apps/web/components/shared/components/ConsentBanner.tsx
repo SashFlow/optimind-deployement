@@ -3,9 +3,22 @@
 import { Button } from "@repo/ui/button";
 import { useCookieConsent } from "@shared/hooks/cookie-consent";
 import { CookieIcon } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
+function isSessionSurface(pathname: string | null) {
+	if (!pathname) {
+		return false;
+	}
+	return (
+		pathname.startsWith("/join") ||
+		pathname.startsWith("/embed") ||
+		pathname.startsWith("/share")
+	);
+}
+
 export function ConsentBanner() {
+	const pathname = usePathname();
 	const { userHasConsented, allowCookies, declineCookies } =
 		useCookieConsent();
 	const [mounted, setMounted] = useState(false);
@@ -14,6 +27,11 @@ export function ConsentBanner() {
 	}, []);
 
 	if (!mounted) {
+		return null;
+	}
+
+	// Join / embed / share are session surfaces — no cookie UI there.
+	if (isSessionSurface(pathname)) {
 		return null;
 	}
 

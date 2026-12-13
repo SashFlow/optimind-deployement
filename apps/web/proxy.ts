@@ -69,6 +69,6 @@ export default async function proxy(req: NextRequest) {
 
 export const config = {
 	matcher: [
-		"/((?!api|image-proxy|images|video|audio|fonts|assets|cognition|embed|join|gsplat|spatialreal|spatialreal-api|_spatialreal|_avatarkit|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt).*)",
+		"/((?!api|image-proxy|images|video|audio|fonts|assets|cognition|embed|join|gsplat|optimodel|optimodel-api|_avatarkit|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt).*)",
 	],
 };

@@ -1182,50 +1182,6 @@ export const AVATARS_PROVIDERS: {
 		],
 	},
 	{
-		id: "spatialreal",
-		display_name: "SpatialReal",
-		avatars: [
-			{
-				id: "6aed28f9-674c-4ffb-89ee-b447b28aa3ed",
-				display_name: "Raj",
-			},
-			{
-				id: "4b119100-4e6d-44bd-a0f8-bc1abc4382ee",
-				display_name: "Arjun",
-			},
-			{
-				id: "3c409ac5-2637-4dd6-9c0c-c47c4b085966",
-				display_name: "Sanjay",
-			},
-			{
-				id: "a0a234f5-0e04-483c-9cf1-3d5bd88b4442",
-				display_name: "Samira",
-			},
-		],
-	},
-	{
-		id: "spatius",
-		display_name: "Spatius",
-		avatars: [
-			{
-				id: "e06640cb-e011-4806-bd3e-6b07575eff2e",
-				display_name: "Samir",
-			},
-			{
-				id: "9078fde3-8e55-4311-a8d6-7740185b5b0d",
-				display_name: "Nadia",
-			},
-			{
-				id: "f0c7f7b2-2f47-4622-bc3f-4b54c0904fb9",
-				display_name: "Sanjay",
-			},
-			{
-				id: "51e90053-f1b1-4b12-92d0-5dc1615c25cf",
-				display_name: "Raj",
-			},
-		],
-	},
-	{
 		id: "arkit",
 		display_name: "OptiModel",
 		avatars: [

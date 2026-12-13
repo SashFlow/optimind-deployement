@@ -72,10 +72,10 @@ COPY --from=installer /app/pnpm-lock.yaml ./pnpm-lock.yaml
 # made it into the image so model loads fail loudly at build time, not in prod.
 RUN test -d apps/web/public/_avatarkit \
 	&& test -n "$(ls -A apps/web/public/_avatarkit/*.wasm 2>/dev/null)" \
-	&& test -f apps/web/public/spatialreal/index.json \
-	&& test -f apps/web/public/spatialreal/sdk/unified_model_body.pb.gz \
-	&& test -d apps/web/public/spatialreal/avatars/samira-a0a234f5 \
-	&& test -d apps/web/public/spatialreal/avatars/sanjay-3c409ac5
+	&& test -f apps/web/public/optimodel/index.json \
+	&& test -f apps/web/public/optimodel/sdk/unified_model_body.pb.gz \
+	&& test -d apps/web/public/optimodel/avatars/samira-a0a234f5 \
+	&& test -d apps/web/public/optimodel/avatars/sanjay-3c409ac5
 
 USER nextjs
 EXPOSE 3000

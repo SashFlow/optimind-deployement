@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1, viewport-fit=cover"
+		/>
+		<title>VoiceAI Embed</title>
+		<style>
+			html,
+			body {
+				margin: 0;
+				width: 100%;
+				height: 100%;
+				overflow: hidden;
+				background: #0b0b0c;
+			}
+			#voiceai {
+				width: 100%;
+				height: 100%;
+				min-height: 100dvh;
+			}
+		</style>
+	</head>
+	<body>
+		<div id="voiceai"></div>
+		<script src="http://localhost:3000/embed/v1.js"></script>
+		<script>
+			VoiceAI.init({
+				token: "tso7ml78k4e1or25una7zvxs",
+				agentId: "k38zx6cthhmlnlb0x04srj48",
+				baseUrl: "http://localhost:3000",
+				container: "#voiceai",
+				height: "100dvh",
+				metadata: {
+					caller_name: "John Doe",
+					policy_number: "POL-123456",
+					language: "en",
+				},
+				ui: {
+					theme: "light",
+				},
+			});
+		</script>
+	</body>
+</html>

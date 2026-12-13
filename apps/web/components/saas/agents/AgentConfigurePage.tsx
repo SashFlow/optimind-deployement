@@ -69,7 +69,7 @@ export default function AgentConfigurePage() {
 		[config.variables, savedConfig.variables],
 	);
 	// The catalog resolves the provider for older configs that saved an avatar
-	// id without one, so anam and SpatialReal avatars both preview correctly.
+	// id without one, so catalog avatars preview correctly.
 	const avatarProviders = useAvatarProvidersQuery().data;
 	const avatar = React.useMemo(
 		() => resolvePreviewAvatar(savedConfig.avatar, avatarProviders),

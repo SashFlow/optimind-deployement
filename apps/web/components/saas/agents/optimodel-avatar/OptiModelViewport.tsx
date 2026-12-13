@@ -228,7 +228,7 @@ export function OptiModelViewport({
 				let baseline: FlameKeyframe = zeroKeyframe();
 				try {
 					const frameRes = await fetch(
-						`/spatialreal/${asset.dir}/idle.frame0.json`,
+						`/optimodel/${asset.dir}/idle.frame0.json`,
 					);
 					if (frameRes.ok) {
 						baseline = normalizeKeyframe(
@@ -303,9 +303,7 @@ export function OptiModelViewport({
 						"AvatarCore.loadAdditionalAnimation missing",
 					);
 				}
-				const idleRes = await fetch(
-					`/spatialreal/${asset.dir}/idle.pb`,
-				);
+				const idleRes = await fetch(`/optimodel/${asset.dir}/idle.pb`);
 				if (!idleRes.ok) {
 					throw new Error(
 						`Failed to fetch idle.pb (${idleRes.status})`,

@@ -8,7 +8,7 @@ import { OptiModelViewport } from "@/components/saas/agents/optimodel-avatar/Opt
 import { useGsplatLipsync } from "@/hooks/useGsplatLipsync";
 
 /**
- * Client-rendered OptiModel (SpatialReal) avatar. The voice worker generates
+ * Client-rendered OptiModel avatar. The voice worker generates
  * the FLAME lipsync frames (`avatar.flame`); agent audio plays through the
  * regular LiveKit audio renderer.
  */
@@ -39,9 +39,9 @@ export default function GsplatAvatarStage({
 				<p className="text-sm text-white/90">Avatar failed to load</p>
 				{!compact ? (
 					<p className="text-xs text-white/60">
-						Ensure the SpatialReal pack under{" "}
+						Ensure the OptiModel pack under{" "}
 						<code className="text-white/80">
-							/spatialreal/avatars/
+							/optimodel/avatars/
 						</code>{" "}
 						is present and COOP/COEP isolation is enabled.
 					</p>

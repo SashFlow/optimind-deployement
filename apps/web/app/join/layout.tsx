@@ -8,7 +8,7 @@ export default async function JoinLayout({ children }: PropsWithChildren) {
 	const messages = await getMessages();
 
 	return (
-		<Document locale={locale}>
+		<Document locale={locale} fillParent>
 			<NextIntlClientProvider messages={messages}>
 				{children}
 			</NextIntlClientProvider>

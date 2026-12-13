@@ -30,9 +30,7 @@ import {
 import { VariableValueInput } from "@/components/saas/agents/VariableValueInput";
 import { ProctoringProvider } from "@/context/proctoring-provider";
 import { SessionInteractionProvider } from "@/context/session-interaction-provider";
-import { useGsplatAvatarWarmup } from "@/hooks/useGsplatAvatarWarmup";
-import { useSpatialRealAvatarWarmup } from "@/hooks/useSpatialRealAvatarWarmup";
-import { useSpatiusHostRoom } from "@/hooks/useSpatiusHostRoom";
+import { useOptiModelPrejoinGate } from "@/hooks/useOptiModelPrejoinGate";
 import type { AgentVariableDefinition } from "@/lib/agent-config";
 import { normalizePhoneNumber } from "@/lib/phone";
 import { resolvePreviewAvatar } from "@/lib/preview-avatar";
@@ -47,8 +45,6 @@ import {
 	normalizeSessionModalities,
 	resolvePreviewMedia,
 } from "@/lib/session-modalities";
-import { fetchTrialSpatialRealWarmup } from "@/services/api/spatialreal-warmup";
-
 const UNAVAILABLE_MESSAGES = {
 	disabled: "This shared link has been disabled.",
 	expired: "This shared link has expired.",
@@ -196,10 +192,6 @@ export default function SharedTrialPage() {
 		sessionId: string;
 		token: string;
 		serverUrl: string;
-		spatialRealAppId: string | null;
-		spatialRealSessionToken: string | null;
-		spatialRealRendererToken: string | null;
-		spatiusAppId: string | null;
 	} | null>(null);
 
 	const trialQuery = useQuery(
@@ -244,22 +236,7 @@ export default function SharedTrialPage() {
 		external_avatar_id: trialQuery.data?.agent.avatarId ?? null,
 	});
 
-	useSpatialRealAvatarWarmup({
-		enabled:
-			!credentials &&
-			!phoneDispatch &&
-			Boolean(token) &&
-			Boolean(trialQuery.data?.trial.available) &&
-			previewAvatar.enabled &&
-			previewAvatar.provider === "spatialreal" &&
-			sessionMedia === "web",
-		avatarId: previewAvatar.avatarId,
-		fetchCredentials: token
-			? () => fetchTrialSpatialRealWarmup({ token })
-			: undefined,
-	});
-
-	useGsplatAvatarWarmup({
+	const optiModelGate = useOptiModelPrejoinGate({
 		enabled:
 			!credentials &&
 			!phoneDispatch &&
@@ -270,12 +247,6 @@ export default function SharedTrialPage() {
 			sessionMedia === "web",
 		avatarId: previewAvatar.avatarId,
 	});
-
-	const spatiusSessionActive =
-		Boolean(credentials) &&
-		previewAvatar.enabled &&
-		previewAvatar.provider === "spatius";
-	const spatiusHost = useSpatiusHostRoom(spatiusSessionActive);
 
 	const startMutation = useMutation(
 		orpc.sessions.startTrialSession.mutationOptions({
@@ -305,12 +276,6 @@ export default function SharedTrialPage() {
 					sessionId: data.sessionId,
 					token: data.participantToken,
 					serverUrl: data.serverUrl,
-					spatialRealAppId: data.spatialRealAppId ?? null,
-					spatialRealSessionToken:
-						data.spatialRealSessionToken ?? null,
-					spatialRealRendererToken:
-						data.spatialRealRendererToken ?? null,
-					spatiusAppId: data.spatiusAppId ?? null,
 				});
 			},
 			onError: (error: Error) => {
@@ -391,11 +356,6 @@ export default function SharedTrialPage() {
 					name: trialQuery.data?.agent.name ?? "Agent",
 				}}
 				avatar={previewAvatar}
-				spatialRealAppId={credentials.spatialRealAppId}
-				spatialRealSessionToken={credentials.spatialRealSessionToken}
-				spatialRealRendererToken={credentials.spatialRealRendererToken}
-				spatiusAppId={credentials.spatiusAppId}
-				onSpatiusAttached={spatiusHost.markAttached}
 				serverUrl={credentials.serverUrl}
 				sessionId={credentials.sessionId}
 				participantToken={credentials.token}
@@ -422,8 +382,6 @@ export default function SharedTrialPage() {
 				<LiveKitRoom
 					token={credentials.token}
 					serverUrl={credentials.serverUrl}
-					room={spatiusHost.room}
-					connect={spatiusHost.connect}
 					audio={audio}
 					video={video}
 					className="flex h-full min-h-0 flex-1 flex-col"
@@ -591,6 +549,10 @@ export default function SharedTrialPage() {
 				}
 				showWebMedia={sessionMedia === "web" && allowWeb}
 				starting={startMutation.isPending}
+				canStart={sessionMedia === "phone" || optiModelGate.canJoin}
+				preloadNotice={
+					sessionMedia === "web" ? optiModelGate.preloadNotice : null
+				}
 				startLabel={
 					sessionMedia === "phone" ? "Place call" : "Start session"
 				}

@@ -9,7 +9,8 @@ import type { PropsWithChildren } from "react";
 export async function Document({
 	children,
 	locale,
-}: PropsWithChildren<{ locale: string }>) {
+	fillParent = false,
+}: PropsWithChildren<{ locale: string; fillParent?: boolean }>) {
 	const cookieStore = await cookies();
 	const consentCookie = cookieStore.get("consent");
 
@@ -17,12 +18,15 @@ export async function Document({
 		<html
 			lang={locale}
 			suppressHydrationWarning
-			className={nunito.variable}
+			className={cn(nunito.variable, fillParent && "h-full")}
 		>
 			<body
 				className={cn(
 					nunito.className,
-					"min-h-screen bg-background text-foreground antialiased",
+					"bg-background text-foreground antialiased",
+					fillParent
+						? "h-full min-h-0 overflow-hidden"
+						: "min-h-screen",
 				)}
 			>
 				<NuqsAdapter>
