@@ -105,17 +105,26 @@ export const auth = betterAuth({
 			},
 			update: {
 				before: async (session, context) => {
+					// Better Auth's updateWithHooks replaces the payload with
+					// whatever this hook returns. Bare `return` becomes
+					// `undefined` and wipes the update (breaks org switching).
 					if (
 						!Object.prototype.hasOwnProperty.call(
 							session,
 							"activeOrganizationId",
 						)
 					) {
-						return;
+						return { data: session };
 					}
 
 					const authContext = context as
 						| {
+								context?: {
+									session?: {
+										session?: { userId?: string };
+										user?: { id?: string };
+									};
+								};
 								session?: {
 									session?: { userId?: string };
 									user?: { id?: string };
@@ -124,23 +133,31 @@ export const auth = betterAuth({
 						| null
 						| undefined;
 					const userId =
+						authContext?.context?.session?.session?.userId ??
+						authContext?.context?.session?.user?.id ??
 						authContext?.session?.session?.userId ??
-						authContext?.session?.user?.id;
-					if (!userId) {
-						return;
+						authContext?.session?.user?.id ??
+						(typeof (session as { userId?: unknown }).userId ===
+						"string"
+							? (session as { userId: string }).userId
+							: undefined);
+
+					if (userId) {
+						const activeOrganizationId =
+							typeof (
+								session as { activeOrganizationId?: unknown }
+							).activeOrganizationId === "string"
+								? (session as { activeOrganizationId: string })
+										.activeOrganizationId
+								: null;
+
+						await setUserLastActiveOrganizationId(
+							userId,
+							activeOrganizationId,
+						);
 					}
 
-					const activeOrganizationId =
-						typeof (session as { activeOrganizationId?: unknown })
-							.activeOrganizationId === "string"
-							? (session as { activeOrganizationId: string })
-									.activeOrganizationId
-							: null;
-
-					await setUserLastActiveOrganizationId(
-						userId,
-						activeOrganizationId,
-					);
+					return { data: session };
 				},
 			},
 		},

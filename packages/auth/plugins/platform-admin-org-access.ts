@@ -192,6 +192,7 @@ export const platformAdminOrgAccessPlugin = () =>
 								await ctx.context.internalAdapter.updateSession(
 									session.session.token,
 									{ activeOrganizationId: null },
+									ctx,
 								);
 							if (!updatedSession) {
 								throw new APIError("INTERNAL_SERVER_ERROR", {
@@ -249,6 +250,7 @@ export const platformAdminOrgAccessPlugin = () =>
 							await ctx.context.internalAdapter.updateSession(
 								session.session.token,
 								{ activeOrganizationId: organization.id },
+								ctx,
 							);
 						if (!updatedSession) {
 							throw new APIError("INTERNAL_SERVER_ERROR", {
