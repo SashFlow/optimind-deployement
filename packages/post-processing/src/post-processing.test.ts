@@ -206,9 +206,7 @@ const audioSummary = buildAuditSummary(
 				background_speech: 4,
 				noise: 1,
 			},
-			segments: [
-				{ start: 8, end: 12, class: "background_speech" },
-			],
+			segments: [{ start: 8, end: 12, class: "background_speech" }],
 		},
 	},
 	"audio",

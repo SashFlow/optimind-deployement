@@ -669,7 +669,10 @@ export function PostProcessingSectionsEditor({
 								<Select
 									value={value.audit.mode}
 									onValueChange={(mode) => {
-										if (mode !== "audio" && mode !== "full") {
+										if (
+											mode !== "audio" &&
+											mode !== "full"
+										) {
 											return;
 										}
 										onChange({
@@ -692,14 +695,16 @@ export function PostProcessingSectionsEditor({
 											Audio
 											<span className="text-muted-foreground">
 												{" "}
-												· transcript, speakers, background speech
+												· transcript, speakers,
+												background speech
 											</span>
 										</SelectItem>
 										<SelectItem value="full">
 											Full
 											<span className="text-muted-foreground">
 												{" "}
-												· audio plus people, lipsync, gaze
+												· audio plus people, lipsync,
+												gaze
 											</span>
 										</SelectItem>
 									</SelectContent>

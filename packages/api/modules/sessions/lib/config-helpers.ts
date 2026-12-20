@@ -9,10 +9,7 @@ export function configRecordingEnabled(config: unknown): boolean {
 	return Boolean(c.recording_enabled ?? c.recordingEnabled);
 }
 
-export type EgressMode =
-	| "track"
-	| "room_composite"
-	| "composite_participant";
+export type EgressMode = "track" | "room_composite" | "composite_participant";
 
 export const EGRESS_MODES = [
 	"track",

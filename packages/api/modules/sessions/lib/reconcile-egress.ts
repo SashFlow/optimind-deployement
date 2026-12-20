@@ -402,7 +402,9 @@ export async function reconcileOpenEgressJobs(jobs: EgressJobLike[]) {
 	const reconciledOpen =
 		open.length > 0
 			? await Promise.all(
-					open.map(async (job) => (await reconcileEgressJob(job)) ?? job),
+					open.map(
+						async (job) => (await reconcileEgressJob(job)) ?? job,
+					),
 				)
 			: [];
 

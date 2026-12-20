@@ -1,7 +1,4 @@
-import {
-	getSessionAuditBySessionId,
-	upsertSessionAudit,
-} from "@repo/database";
+import { getSessionAuditBySessionId, upsertSessionAudit } from "@repo/database";
 import { loadGcpServiceAccountJson } from "@repo/livekit";
 import { logger } from "@repo/logs";
 import type {
@@ -10,7 +7,10 @@ import type {
 } from "@repo/utils";
 import { GoogleAuth } from "google-auth-library";
 import { buildAuditSummary } from "./audit-summary";
-import { isEgressAudioOnly, resolveEgressPlayableUrl } from "./egress-media-url";
+import {
+	isEgressAudioOnly,
+	resolveEgressPlayableUrl,
+} from "./egress-media-url";
 import type { PostProcessingSession } from "./variables";
 
 const POLL_MS = 8_000;
@@ -254,7 +254,8 @@ export async function runSessionAudit(args: {
 			status: "completed",
 			mode,
 			auditId: existing.requestId ?? existing.id,
-			summary: existing.summary as PostProcessingSessionAuditResult["summary"],
+			summary:
+				existing.summary as PostProcessingSessionAuditResult["summary"],
 		};
 	}
 

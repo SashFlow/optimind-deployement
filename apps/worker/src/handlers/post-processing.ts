@@ -1,6 +1,4 @@
-import {
-	backfillTrackEgressJobsFromStorage,
-} from "@repo/api/modules/sessions/lib/backfill-egress-from-storage";
+import { backfillTrackEgressJobsFromStorage } from "@repo/api/modules/sessions/lib/backfill-egress-from-storage";
 import { reconcileOpenEgressJobs } from "@repo/api/modules/sessions/lib/reconcile-egress";
 import { getAgentSessionById } from "@repo/database";
 import type { PostProcessingJobData } from "@repo/jobs";
@@ -32,7 +30,8 @@ async function prepareEgressMedia(sessionId: string): Promise<void> {
 		}
 
 		await reconcileOpenEgressJobs(session.egressJobs);
-		const afterReconcile = (await getAgentSessionById(sessionId)) ?? session;
+		const afterReconcile =
+			(await getAgentSessionById(sessionId)) ?? session;
 		await backfillTrackEgressJobsFromStorage(afterReconcile);
 
 		const latest = (await getAgentSessionById(sessionId)) ?? afterReconcile;

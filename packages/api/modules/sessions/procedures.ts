@@ -1631,8 +1631,7 @@ async function startEgressForSession(
 	const mode: EgressMode =
 		opts.mode ??
 		(opts.tracks && opts.tracks.length > 0 ? "track" : "room_composite");
-	const recordTracks =
-		mode === "track" || mode === "composite_participant";
+	const recordTracks = mode === "track" || mode === "composite_participant";
 	const recordComposite =
 		mode === "room_composite" || mode === "composite_participant";
 

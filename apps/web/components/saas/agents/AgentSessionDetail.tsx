@@ -1649,7 +1649,7 @@ export function SessionPostProcessingPanel({
 					</Card>
 				) : null}
 
-				{(sectioned.sessionAudit || session.sessionAudit) ? (
+				{sectioned.sessionAudit || session.sessionAudit ? (
 					<Card className="shadow-xs">
 						<CardHeader className="flex-row items-center justify-between space-y-0">
 							<div>
@@ -1658,7 +1658,8 @@ export function SessionPostProcessingPanel({
 								</CardTitle>
 								<p className="mt-1 text-xs text-muted-foreground">
 									{(sectioned.sessionAudit?.mode ??
-										session.sessionAudit?.mode) === "full" ||
+										session.sessionAudit?.mode) ===
+										"full" ||
 									session.sessionAudit?.mode === "FULL"
 										? "Full audio and video audit"
 										: "Audio audit"}
@@ -1670,25 +1671,26 @@ export function SessionPostProcessingPanel({
 								<span
 									className={cn(
 										"rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wide uppercase",
-										((sectioned.sessionAudit?.summary
+										(sectioned.sessionAudit?.summary
 											?.highPriorityCount ??
 											(
-												session.sessionAudit
-													?.summary as
+												session.sessionAudit?.summary as
 													| PostProcessingAuditSummary
 													| undefined
-											)?.highPriorityCount) ?? 0) > 0
+											)?.highPriorityCount ??
+											0) > 0
 											? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
 											: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
 									)}
 								>
-									{((sectioned.sessionAudit?.summary
+									{(sectioned.sessionAudit?.summary
 										?.highPriorityCount ??
 										(
 											session.sessionAudit?.summary as
 												| PostProcessingAuditSummary
 												| undefined
-										)?.highPriorityCount) ?? 0) > 0
+										)?.highPriorityCount ??
+										0) > 0
 										? "Review"
 										: "Clear"}
 								</span>
@@ -1749,7 +1751,10 @@ export function SessionPostProcessingPanel({
 																	moment.startSec %
 																		60,
 																),
-															).padStart(2, "0")}{" "}
+															).padStart(
+																2,
+																"0",
+															)}{" "}
 															· {moment.flags}
 														</li>
 													))}

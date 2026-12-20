@@ -25,8 +25,7 @@ const PHASE_LABEL: Record<string, string> = {
 };
 
 const RX_FACE = /face the camera|face capture (has )?started|चेहरा/i;
-const RX_BODY =
-	/body scan has started|stand back|full body|पीछे जाइए|पूरा शरीर/i;
+const RX_BODY = /body scan has started|stand back|full body|पीछे जाइए|पूरा शरीर/i;
 const RX_ID =
 	/बॉडी स्कैन हो गया|body scan (is )?(complete|done|finished)|आधार कार्ड (कैमरे|सामने)|(show|hold)[^.]{0,30}aadhaar/i;
 const RX_QA =
@@ -64,7 +63,9 @@ function asArray(value: unknown): unknown[] {
 }
 
 function num(value: unknown, fallback = 0): number {
-	return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+	return typeof value === "number" && Number.isFinite(value)
+		? value
+		: fallback;
 }
 
 function ts(sec: number): string {
@@ -172,7 +173,10 @@ function attrSegments(audit: Record<string, unknown>): AttrSegment[] {
 	});
 }
 
-function detectPhases(turns: Turn[], dur: number): Array<[string, number, number]> {
+function detectPhases(
+	turns: Turn[],
+	dur: number,
+): Array<[string, number, number]> {
 	const agent = turns.filter((turn) => turn.role === "agent");
 	const first = (rx: RegExp, after: number) => {
 		for (const turn of agent) {
@@ -212,11 +216,7 @@ function phaseOf(phases: Array<[string, number, number]>, t: number): string {
 	return "qa";
 }
 
-function speakerAt(
-	segments: AttrSegment[],
-	a: number,
-	b: number,
-): string {
+function speakerAt(segments: AttrSegment[], a: number, b: number): string {
 	const counts = new Map<string, number>();
 	for (const seg of segments) {
 		const ov = Math.min(b, seg.end) - Math.max(a, seg.start);
@@ -226,7 +226,9 @@ function speakerAt(
 	}
 	const spoken = [...counts.values()].reduce((sum, value) => sum + value, 0);
 	counts.set("silence", Math.max(0, b - a - spoken));
-	return [...counts.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? "silence";
+	return (
+		[...counts.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? "silence"
+	);
 }
 
 function snippet(turns: Turn[], a: number, b: number): string {
@@ -259,7 +261,9 @@ function flagSummary(items: MomentItem[]): string {
 			const secs = list.reduce((sum, item) => sum + (item.b - item.a), 0);
 			if (kind === "Extra person in frame") {
 				const maxPeople = Math.max(
-					...list.map((item) => Number.parseInt(item.detail, 10) || 0),
+					...list.map(
+						(item) => Number.parseInt(item.detail, 10) || 0,
+					),
 				);
 				return `${kind} (up to ${maxPeople} people, ${secs.toFixed(0)}s)`;
 			}
@@ -286,7 +290,8 @@ export function buildAuditSummary(
 	const durationSec =
 		typeof audit.video_duration_sec === "number"
 			? audit.video_duration_sec
-			: typeof asRecord(audit.attribution).session_duration_sec === "number"
+			: typeof asRecord(audit.attribution).session_duration_sec ===
+					"number"
 				? (asRecord(audit.attribution).session_duration_sec as number)
 				: null;
 	const dur = durationSec && durationSec > 0 ? durationSec : 0;
