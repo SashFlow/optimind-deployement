@@ -75,6 +75,40 @@ export type PostProcessingBackgroundAssistanceResult = {
 	summary?: string;
 };
 
+export type PostProcessingAuditMoment = {
+	startSec: number;
+	endSec: number;
+	phase?: string;
+	score: number;
+	flags: string;
+	speaking?: string;
+	context?: string;
+};
+
+export type PostProcessingAuditGlance = {
+	label: string;
+	value: string;
+};
+
+/** Local summary generated from a finished Cloud Run audit. */
+export type PostProcessingAuditSummary = {
+	mode: "audio" | "full";
+	durationSec?: number | null;
+	headline: string;
+	glance: PostProcessingAuditGlance[];
+	moments: PostProcessingAuditMoment[];
+	highPriorityCount: number;
+};
+
+/** Compact pointer stored on post-processing; full stages live on SessionAudit. */
+export type PostProcessingSessionAuditResult = {
+	status: PostProcessingSectionStatus;
+	error?: string;
+	mode?: "audio" | "full";
+	auditId?: string;
+	summary?: PostProcessingAuditSummary;
+};
+
 /** Stored at `AgentSession.metadata.postProcessing` for section-based runs. */
 export type PostProcessingResult = {
 	version: 2;
@@ -92,6 +126,8 @@ export type PostProcessingResult = {
 	multipleUsersFlag?: PostProcessingMultipleUsersFlagResult;
 	/** Present when `post_processing.background_assistance_flag` was enabled. */
 	backgroundAssistance?: PostProcessingBackgroundAssistanceResult;
+	/** Present when `post_processing.audit.enabled` was enabled. */
+	sessionAudit?: PostProcessingSessionAuditResult;
 	reportFileId?: string;
 };
 

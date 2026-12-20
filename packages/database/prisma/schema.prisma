@@ -161,6 +161,7 @@ model Organization {
     workflowApprovals   WorkflowApproval[]
     callbackSchedules   CallbackSchedule[]
     sessionFiles        SessionFile[]
+    sessionAudits       SessionAudit[]
     endUsers            EndUser[]
     agentApiKeys        AgentApiKey[]
 
@@ -517,6 +518,7 @@ model AgentSession {
     completedCallbacks CallbackSchedule[] @relation("CallbackCompletedSession")
 
     files SessionFile[]
+    sessionAudit SessionAudit?
 
     @@index([organizationId, startedAt])
     @@index([agentId, startedAt])
@@ -1346,6 +1348,55 @@ model EgressJob {
     @@index([agentId])
     @@index([externalEgressId])
     @@map("egress_job")
+}
+
+enum SessionAuditStatus {
+    PENDING
+    RUNNING
+    COMPLETED
+    FAILED
+    SKIPPED
+}
+
+enum SessionAuditMode {
+    AUDIO
+    FULL
+}
+
+/// Cloud Run session audit breakdown + local summary for one agent session.
+model SessionAudit {
+    id             String            @id @default(cuid())
+    createdAt      DateTime          @default(now())
+    updatedAt      DateTime          @updatedAt
+    organizationId String
+    organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+    sessionId      String            @unique
+    session        AgentSession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+    status          SessionAuditStatus @default(PENDING)
+    mode            SessionAuditMode
+    requestId       String?
+    executionName   String?
+    gcsOutputPrefix String?
+    startedAt       DateTime?
+    completedAt     DateTime?
+    error           String?            @db.Text
+    durationSec     Float?
+    realtimeFactor  Float?
+    timings         Json?
+
+    transcript     Json?
+    diarization    Json?
+    attribution    Json?
+    humanCount     Json?
+    primarySpeaker Json?
+    lipsync        Json?
+    gaze           Json?
+    summary        Json?
+    summaryFileId  String?
+
+    @@index([organizationId, status])
+    @@map("session_audit")
 }
 
 // ------------------------------------------------------------

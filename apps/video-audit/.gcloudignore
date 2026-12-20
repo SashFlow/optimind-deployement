@@ -1,0 +1,23 @@
+# Upload set for `gcloud builds submit`. Without this file gcloud falls back to
+# .gitignore, which excludes models/ and third_party/ that the Dockerfile COPYs.
+.git
+.venv
+__pycache__/
+**/__pycache__/
+*.pyc
+.env
+outputs/
+data/
+*.mp4
+*.wav
+agent-transcripts/
+# unused weights (not baked into the image)
+models/.cache/
+models/_vocalist_dl/
+models/efficientdet_lite0.tflite
+models/face_landmarker.task
+models/l2cs_gaze360_resnet50.safetensors
+models/sfd_face.pth
+models/syncnet_v2.model
+third_party/Synchformer/
+third_party/vocalist/

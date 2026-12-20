@@ -19,6 +19,7 @@
 		"@aws-sdk/client-s3": "^3.758.0",
 		"@aws-sdk/s3-request-presigner": "^3.758.0",
 		"@google/genai": "^2.32.0",
+		"google-auth-library": "^9.15.1",
 		"@repo/config": "workspace:*",
 		"@repo/database": "workspace:*",
 		"@repo/livekit": "workspace:*",

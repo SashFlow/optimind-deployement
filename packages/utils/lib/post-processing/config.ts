@@ -48,6 +48,17 @@ export type PostProcessingVitalsConfig = {
 	provider: VitalsProvider;
 };
 
+/** Session audit mode chosen on the agent config screen. */
+export type PostProcessingAuditMode = "audio" | "full";
+
+export type PostProcessingAuditConfig = {
+	enabled: boolean;
+	/** Audio: transcript/diarization/attribution. Full: also headcount, lipsync, gaze. */
+	mode: PostProcessingAuditMode;
+};
+
+export const DEFAULT_AUDIT_MODE: PostProcessingAuditMode = "audio";
+
 export const LIVENESS_PROVIDERS: readonly {
 	id: LivenessProvider;
 	label: string;
@@ -120,6 +131,11 @@ export type PostProcessingConfig = {
 	 * Gemini video analysis for off-camera / proxy coaching assistance.
 	 */
 	background_assistance_flag: boolean;
+	/**
+	 * Cloud Run session audit. Mode is chosen on the config screen only
+	 * (`audio` or `full`); the worker does not infer it from the call.
+	 */
+	audit: PostProcessingAuditConfig;
 	/** Fixed reference sections appended to the PDF report. */
 	appendices: PostProcessingAppendices;
 };
@@ -172,6 +188,10 @@ export function createDefaultPostProcessingConfig(): PostProcessingConfig {
 		user_response_time: false,
 		multiple_users_flag: false,
 		background_assistance_flag: false,
+		audit: {
+			enabled: false,
+			mode: DEFAULT_AUDIT_MODE,
+		},
 		appendices: {
 			transcript: true,
 			recordings: true,
@@ -281,6 +301,18 @@ function normalizeVitalsConfig(raw: unknown): PostProcessingVitalsConfig {
 	return {
 		enabled: source.enabled === true,
 		provider: normalizeVitalsProvider(source.provider),
+	};
+}
+
+function normalizeAuditMode(raw: unknown): PostProcessingAuditMode {
+	return raw === "full" ? "full" : DEFAULT_AUDIT_MODE;
+}
+
+function normalizeAuditConfig(raw: unknown): PostProcessingAuditConfig {
+	const source = asRecord(raw);
+	return {
+		enabled: source.enabled === true,
+		mode: normalizeAuditMode(source.mode),
 	};
 }
 
@@ -401,6 +433,7 @@ export function resolvePostProcessingConfig(
 		user_response_time: source.user_response_time === true,
 		multiple_users_flag: source.multiple_users_flag === true,
 		background_assistance_flag: source.background_assistance_flag === true,
+		audit: normalizeAuditConfig(source.audit),
 		appendices: {
 			transcript: appendicesRaw.transcript !== false,
 			recordings: appendicesRaw.recordings !== false,

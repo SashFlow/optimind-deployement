@@ -2015,6 +2015,58 @@ export async function buildPostProcessingPdf(args: {
 		});
 	}
 
+	const sessionAudit = args.result.sessionAudit;
+	if (sessionAudit) {
+		const summary = sessionAudit.summary;
+		const auditTone: Tone =
+			sessionAudit.status !== "completed"
+				? sessionAudit.status === "failed"
+					? "bad"
+					: "warn"
+				: summary && summary.highPriorityCount > 0
+					? "warn"
+					: "good";
+		section(doc, {
+			title: "Session audit",
+			tag: {
+				text:
+					sessionAudit.status !== "completed"
+						? sessionAudit.status === "failed"
+							? "FAILED"
+							: "SKIPPED"
+						: summary && summary.highPriorityCount > 0
+							? "REVIEW"
+							: "OK",
+				tone: auditTone,
+			},
+			rows:
+				sessionAudit.status === "completed" && summary
+					? [
+							{
+								label: "Mode",
+								value:
+									summary.mode === "full" ? "Full" : "Audio",
+							},
+							{ label: "Summary", value: summary.headline },
+							...summary.glance.map((row) => ({
+								label: row.label,
+								value: row.value,
+							})),
+						]
+					: [],
+			summary:
+				sessionAudit.status === "completed"
+					? summary?.moments
+							.slice(0, 8)
+							.map(
+								(moment) =>
+									`${Math.floor(moment.startSec / 60)}:${String(Math.floor(moment.startSec % 60)).padStart(2, "0")} · ${moment.flags}`,
+							)
+							.join("\n") || summary?.headline
+					: sessionAudit.error || "Session audit was skipped.",
+		});
+	}
+
 	/* Analysis sections ----------------------------------------------------- */
 	const ctx: RenderContext = { images, x: left, width: W, allowBreak: true };
 	for (const item of args.result.sections) {

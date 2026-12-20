@@ -24,12 +24,23 @@ const TERMINAL_EGRESS_STATUSES = new Set(["COMPLETE", "FAILED", "ABORTED"]);
 function extractFileUrl(egressInfo: {
 	file?: { location?: string };
 	fileResults?: Array<{ location?: string }>;
+	result?: { case?: string; value?: { location?: string } };
 }): string | undefined {
 	if (egressInfo.file?.location) {
 		return egressInfo.file.location;
 	}
 	const first = egressInfo.fileResults?.find((f) => f.location);
-	return first?.location;
+	if (first?.location) {
+		return first.location;
+	}
+	// LiveKit often only populates the deprecated oneof `result.file`.
+	if (
+		egressInfo.result?.case === "file" &&
+		typeof egressInfo.result.value?.location === "string"
+	) {
+		return egressInfo.result.value.location;
+	}
+	return undefined;
 }
 
 export async function livekitWebhookHandler(

@@ -146,6 +146,8 @@ async function downloadEgressJobBytes(
 		}
 	}
 
+	// Prefer the resolved object key (with LiveKit-appended extension) for MIME
+	// even when the GetObject path failed and we fall back to a signed URL.
 	const mimeType = inferEgressContentType(job, objectRef?.key ?? undefined);
 	const url = await resolveEgressPlayableUrl(job);
 	if (!url) {
@@ -285,8 +287,8 @@ export async function downloadSessionMediaTracks(
 
 	const videoHit = await firstDownloadable(videoCandidates, MAX_VIDEO_BYTES);
 
-	// When no video is available, room-composite audio-only recordings still
-	// need integrity review (SIP / phone / audio-only composite mode).
+	// Prefer role-tagged user audio; otherwise fall back to audio-only composites
+	// (SIP / phone) when no video track was found.
 	const audioCandidates = [
 		roleUserAudio,
 		...(videoHit ? [] : listAudioOnlyCompositeJobs(jobs)),

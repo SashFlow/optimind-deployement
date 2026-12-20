@@ -820,6 +820,19 @@ export async function handleMergeTracks(
 			sizeBytes: result.sizeBytes,
 			trackOffsetsS: result.trackOffsetsS,
 		});
+		// Merged recording is the preferred {{recording}} input; retry analysis
+		// that previously ran without it (synthetic merge jobs have no LiveKit webhook).
+		try {
+			const { maybeEnqueuePostProcessingForVideo } = await import(
+				"@repo/api/modules/sessions/lib/enqueue-post-processing"
+			);
+			await maybeEnqueuePostProcessingForVideo(sessionId);
+		} catch (enqueueError) {
+			logger.warn("Failed to enqueue post-processing after track merge", {
+				sessionId,
+				error: enqueueError,
+			});
+		}
 	} catch (error) {
 		const message =
 			error instanceof Error ? error.message : "Track merge failed";

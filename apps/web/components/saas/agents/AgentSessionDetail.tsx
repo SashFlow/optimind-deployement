@@ -9,7 +9,10 @@ import {
 	DialogTitle,
 } from "@repo/ui/dialog";
 import { cn } from "@repo/ui/utils";
-import { isSectionedPostProcessingResult } from "@repo/utils";
+import {
+	isSectionedPostProcessingResult,
+	type PostProcessingAuditSummary,
+} from "@repo/utils";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
 	BracesIcon,
@@ -1642,6 +1645,119 @@ export function SessionPostProcessingPanel({
 										"Background assistance analysis was skipped."}
 								</p>
 							)}
+						</CardContent>
+					</Card>
+				) : null}
+
+				{(sectioned.sessionAudit || session.sessionAudit) ? (
+					<Card className="shadow-xs">
+						<CardHeader className="flex-row items-center justify-between space-y-0">
+							<div>
+								<CardTitle className="text-base font-bold leading-none">
+									Session audit
+								</CardTitle>
+								<p className="mt-1 text-xs text-muted-foreground">
+									{(sectioned.sessionAudit?.mode ??
+										session.sessionAudit?.mode) === "full" ||
+									session.sessionAudit?.mode === "FULL"
+										? "Full audio and video audit"
+										: "Audio audit"}
+								</p>
+							</div>
+							{(sectioned.sessionAudit?.status ??
+								session.sessionAudit?.status) === "completed" ||
+							session.sessionAudit?.status === "COMPLETED" ? (
+								<span
+									className={cn(
+										"rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wide uppercase",
+										((sectioned.sessionAudit?.summary
+											?.highPriorityCount ??
+											(
+												session.sessionAudit
+													?.summary as
+													| PostProcessingAuditSummary
+													| undefined
+											)?.highPriorityCount) ?? 0) > 0
+											? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+											: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+									)}
+								>
+									{((sectioned.sessionAudit?.summary
+										?.highPriorityCount ??
+										(
+											session.sessionAudit?.summary as
+												| PostProcessingAuditSummary
+												| undefined
+										)?.highPriorityCount) ?? 0) > 0
+										? "Review"
+										: "Clear"}
+								</span>
+							) : (
+								<PostProcessingStatusBadge
+									status={
+										sectioned.sessionAudit?.status ??
+										"skipped"
+									}
+								/>
+							)}
+						</CardHeader>
+						<CardContent className="space-y-3">
+							{(() => {
+								const summary =
+									sectioned.sessionAudit?.summary ??
+									(session.sessionAudit?.summary as
+										| PostProcessingAuditSummary
+										| undefined);
+								const error =
+									sectioned.sessionAudit?.error ??
+									session.sessionAudit?.error;
+								if (!summary) {
+									return (
+										<p className="text-sm text-muted-foreground">
+											{error ??
+												"Session audit was skipped."}
+										</p>
+									);
+								}
+								return (
+									<>
+										<p className="text-sm">
+											{summary.headline}
+										</p>
+										<ul className="space-y-1 text-sm text-muted-foreground">
+											{summary.glance.map((row) => (
+												<li key={row.label}>
+													{row.label}: {row.value}
+												</li>
+											))}
+										</ul>
+										{summary.moments.length > 0 ? (
+											<ul className="space-y-1 text-sm text-muted-foreground">
+												{summary.moments
+													.slice(0, 8)
+													.map((moment, index) => (
+														<li
+															key={`${moment.startSec}-${index}`}
+														>
+															{Math.floor(
+																moment.startSec /
+																	60,
+															)}
+															:
+															{String(
+																Math.floor(
+																	moment.startSec %
+																		60,
+																),
+															).padStart(2, "0")}{" "}
+															· {moment.flags}
+														</li>
+													))}
+											</ul>
+										) : null}
+									</>
+								);
+							})()}
 						</CardContent>
 					</Card>
 				) : null}

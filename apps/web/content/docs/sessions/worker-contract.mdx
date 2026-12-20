@@ -18,6 +18,7 @@ Room/agent dispatch `metadata` is JSON matching:
   config: object
   source: "web" | "campaign" | "reschedule" | "inbound" | "phone"
   recording_enabled: boolean
+  egress_mode: "track" | "room_composite" | "composite_participant"
   channel: "WEB" | "SIP" | "PHONE"
   direction: "NONE" | "INBOUND" | "OUTBOUND" | "WEB"
   phone_number?: string | null
@@ -98,12 +99,38 @@ X-Worker-Api-Key: ...
 { "status": "ACTIVE", "jobId": "...", "workerId": "..." }
 ```
 
-If `recording_enabled` is true, start egress **via the API** (so an `EgressJob` row exists):
+If `recording_enabled` is true, start egress **via the API** (so an `EgressJob` row exists).
+Honor `egress_mode` from dispatch metadata:
+
+- `track` — start participant track egress (`user_audio` / `user_video` / `agent_audio`)
+- `room_composite` — start one LiveKit room-composite mix
+- `composite_participant` — start **both** the room composite and participant tracks (audio + video)
 
 ```http
 POST /api/internal/sessions/{session_id}/egress
 X-Worker-Api-Key: ...
-{ "audioOnly": true }   # prefer true for SIP/PHONE
+{
+  "audioOnly": true,   # prefer true for SIP/PHONE
+  "mode": "track" | "room_composite" | "composite_participant",
+  "tracks": [
+    { "trackId": "...", "role": "user_audio" | "user_video" | "agent_audio", "filepath": "..." }
+  ]
+}
+```
+
+For `composite_participant`, pass participant `tracks` and the API also starts the room composite.
+If the worker starts LiveKit egress itself, register both kinds:
+
+```http
+POST /api/internal/sessions/{session_id}/egress/register
+X-Worker-Api-Key: ...
+{
+  "mode": "composite_participant",
+  "composite": { "filepath": "...", "externalEgressId": "..." },
+  "tracks": [
+    { "trackId": "...", "role": "user_audio", "filepath": "...", "externalEgressId": "..." }
+  ]
+}
 ```
 
 Do not start LiveKit egress only from the worker without calling this endpoint.
@@ -422,7 +449,7 @@ The report / terminal lifecycle handlers:
 | `POST` | `/api/sessions` | Create `AgentSession` + LiveKit room/dispatch |
 | `GET` | `/api/sessions` | List sessions |
 | `GET` | `/api/sessions/{id}` | Session + transcript + usage + egress |
-| `POST` | `/api/sessions/{id}/egress` | Start room-composite egress → S3 |
+| `POST` | `/api/sessions/{id}/egress` | Start track / room-composite / composite+participant egress → S3 |
 | `POST` | `/api/sessions/{id}/end` | Cancel session + delete LiveKit room |
 | `POST` | `/api/sessions/{id}/participant-files` | Participant JWT upload → `SessionFile` |
 | `POST` | `/api/sessions/{id}/participant-token/refresh` | Participant JWT → remint join token for reconnect |

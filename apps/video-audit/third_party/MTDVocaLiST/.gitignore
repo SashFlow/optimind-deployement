@@ -1,0 +1,6 @@
+__pycache__/*
+distiller_zoo/__pycache__/*
+experiments/*
+models/__pycache__/*
+models/conformer/__pycache__/*
+pretrained/*.pth

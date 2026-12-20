@@ -245,6 +245,12 @@ export const EgressJobScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'update
 
 export type EgressJobScalarFieldEnum = z.infer<typeof EgressJobScalarFieldEnumSchema>;
 
+// File: SessionAuditScalarFieldEnum.schema.ts
+
+export const SessionAuditScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'sessionId', 'status', 'mode', 'requestId', 'executionName', 'gcsOutputPrefix', 'startedAt', 'completedAt', 'error', 'durationSec', 'realtimeFactor', 'timings', 'transcript', 'diarization', 'attribution', 'humanCount', 'primarySpeaker', 'lipsync', 'gaze', 'summary', 'summaryFileId'])
+
+export type SessionAuditScalarFieldEnum = z.infer<typeof SessionAuditScalarFieldEnumSchema>;
+
 // File: SessionUsageScalarFieldEnum.schema.ts
 
 export const SessionUsageScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'sessionId', 'agentId', 'modality', 'provider', 'model', 'unitSource', 'inputTokens', 'inputCachedTokens', 'inputCachedAudioTokens', 'inputCachedTextTokens', 'inputCachedImageTokens', 'inputAudioTokens', 'inputTextTokens', 'inputImageTokens', 'outputTokens', 'outputAudioTokens', 'outputTextTokens', 'providerSessionDurationMs', 'charactersCount', 'audioDurationMs', 'totalRequests', 'callDurationMs', 'billableMinutes', 'egressMinutes', 'raw', 'capturedAt', 'isFinal'])
@@ -502,6 +508,18 @@ export type EgressJobType = z.infer<typeof EgressJobTypeSchema>;
 export const EgressJobStatusSchema = z.enum(['STARTING', 'ACTIVE', 'ENDING', 'COMPLETE', 'FAILED', 'ABORTED'])
 
 export type EgressJobStatus = z.infer<typeof EgressJobStatusSchema>;
+
+// File: SessionAuditStatus.schema.ts
+
+export const SessionAuditStatusSchema = z.enum(['PENDING', 'RUNNING', 'COMPLETED', 'FAILED', 'SKIPPED'])
+
+export type SessionAuditStatus = z.infer<typeof SessionAuditStatusSchema>;
+
+// File: SessionAuditMode.schema.ts
+
+export const SessionAuditModeSchema = z.enum(['AUDIO', 'FULL'])
+
+export type SessionAuditMode = z.infer<typeof SessionAuditModeSchema>;
 
 // File: UsageModality.schema.ts
 
@@ -1328,6 +1346,39 @@ export const EgressJobSchema = z.object({
 });
 
 export type EgressJob = z.infer<typeof EgressJobSchema>;
+
+
+// File: SessionAudit.schema.ts
+
+export const SessionAuditSchema = z.object({
+  id: z.string(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+  organizationId: z.string(),
+  sessionId: z.string(),
+  status: SessionAuditStatusSchema.default("PENDING"),
+  mode: SessionAuditModeSchema,
+  requestId: z.string().nullish(),
+  executionName: z.string().nullish(),
+  gcsOutputPrefix: z.string().nullish(),
+  startedAt: z.date().nullish(),
+  completedAt: z.date().nullish(),
+  error: z.string().nullish(),
+  durationSec: z.number().nullish(),
+  realtimeFactor: z.number().nullish(),
+  timings: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
+  transcript: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
+  diarization: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
+  attribution: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
+  humanCount: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
+  primarySpeaker: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
+  lipsync: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
+  gaze: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
+  summary: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10").nullish(),
+  summaryFileId: z.string().nullish(),
+});
+
+export type SessionAuditType = z.infer<typeof SessionAuditSchema>;
 
 
 // File: SessionUsage.schema.ts

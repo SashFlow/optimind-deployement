@@ -13,6 +13,7 @@ export * from "./organizations";
 export * from "./provider-rates";
 export * from "./purchases";
 export * from "./session-report";
+export * from "./session-audit";
 export * from "./sessions";
 export * from "./telephony";
 export * from "./users";

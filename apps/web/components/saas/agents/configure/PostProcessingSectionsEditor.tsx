@@ -642,6 +642,71 @@ export function PostProcessingSectionsEditor({
 							})
 						}
 					/>
+					<div className="border-b py-3 last:border-b-0">
+						<ConfigureToggleRow
+							label="Audit"
+							description="Run the session audit after the call. Choose Audio or Full on this screen; the worker uses that saved mode."
+							checked={value.audit.enabled}
+							onCheckedChange={(enabled) =>
+								onChange({
+									...value,
+									audit: {
+										...value.audit,
+										enabled,
+									},
+								})
+							}
+							className="border-b-0 py-0"
+						/>
+						{value.audit.enabled ? (
+							<div className="mt-3 space-y-1.5">
+								<Label
+									htmlFor="audit-mode"
+									className="text-xs text-muted-foreground"
+								>
+									Audit type
+								</Label>
+								<Select
+									value={value.audit.mode}
+									onValueChange={(mode) => {
+										if (mode !== "audio" && mode !== "full") {
+											return;
+										}
+										onChange({
+											...value,
+											audit: {
+												...value.audit,
+												mode,
+											},
+										});
+									}}
+								>
+									<SelectTrigger
+										id="audit-mode"
+										className="h-9 w-full bg-background sm:max-w-sm"
+									>
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="audio">
+											Audio
+											<span className="text-muted-foreground">
+												{" "}
+												· transcript, speakers, background speech
+											</span>
+										</SelectItem>
+										<SelectItem value="full">
+											Full
+											<span className="text-muted-foreground">
+												{" "}
+												· audio plus people, lipsync, gaze
+											</span>
+										</SelectItem>
+									</SelectContent>
+								</Select>
+							</div>
+						) : null}
+					</div>
 				</div>
 			</div>
 

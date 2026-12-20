@@ -32,6 +32,8 @@ per enabled section, optional AWS Rekognition face match, then upload
 - LiveKit credentials (track merge)
 - `GOOGLE_GENERATIVE_AI_API_KEY` or `GEMINI_API_KEY` (post-processing sections)
 - Optional: `AWS_RECOGNITION_ACCESS_KEY_ID` / `AWS_RECOGNITION_SECRET_ACCESS_KEY` (face matching)
+- Session audit: `VIDEO_AUDIT_API_URL`, `GCP_SERVICE_ACCOUNT_JSON` (Cloud Run invoker)
+- Deploy/update the audit images: `apps/video-audit/deploy/deploy.ps1`
 - System `ffmpeg` on `PATH`
 - Python 3 with `numpy`, `soundfile`, `scipy` (see `python_compose/requirements.txt`)
 

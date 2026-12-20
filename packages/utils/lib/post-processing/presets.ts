@@ -55,7 +55,7 @@ These values are approximate AI guesses only — NOT clinical measurements, NOT 
 Always give a single best number for every required field, even when uncertain.
 
 Required outputs:
-- Heart rate (bpm): estimate from about 5 seconds of {{recording}} as if sampled at 24 fps. Prefer visible face or chest motion in that window (typical resting 55–100). If the video is missing or unusable, still give a best estimate and flag "video_unavailable".
+- Heart rate (bpm): estimate from about 5 seconds of {{recording}} as if sampled at 24 fps. Prefer visible face or chest motion in that window (typical resting 55–100). Only if the attached recording is missing or unusable, still give a best estimate and note that video was unavailable — never invent a "video unavailable" finding when session video is attached.
 - BMI: estimate from the full-body image {{body_image}}. Infer height (cm) and weight (kg) from body proportions against the surroundings when needed, then compute BMI = weight / (height in metres)^2, rounded to 1 decimal.
 
 Produce:
@@ -67,8 +67,9 @@ Produce:
 	{
 		id: "media_integrity",
 		title: "Media integrity",
-		inputs: ["recording", "user_audio", "agent_audio"],
-		instructions: `Review the session media for underwriting integrity and quality: session video {{recording}}, user audio {{user_audio}} and agent audio {{agent_audio}}.
+		inputs: ["recording"],
+		instructions: `Review the session media for underwriting integrity and quality using the session recording {{recording}}.
+The recording may be a merged room composite or the best available camera/audio track — analyse whatever is attached. Do not invent separate "user video / user audio / agent audio unavailable" findings when only a single session recording is provided.
 
 Look for:
 - Audio issues: noise, clipping, dropouts, echo, muted stretches, overlapping speech, telephony artifacts.

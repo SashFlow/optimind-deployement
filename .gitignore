@@ -56,3 +56,12 @@ packages/arkit-flame/assets/arkit2flame-mat.json
 # OptiModel AES-GCM envelopes (derived from OPTIMODEL_ASSET_SECRET)
 apps/web/optimodel-assets/.enc/
 
+# Vendored video-audit weights / local env (download via apps/video-audit/scripts)
+apps/video-audit/.venv/
+apps/video-audit/models/
+apps/video-audit/outputs/
+apps/video-audit/.env
+apps/video-audit/third_party/*
+!apps/video-audit/third_party/MTDVocaLiST/
+!apps/video-audit/third_party/MTDVocaLiST/**
+

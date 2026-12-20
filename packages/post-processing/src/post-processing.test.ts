@@ -18,6 +18,7 @@ import {
 	sectionsWithManagedProviders,
 } from "@repo/utils";
 import { LEGACY_DEFAULT_PROMPTS } from "@repo/utils/lib/post-processing/legacy";
+import { buildAuditSummary } from "./audit-summary";
 import { computeMultipleUsersFlag } from "./multiple-users-flag";
 import { buildPostProcessingPdf } from "./report-pdf";
 import { computeUserResponseTime } from "./user-response-time";
@@ -152,6 +153,8 @@ assert(
 	custom.background_assistance_flag === false,
 	"background assistance defaults off",
 );
+assert(custom.audit.enabled === false, "audit defaults off");
+assert(custom.audit.mode === "audio", "audit mode defaults to audio");
 assert(
 	custom.appendices.proctor_notes === false,
 	"proctor notes appendix defaults off",
@@ -169,6 +172,7 @@ const signalsOn = resolvePostProcessingConfig({
 	user_response_time: true,
 	multiple_users_flag: true,
 	background_assistance_flag: true,
+	audit: { enabled: true, mode: "full" },
 	appendices: { proctor_notes: true },
 	sections: [],
 });
@@ -178,7 +182,48 @@ assert(
 	signalsOn.background_assistance_flag,
 	"background assistance can be enabled",
 );
+assert(signalsOn.audit.enabled, "audit can be enabled");
+assert(signalsOn.audit.mode === "full", "audit mode can be set to full");
 assert(signalsOn.appendices.proctor_notes, "proctor notes can be enabled");
+
+const audioSummary = buildAuditSummary(
+	{
+		video_duration_sec: 40,
+		transcript: {
+			turns: [
+				{
+					role: "agent",
+					start_sec: 1,
+					end_sec: 3,
+					text: "Hello, can you hear me?",
+				},
+			],
+		},
+		attribution: {
+			totals_sec: {
+				agent: 12,
+				applicant: 10,
+				background_speech: 4,
+				noise: 1,
+			},
+			segments: [
+				{ start: 8, end: 12, class: "background_speech" },
+			],
+		},
+	},
+	"audio",
+);
+assert(audioSummary.mode === "audio", "audio summary keeps audio mode");
+assert(
+	audioSummary.moments.some((moment) =>
+		moment.flags.includes("Background speech"),
+	),
+	"audio summary flags background speech",
+);
+assert(
+	!audioSummary.glance.some((row) => row.label === "People in frame"),
+	"audio summary omits video-only glance rows",
+);
 
 /* User response time ------------------------------------------------------- */
 
@@ -272,6 +317,8 @@ assert(
 	!defaults.user_response_time &&
 		!defaults.multiple_users_flag &&
 		!defaults.background_assistance_flag &&
+		!defaults.audit.enabled &&
+		defaults.audit.mode === "audio" &&
 		!defaults.appendices.proctor_notes,
 	"session signal toggles default off",
 );
@@ -427,6 +474,29 @@ const result: PostProcessingResult = {
 		sourceFaceConfidence: 99.1,
 		matchCount: 1,
 		unmatchedCount: 0,
+	},
+	sessionAudit: {
+		status: "completed",
+		mode: "audio",
+		auditId: "audit_test",
+		summary: {
+			mode: "audio",
+			durationSec: 40,
+			headline: "1 review moment",
+			glance: [
+				{ label: "Review moments", value: "1 (0 high-priority)" },
+				{ label: "Transcript", value: "1 turns" },
+			],
+			moments: [
+				{
+					startSec: 8,
+					endSec: 12,
+					score: 3,
+					flags: "Background speech",
+				},
+			],
+			highPriorityCount: 0,
+		},
 	},
 	sections: [
 		{

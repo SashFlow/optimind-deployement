@@ -46,12 +46,23 @@ export function mapLivekitEgressStatus(
 function extractFileUrl(egressInfo: {
 	file?: { location?: string };
 	fileResults?: Array<{ location?: string }>;
+	result?: { case?: string; value?: { location?: string } };
 }): string | undefined {
 	if (egressInfo.file?.location) {
 		return egressInfo.file.location;
 	}
 	const first = egressInfo.fileResults?.find((f) => f.location);
-	return first?.location;
+	if (first?.location) {
+		return first.location;
+	}
+	// LiveKit often only populates the deprecated oneof `result.file`.
+	if (
+		egressInfo.result?.case === "file" &&
+		typeof egressInfo.result.value?.location === "string"
+	) {
+		return egressInfo.result.value.location;
+	}
+	return undefined;
 }
 
 // Postgres INT4 max; `durationMs` is an Int column.
@@ -388,14 +399,29 @@ async function healExtensionlessDestination(job: EgressJobLike) {
 
 export async function reconcileOpenEgressJobs(jobs: EgressJobLike[]) {
 	const open = jobs.filter((job) => OPEN_STATUSES.has(job.status));
-	if (open.length > 0) {
-		await Promise.all(open.map((job) => reconcileEgressJob(job)));
-	}
+	const reconciledOpen =
+		open.length > 0
+			? await Promise.all(
+					open.map(async (job) => (await reconcileEgressJob(job)) ?? job),
+				)
+			: [];
 
-	const complete = jobs.filter((job) => job.status === "COMPLETE");
-	if (complete.length > 0) {
+	const healCandidates = new Map<string, EgressJobLike>();
+	for (const job of jobs) {
+		if (job.status === "COMPLETE") {
+			healCandidates.set(job.id, job);
+		}
+	}
+	for (const job of reconciledOpen) {
+		if (job.status === "COMPLETE") {
+			healCandidates.set(job.id, job);
+		}
+	}
+	if (healCandidates.size > 0) {
 		await Promise.all(
-			complete.map((job) => healExtensionlessDestination(job)),
+			[...healCandidates.values()].map((job) =>
+				healExtensionlessDestination(job),
+			),
 		);
 	}
 
@@ -442,6 +468,28 @@ export async function finalizeSessionEgressJobs(jobs: EgressJobLike[]) {
 			}
 		}
 	}
-	await Promise.all(open.map((job) => reconcileEgressJob(job)));
+	const reconciledOpen = await Promise.all(
+		open.map(async (job) => (await reconcileEgressJob(job)) ?? job),
+	);
+	// Heal extensionless DirectFileOutput keys now that objects may exist,
+	// so post-processing can download without waiting for a dashboard view.
+	const healCandidates = new Map<string, EgressJobLike>();
+	for (const job of jobs) {
+		if (job.status === "COMPLETE") {
+			healCandidates.set(job.id, job);
+		}
+	}
+	for (const job of reconciledOpen) {
+		if (job.status === "COMPLETE") {
+			healCandidates.set(job.id, job);
+		}
+	}
+	if (healCandidates.size > 0) {
+		await Promise.all(
+			[...healCandidates.values()].map((job) =>
+				healExtensionlessDestination(job),
+			),
+		);
+	}
 	await maybeEnqueueMergesForJobs(jobs);
 }

@@ -1,6 +1,9 @@
 "use client";
 
-import type { PostProcessingResult } from "@repo/utils";
+import type {
+	PostProcessingAuditSummary,
+	PostProcessingResult,
+} from "@repo/utils";
 import { orpc } from "@shared/lib/orpc-query-utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -144,6 +147,15 @@ export type SessionDetail = {
 	metadata?: {
 		collectedData?: Record<string, unknown>;
 		postProcessing?: LegacyPostProcessingResult | PostProcessingResult;
+	} | null;
+	sessionAudit?: {
+		id: string;
+		status: string;
+		mode: string;
+		error?: string | null;
+		durationSec?: number | null;
+		summary?: PostProcessingAuditSummary | null;
+		completedAt?: string | Date | null;
 	} | null;
 	endUser?: {
 		id: string;

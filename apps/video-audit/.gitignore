@@ -1,0 +1,49 @@
+# Environments
+.venv/
+venv/
+env/
+
+# Models & downloads
+models/
+*.onnx
+*.pkl
+*.pt
+*.pth
+*.safetensors
+*.ckpt
+*.model
+
+# Media / outputs
+data/videos/
+outputs/
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.wav
+!docs/**/*.mp4
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Third-party model checkouts (keep MTDVocaLiST; the GPU Dockerfile copies it)
+third_party/*
+!third_party/MTDVocaLiST/
+!third_party/MTDVocaLiST/**
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+.env

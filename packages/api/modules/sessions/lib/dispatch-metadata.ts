@@ -41,7 +41,9 @@ export const dispatchMetadataSchema = z.object({
 		.nullable()
 		.optional(),
 	recording_enabled: z.boolean().default(false),
-	egress_mode: z.enum(["track", "room_composite"]).default("track"),
+	egress_mode: z
+		.enum(["track", "room_composite", "composite_participant"])
+		.default("track"),
 });
 
 export type DispatchMetadata = z.infer<typeof dispatchMetadataSchema>;

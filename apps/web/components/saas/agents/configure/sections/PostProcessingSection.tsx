@@ -25,12 +25,16 @@ function applyIdentityCheckPrerequisites(
 		enableLivenessDeps: boolean;
 		enableVitalsDeps: boolean;
 		enableBackgroundAssistanceDeps: boolean;
+		enableAuditRecording: boolean;
+		enableAuditVideo: boolean;
 	},
 ): Partial<AgentConfigDocument> {
 	const {
 		enableLivenessDeps,
 		enableVitalsDeps,
 		enableBackgroundAssistanceDeps,
+		enableAuditRecording,
+		enableAuditVideo,
 	} = options;
 
 	let prebuilt = config.prebuilt_tools ?? {};
@@ -44,7 +48,9 @@ function applyIdentityCheckPrerequisites(
 	const needsVideo =
 		enableLivenessDeps ||
 		enableVitalsDeps ||
-		enableBackgroundAssistanceDeps;
+		enableBackgroundAssistanceDeps ||
+		enableAuditVideo;
+	const needsRecording = needsVideo || enableAuditRecording;
 	const session_modalities = syncSessionModalitiesFromPrebuiltTools(
 		{
 			...config.session_modalities,
@@ -58,7 +64,7 @@ function applyIdentityCheckPrerequisites(
 		...(enableLivenessDeps || enableVitalsDeps
 			? { prebuilt_tools: prebuilt }
 			: {}),
-		...(needsVideo ? { recording_enabled: true } : {}),
+		...(needsRecording ? { recording_enabled: true } : {}),
 		session_modalities: {
 			...session_modalities,
 			post_processing: next,
@@ -92,6 +98,11 @@ export function PostProcessingSection({
 							enableVitalsDeps: enabled && next.vitals.enabled,
 							enableBackgroundAssistanceDeps:
 								enabled && next.background_assistance_flag,
+							enableAuditRecording: enabled && next.audit.enabled,
+							enableAuditVideo:
+								enabled &&
+								next.audit.enabled &&
+								next.audit.mode === "full",
 						}),
 					);
 				}}
@@ -111,6 +122,17 @@ export function PostProcessingSection({
 									enableBackgroundAssistanceDeps:
 										next.background_assistance_flag &&
 										!postProcessing.background_assistance_flag,
+									enableAuditRecording:
+										next.audit.enabled &&
+										(!postProcessing.audit.enabled ||
+											next.audit.mode !==
+												postProcessing.audit.mode),
+									enableAuditVideo:
+										next.audit.enabled &&
+										next.audit.mode === "full" &&
+										(!postProcessing.audit.enabled ||
+											postProcessing.audit.mode !==
+												"full"),
 								}),
 							)
 						}

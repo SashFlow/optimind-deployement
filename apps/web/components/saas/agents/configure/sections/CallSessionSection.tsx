@@ -629,12 +629,18 @@ export function CallSessionSection({
 										<SelectItem value="room_composite">
 											Room composite (single mixed file)
 										</SelectItem>
+										<SelectItem value="composite_participant">
+											Composite + Participant (mixed file
+											and separate tracks)
+										</SelectItem>
 									</SelectContent>
 								</Select>
 								<p className="text-xs text-muted-foreground">
 									Track keeps per-role files for later merge.
 									Room composite records one LiveKit layout
-									mix.
+									mix. Composite + Participant records both
+									the mixed room file and participant audio
+									and video tracks.
 								</p>
 							</div>
 						) : null}

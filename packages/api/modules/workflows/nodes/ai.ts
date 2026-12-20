@@ -37,7 +37,9 @@ function configRecordingEnabled(config: unknown): boolean {
 	return Boolean(c.recording_enabled ?? c.recordingEnabled);
 }
 
-function configEgressMode(config: unknown): "track" | "room_composite" {
+function configEgressMode(
+	config: unknown,
+): "track" | "room_composite" | "composite_participant" {
 	if (!config || typeof config !== "object") {
 		return "track";
 	}
@@ -50,6 +52,14 @@ function configEgressMode(config: unknown): "track" | "room_composite" {
 		.trim()
 		.toLowerCase()
 		.replace(/-/g, "_");
+	if (
+		raw === "composite_participant" ||
+		raw === "composite_and_participant" ||
+		raw === "composite_and_track" ||
+		raw === "both"
+	) {
+		return "composite_participant";
+	}
 	if (
 		raw === "room_composite" ||
 		raw === "roomcomposite" ||

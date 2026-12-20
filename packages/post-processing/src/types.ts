@@ -1,5 +1,6 @@
 export type {
 	Block,
+	PostProcessingAuditSummary,
 	PostProcessingBackgroundAssistanceResult,
 	PostProcessingConfig,
 	PostProcessingFaceMatchingResult,
@@ -7,6 +8,7 @@ export type {
 	PostProcessingResult,
 	PostProcessingSection,
 	PostProcessingSectionResult,
+	PostProcessingSessionAuditResult,
 	PostProcessingStatus,
 	PostProcessingUserResponseTimeResult,
 } from "@repo/utils";

@@ -301,7 +301,7 @@ export type AgentConfigDocument = {
 	metadata: Record<string, unknown>;
 	recording_enabled: boolean;
 	/** LiveKit egress style when recording is enabled. */
-	egress_mode: "track" | "room_composite";
+	egress_mode: "track" | "room_composite" | "composite_participant";
 };
 
 export const defaultPromptSections: PromptSections = {
@@ -771,7 +771,9 @@ export function normalizeAgentConfig(
 		metadata: c.metadata ?? defaults.metadata,
 		recording_enabled: c.recording_enabled ?? defaults.recording_enabled,
 		egress_mode:
-			c.egress_mode === "room_composite" || c.egress_mode === "track"
+			c.egress_mode === "room_composite" ||
+			c.egress_mode === "track" ||
+			c.egress_mode === "composite_participant"
 				? c.egress_mode
 				: defaults.egress_mode,
 	};

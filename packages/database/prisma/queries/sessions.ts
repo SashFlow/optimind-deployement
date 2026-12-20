@@ -53,6 +53,7 @@ const sessionDetailInclude = {
 	},
 	usages: true,
 	egressJobs: { orderBy: { createdAt: "desc" as const } },
+	sessionAudit: true,
 	toolCalls: { orderBy: { createdAt: "asc" as const } },
 	events: { orderBy: { sequence: "asc" as const }, take: 200 },
 	campaignSession: true,
@@ -207,6 +208,17 @@ const sessionUiSelect = {
 			status: true,
 			phoneE164: true,
 			source: true,
+		},
+	},
+	sessionAudit: {
+		select: {
+			id: true,
+			status: true,
+			mode: true,
+			error: true,
+			durationSec: true,
+			summary: true,
+			completedAt: true,
 		},
 	},
 } satisfies Prisma.AgentSessionSelect;

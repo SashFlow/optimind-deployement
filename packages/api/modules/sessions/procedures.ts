@@ -119,7 +119,7 @@ function configRecordingEnabled(config: unknown): boolean {
 	return Boolean(c.recording_enabled ?? c.recordingEnabled);
 }
 
-type EgressMode = "track" | "room_composite";
+type EgressMode = "track" | "room_composite" | "composite_participant";
 
 function configEgressMode(config: unknown): EgressMode {
 	if (!config || typeof config !== "object") {
@@ -134,6 +134,14 @@ function configEgressMode(config: unknown): EgressMode {
 		.trim()
 		.toLowerCase()
 		.replace(/-/g, "_");
+	if (
+		raw === "composite_participant" ||
+		raw === "composite_and_participant" ||
+		raw === "composite_and_track" ||
+		raw === "both"
+	) {
+		return "composite_participant";
+	}
 	if (
 		raw === "room_composite" ||
 		raw === "roomcomposite" ||
@@ -1472,11 +1480,32 @@ const registeredCompositeSchema = z.object({
 		.optional(),
 });
 
-const egressModeSchema = z.enum(["track", "room_composite"]);
+const egressModeSchema = z.enum([
+	"track",
+	"room_composite",
+	"composite_participant",
+]);
 
 type EgressTrackInput = z.infer<typeof egressTrackSchema>;
 type RegisteredEgressTrackInput = z.infer<typeof registeredEgressTrackSchema>;
 type RegisteredCompositeInput = z.infer<typeof registeredCompositeSchema>;
+
+function resolveRegisterEgressMode(opts: {
+	tracks?: RegisteredEgressTrackInput[];
+	composite?: RegisteredCompositeInput;
+	mode?: EgressMode;
+}): EgressMode {
+	if (opts.mode) {
+		return opts.mode;
+	}
+	if (opts.composite && opts.tracks && opts.tracks.length > 0) {
+		return "composite_participant";
+	}
+	if (opts.tracks && opts.tracks.length > 0) {
+		return "track";
+	}
+	return "room_composite";
+}
 
 async function registerEgressJobsForSession(
 	session: NonNullable<Awaited<ReturnType<typeof getAgentSessionById>>>,
@@ -1491,17 +1520,23 @@ async function registerEgressJobsForSession(
 	const resolvedAudioOnly =
 		opts.audioOnly ??
 		(session.channel === "SIP" || session.channel === "PHONE");
+	const mode = resolveRegisterEgressMode(opts);
 	const existingIds = new Set(
 		session.egressJobs
 			.map((job) => job.externalEgressId)
 			.filter((id): id is string => Boolean(id)),
 	);
 	const jobs = [];
+	const recordComposite =
+		Boolean(opts.composite) &&
+		(mode === "room_composite" ||
+			mode === "composite_participant" ||
+			!opts.tracks?.length);
+	const recordTracks =
+		Boolean(opts.tracks?.length) &&
+		(mode === "track" || mode === "composite_participant");
 
-	if (
-		opts.composite &&
-		(opts.mode === "room_composite" || !opts.tracks?.length)
-	) {
+	if (opts.composite && recordComposite) {
 		if (!existingIds.has(opts.composite.externalEgressId)) {
 			const filepath = opts.composite.filepath;
 			const job = await createEgressJob({
@@ -1533,6 +1568,12 @@ async function registerEgressJobsForSession(
 			jobs.push(job);
 			existingIds.add(opts.composite.externalEgressId);
 		}
+		if (!recordTracks) {
+			return { jobs };
+		}
+	}
+
+	if (!recordTracks) {
 		return { jobs };
 	}
 
@@ -1590,15 +1631,23 @@ async function startEgressForSession(
 	const mode: EgressMode =
 		opts.mode ??
 		(opts.tracks && opts.tracks.length > 0 ? "track" : "room_composite");
+	const recordTracks =
+		mode === "track" || mode === "composite_participant";
+	const recordComposite =
+		mode === "room_composite" || mode === "composite_participant";
 
-	if (mode === "track") {
+	const jobs = [];
+	const remotes = [];
+
+	if (recordTracks) {
 		if (!opts.tracks?.length) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "track egress requires at least one track",
+				message:
+					mode === "composite_participant"
+						? "composite_participant egress requires at least one participant track"
+						: "track egress requires at least one track",
 			});
 		}
-		const jobs = [];
-		const remotes = [];
 		for (const track of opts.tracks) {
 			const filepath =
 				track.filepath ??
@@ -1645,7 +1694,9 @@ async function startEgressForSession(
 			});
 			jobs.push(job);
 		}
-		return { jobs, remotes };
+		if (!recordComposite) {
+			return { jobs, remotes };
+		}
 	}
 
 	const filepath = recordingFilepath({
@@ -1660,6 +1711,7 @@ async function startEgressForSession(
 		audioOnly: resolvedAudioOnly,
 		s3,
 	});
+	remotes.push(remote);
 
 	const job = await createEgressJob({
 		organizationId: session.organizationId,
@@ -1683,6 +1735,11 @@ async function startEgressForSession(
 		outputUrls: s3 ? [`s3://${s3.bucket}/${filepath}`] : [],
 		metadata: { audioOnly: resolvedAudioOnly, kind: "room_composite" },
 	});
+	jobs.push(job);
+
+	if (mode === "composite_participant") {
+		return { jobs, remotes };
+	}
 
 	return { job, remote };
 }
@@ -1692,7 +1749,8 @@ export const startSessionEgress = protectedProcedure
 		method: "POST",
 		path: "/sessions/{id}/egress",
 		tags: ["Sessions"],
-		summary: "Start track or room-composite egress for a session",
+		summary:
+			"Start track, room-composite, or composite+participant egress for a session",
 	})
 	.input(
 		z.object({

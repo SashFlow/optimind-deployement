@@ -12,6 +12,7 @@ import {
 	type PostProcessingConfig,
 } from "@repo/utils";
 import { runBackgroundAssistance } from "./background-assistance";
+import { runSessionAudit } from "./session-audit";
 import { uploadEndUserBytes } from "./end-user-upload";
 import { runFaceMatching } from "./face-matching";
 import { generateJsonFromMedia, hasGeminiApiKey } from "./gemini";
@@ -132,6 +133,13 @@ function missingVariablesOf(existing: StoredResult): string[] {
 	);
 }
 
+/** Track roles covered by the best-effort {{recording}} when separate files are absent. */
+const RECORDING_COVERED_TRACKS = new Set([
+	"user_video",
+	"user_audio",
+	"agent_audio",
+]);
+
 function buildSectionPrompt(
 	section: PostProcessingSection,
 	resolved: Map<string, ResolvedVariable>,
@@ -139,6 +147,7 @@ function buildSectionPrompt(
 	const media: MediaPart[] = [];
 	const attached: string[] = [];
 	const embeddable: string[] = [];
+	const recordingAvailable = resolved.get("recording")?.available === true;
 
 	const instructions = replaceVariableTokens(section.instructions, (name) => {
 		const variable = resolved.get(name);
@@ -147,6 +156,11 @@ function buildSectionPrompt(
 			return null;
 		}
 		if (!variable.available) {
+			// Avoid "user video/audio not available" noise when the merged
+			// session recording is already attached and covers those tracks.
+			if (recordingAvailable && RECORDING_COVERED_TRACKS.has(name)) {
+				return `[included in session recording]`;
+			}
 			return `[${name}: not available]`;
 		}
 		if (variable.media) {
@@ -322,11 +336,13 @@ export async function runPostProcessing(
 	const hasUserResponseTime = config.user_response_time;
 	const hasMultipleUsersFlag = config.multiple_users_flag;
 	const hasBackgroundAssistance = config.background_assistance_flag;
+	const hasAudit = config.audit.enabled;
 	const hasDedicatedAnalysis =
 		hasFaceMatching ||
 		hasUserResponseTime ||
 		hasMultipleUsersFlag ||
-		hasBackgroundAssistance;
+		hasBackgroundAssistance ||
+		hasAudit;
 
 	if (!hasSections && !hasDedicatedAnalysis) {
 		await persistResult(sessionId, metadata, {
@@ -404,11 +420,38 @@ export async function runPostProcessing(
 					Number.isFinite(segment.startMs),
 			);
 		}
+		let auditNeedsRetry = false;
+		if (
+			hasAudit &&
+			isSectionedPostProcessingResult(existing) &&
+			existing.sessionAudit?.status === "skipped"
+		) {
+			const chat = session.reportChatHistory;
+			const chatReady = Array.isArray(chat)
+				? chat.length > 0
+				: Boolean(
+						chat &&
+							typeof chat === "object" &&
+							Array.isArray(
+								(chat as { items?: unknown }).items,
+							) &&
+							((chat as { items: unknown[] }).items.length ?? 0) >
+								0,
+					);
+			auditNeedsRetry =
+				chatReady &&
+				Boolean(
+					(await resolver.resolve("recording"))?.available ||
+						(await resolver.resolve("user_audio"))?.available ||
+						(await resolver.resolve("user_video"))?.available,
+				);
+		}
 		if (
 			!nowAvailable &&
 			!faceNeedsRetry &&
 			!backgroundNeedsRetry &&
-			!responseTimeNeedsRetry
+			!responseTimeNeedsRetry &&
+			!auditNeedsRetry
 		) {
 			return;
 		}
@@ -449,6 +492,9 @@ export async function runPostProcessing(
 			: undefined,
 		backgroundAssistance: isSectionedPostProcessingResult(existing)
 			? existing.backgroundAssistance
+			: undefined,
+		sessionAudit: isSectionedPostProcessingResult(existing)
+			? existing.sessionAudit
 			: undefined,
 	};
 	await persistResult(sessionId, metadata, result);
@@ -544,6 +590,16 @@ export async function runPostProcessing(
 			result.backgroundAssistance = undefined;
 		}
 
+		if (hasAudit) {
+			result.sessionAudit = await runSessionAudit({
+				session: latest,
+				mode: config.audit.mode,
+				force: opts?.force,
+			});
+		} else {
+			result.sessionAudit = undefined;
+		}
+
 		result.sections = sectionResults;
 		result.completedAt = new Date().toISOString();
 
@@ -555,6 +611,7 @@ export async function runPostProcessing(
 			result.userResponseTime?.status,
 			result.multipleUsersFlag?.status,
 			result.backgroundAssistance?.status,
+			result.sessionAudit?.status,
 		];
 		const dedicatedRan = dedicatedStatuses.some(analysisRan);
 		const dedicatedFailed =
@@ -576,6 +633,7 @@ export async function runPostProcessing(
 				result.userResponseTime?.error ??
 				result.multipleUsersFlag?.error ??
 				result.backgroundAssistance?.error ??
+				result.sessionAudit?.error ??
 				"None of the outputs referenced by the sections were available for this session.";
 		} else if (
 			ranSections.length > 0 &&
@@ -588,6 +646,7 @@ export async function runPostProcessing(
 				ranSections[0]?.error ??
 				result.faceMatching?.error ??
 				result.backgroundAssistance?.error ??
+				result.sessionAudit?.error ??
 				"All sections failed.";
 		} else if (
 			ranSections.length === 0 &&
@@ -599,6 +658,7 @@ export async function runPostProcessing(
 			result.error =
 				result.faceMatching?.error ??
 				result.backgroundAssistance?.error ??
+				result.sessionAudit?.error ??
 				"Dedicated post-processing analysis failed.";
 		} else {
 			result.status = "completed";
