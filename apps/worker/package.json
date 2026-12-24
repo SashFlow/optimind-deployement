@@ -17,6 +17,7 @@
 		"@repo/livekit": "workspace:*",
 		"@repo/logs": "workspace:*",
 		"@repo/post-processing": "workspace:*",
+		"@repo/utils": "workspace:*",
 		"bullmq": "^5.58.5",
 		"tsx": "^4.20.6"
 	},

@@ -15,8 +15,8 @@ type PostProcessingSectionProps = {
 };
 
 /**
- * Turning on Liveness / Vitals / background assistance needs matching
- * captures and/or video. Enable those prerequisites when requested.
+ * Turning on Liveness / Vitals / full audit needs matching captures
+ * and/or video. Enable those prerequisites when requested.
  */
 function applyIdentityCheckPrerequisites(
 	config: AgentConfigDocument,
@@ -24,7 +24,6 @@ function applyIdentityCheckPrerequisites(
 	options: {
 		enableLivenessDeps: boolean;
 		enableVitalsDeps: boolean;
-		enableBackgroundAssistanceDeps: boolean;
 		enableAuditRecording: boolean;
 		enableAuditVideo: boolean;
 	},
@@ -32,7 +31,6 @@ function applyIdentityCheckPrerequisites(
 	const {
 		enableLivenessDeps,
 		enableVitalsDeps,
-		enableBackgroundAssistanceDeps,
 		enableAuditRecording,
 		enableAuditVideo,
 	} = options;
@@ -46,10 +44,7 @@ function applyIdentityCheckPrerequisites(
 	}
 
 	const needsVideo =
-		enableLivenessDeps ||
-		enableVitalsDeps ||
-		enableBackgroundAssistanceDeps ||
-		enableAuditVideo;
+		enableLivenessDeps || enableVitalsDeps || enableAuditVideo;
 	const needsRecording = needsVideo || enableAuditRecording;
 	const session_modalities = syncSessionModalitiesFromPrebuiltTools(
 		{
@@ -96,8 +91,6 @@ export function PostProcessingSection({
 							enableLivenessDeps:
 								enabled && next.liveness.enabled,
 							enableVitalsDeps: enabled && next.vitals.enabled,
-							enableBackgroundAssistanceDeps:
-								enabled && next.background_assistance_flag,
 							enableAuditRecording: enabled && next.audit.enabled,
 							enableAuditVideo:
 								enabled &&
@@ -119,9 +112,6 @@ export function PostProcessingSection({
 									enableVitalsDeps:
 										next.vitals.enabled &&
 										!postProcessing.vitals.enabled,
-									enableBackgroundAssistanceDeps:
-										next.background_assistance_flag &&
-										!postProcessing.background_assistance_flag,
 									enableAuditRecording:
 										next.audit.enabled &&
 										(!postProcessing.audit.enabled ||

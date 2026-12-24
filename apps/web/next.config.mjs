@@ -17,6 +17,7 @@ const nextConfig = {
 		"@aws-sdk/s3-request-presigner",
 		"bullmq",
 		"fast-xml-parser",
+		"google-auth-library",
 		"ioredis",
 		"pdf-parse",
 		"strnum",

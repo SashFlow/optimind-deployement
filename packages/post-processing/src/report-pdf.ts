@@ -1,9 +1,22 @@
-import type { Block, LeafBlock, PostProcessingResult } from "@repo/utils";
+import type {
+	Block,
+	LeafBlock,
+	PostProcessingAuditSummary,
+	PostProcessingResult,
+} from "@repo/utils";
 import PDFDocument from "pdfkit";
 import {
 	listProctoringEvents,
 	type ProctoringEventRow,
 } from "./proctoring-events";
+import {
+	buildIdentifiers,
+	buildResultRows,
+	buildSummaryInsight,
+	collectUnavailable,
+	sectionBadge,
+	splitReportSections,
+} from "./report-context";
 import { installReportFonts } from "./report-fonts";
 import { REPORT_LOGO_PNG } from "./report-logo";
 
@@ -165,16 +178,6 @@ function formatDuration(
 	const m = Math.floor(total / 60);
 	const s = total % 60;
 	return m > 0 ? `${m}m ${s}s` : `${s}s`;
-}
-
-function formatMediaClock(ms: number | null | undefined) {
-	if (ms == null || !Number.isFinite(ms) || ms < 0) {
-		return null;
-	}
-	const totalSec = Math.floor(ms / 1000);
-	const m = Math.floor(totalSec / 60);
-	const s = totalSec % 60;
-	return `${m}:${String(s).padStart(2, "0")}`;
 }
 
 function toneFromText(text: unknown): Tone {
@@ -659,7 +662,7 @@ function userResponsesSection(doc: Doc, entries: UserResponseEntry[]) {
 	doc.font("Helvetica").fontSize(9).fillColor(BRAND.muted);
 	doc.text(
 		entries.length > 0
-			? `${entries.length} answer${entries.length === 1 ? "" : "s"} captured during the session · attached as User_response.json (PDF attachments panel)`
+			? `${entries.length} answer${entries.length === 1 ? "" : "s"} captured during the session`
 			: "No questions/answers were available for this session. An empty User_response.json is attached.",
 		left,
 		top + 22,
@@ -772,23 +775,6 @@ function attachUserResponses(
 	}
 }
 
-function formatBytes(bytes: number | null | undefined) {
-	if (bytes == null || bytes < 0) {
-		return "—";
-	}
-	if (bytes < 1024) {
-		return `${bytes} B`;
-	}
-	const units = ["KB", "MB", "GB", "TB"];
-	let value = bytes / 1024;
-	let unitIndex = 0;
-	while (value >= 1024 && unitIndex < units.length - 1) {
-		value /= 1024;
-		unitIndex += 1;
-	}
-	return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unitIndex]}`;
-}
-
 function formatDurationMs(ms: number | null | undefined) {
 	if (ms == null || !Number.isFinite(ms) || ms < 0) {
 		return "—";
@@ -837,7 +823,7 @@ function proctorNotesSection(doc: Doc, events: ProctoringEventRow[]) {
 	doc.font("Helvetica-Bold")
 		.fontSize(12)
 		.fillColor(BRAND.ink)
-		.text("Proctor notes", left + 11, top + 2, { lineBreak: false });
+		.text("Proctoring notes", left + 11, top + 2, { lineBreak: false });
 	doc.font("Helvetica")
 		.fontSize(9)
 		.fillColor(BRAND.muted)
@@ -866,9 +852,9 @@ function proctorNotesSection(doc: Doc, events: ProctoringEventRow[]) {
 		return;
 	}
 
-	const colTime = 90;
-	const colType = 120;
-	const colAction = 90;
+	const colTime = 118;
+	const colType = 110;
+	const colAction = 80;
 	const colDetail = W - colTime - colType - colAction;
 
 	doc.font("Helvetica-Bold").fontSize(8).fillColor(BRAND.muted);
@@ -954,6 +940,30 @@ function attachJsonFile(
 	});
 }
 
+function formatClockSec(sec: number) {
+	const safe = Math.max(0, sec);
+	const h = Math.floor(safe / 3600);
+	const m = Math.floor((safe % 3600) / 60);
+	const s = Math.floor(safe % 60);
+	return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function formatClockMs(ms: number | null | undefined) {
+	if (ms == null || !Number.isFinite(ms) || ms < 0) {
+		return "—";
+	}
+	return formatClockSec(ms / 1000);
+}
+
+function drawPlainTable(
+	doc: Doc,
+	headers: string[],
+	rows: string[][],
+	ctx: RenderContext,
+) {
+	drawTableBlock(doc, { type: "table", headers, rows }, ctx);
+}
+
 function transcriptSection(doc: Doc, segments: ReportTranscriptSegment[]) {
 	const W = contentWidth(doc);
 	const left = doc.page.margins.left;
@@ -967,14 +977,14 @@ function transcriptSection(doc: Doc, segments: ReportTranscriptSegment[]) {
 	doc.font("Helvetica-Bold")
 		.fontSize(12)
 		.fillColor(BRAND.ink)
-		.text("Session transcript", left + 11, top + 2, { lineBreak: false });
+		.text("Full transcript", left + 11, top + 2, { lineBreak: false });
 	doc.font("Helvetica")
 		.fontSize(9)
 		.fillColor(BRAND.muted)
 		.text(
 			sorted.length > 0
-				? `${sorted.length} segment${sorted.length === 1 ? "" : "s"}`
-				: "No transcript segments",
+				? `${sorted.length} turn${sorted.length === 1 ? "" : "s"}`
+				: "No transcript",
 			left + W - 140,
 			top + 4,
 			{ width: 140, align: "right", lineBreak: false },
@@ -983,113 +993,22 @@ function transcriptSection(doc: Doc, segments: ReportTranscriptSegment[]) {
 	doc.x = left;
 
 	if (sorted.length === 0) {
-		doc.font("Helvetica")
-			.fontSize(10)
-			.fillColor(BRAND.muted)
-			.text(
-				"No transcript was available for this session.",
-				left,
-				doc.y,
-				{
-					width: W,
-				},
-			);
-		doc.moveDown(1);
 		return;
 	}
 
-	for (const segment of sorted) {
-		const text = segment.text?.trim();
-		if (!text) {
-			continue;
-		}
-		const stamp = formatMediaClock(segment.startMs);
-		const role = (segment.role || "unknown").trim().toLowerCase();
-		const isUser = role === "user";
-		const isAgent = role === "assistant" || role === "agent";
-		const speaker = roleLabel(segment.role || "unknown");
-		const heading = stamp ? `${speaker}  ·  ${stamp}` : speaker;
-		const bubbleW = W * 0.92;
-		const bubbleX = isUser ? left + (W - bubbleW) : left;
-		const fill = isUser
-			? BRAND.primarySoft
-			: isAgent
-				? BRAND.surface
-				: BRAND.neutralSoft;
-		const accent = isUser
-			? BRAND.primary
-			: isAgent
-				? BRAND.ink
-				: BRAND.muted;
-		const labelColor = isUser ? BRAND.primary : BRAND.muted;
-		doc.font("Helvetica").fontSize(9.5);
-		const textH = doc.heightOfString(text, { width: bubbleW - 20 });
-		const blockH = 18 + textH + 10;
-		ensureSpace(doc, blockH + 6);
-		const y = doc.y;
-		doc.roundedRect(bubbleX, y, bubbleW, blockH, 6)
-			.lineWidth(0.5)
-			.fillAndStroke(fill, BRAND.border);
-		doc.rect(bubbleX, y + 6, 3, blockH - 12).fill(accent);
-		doc.font("Helvetica-Bold")
-			.fontSize(8.5)
-			.fillColor(labelColor)
-			.text(heading, bubbleX + 12, y + 6, {
-				width: bubbleW - 24,
-				lineBreak: false,
-			});
-		doc.font("Helvetica")
-			.fontSize(9.5)
-			.fillColor(BRAND.text)
-			.text(text, bubbleX + 12, y + 20, { width: bubbleW - 24 });
-		doc.y = y + blockH + 6;
-		doc.x = left;
-	}
-	doc.moveDown(0.3);
-}
-
-function egressSection(doc: Doc, entries: ReportEgressEntry[]) {
-	if (entries.length === 0) {
-		section(doc, {
-			title: "Egress recordings",
-			rows: [{ label: "Recordings", value: "None available" }],
-			summary: "No egress recordings were found for this session.",
-		});
-		return;
-	}
-
-	for (const [index, entry] of entries.entries()) {
-		const title =
-			entries.length === 1
-				? "Egress recording"
-				: `Egress recording ${index + 1}`;
-		const typeLabel = (entry.type ?? "Recording").replace(/_/g, " ");
-		const role = entry.role ? humanize(entry.role) : null;
-		section(doc, {
-			title,
-			tag: {
-				text: String(entry.status ?? "unknown").toUpperCase(),
-				tone:
-					String(entry.status ?? "").toUpperCase() === "COMPLETE"
-						? "good"
-						: /fail|abort/i.test(String(entry.status ?? ""))
-							? "bad"
-							: "warn",
-			},
-			rows: [
-				{ label: "Type", value: typeLabel },
-				{ label: "Role", value: role ?? "—" },
-				{ label: "File", value: entry.filename ?? "—" },
-				{
-					label: "Duration",
-					value: formatDurationMs(entry.durationMs),
-				},
-				{ label: "Size", value: formatBytes(entry.sizeBytes) },
-				{ label: "Path", value: entry.filepath ?? "—" },
-				{ label: "URL", value: entry.url ?? "—" },
-			],
-		});
-	}
+	drawPlainTable(
+		doc,
+		["Time", "Speaker", "Transcript"],
+		sorted
+			.filter((segment) => segment.text?.trim())
+			.map((segment) => [
+				formatClockMs(segment.startMs),
+				roleLabel(segment.role || "unknown"),
+				segment.text.trim(),
+			]),
+		{ images: new Map(), x: left, width: W, allowBreak: true },
+	);
+	doc.y += 10;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1245,7 +1164,7 @@ function drawTableBlock(
 			header.length,
 			...block.rows.map((row) => (row[column] ?? "").length),
 		);
-		return Math.min(40, Math.max(6, longest));
+		return Math.min(40, Math.max(8, longest));
 	});
 	const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
 	const widths = weights.map((weight) => (ctx.width * weight) / totalWeight);
@@ -1631,15 +1550,309 @@ function drawSectionTitle(
 /*  Public API                                                                */
 /* -------------------------------------------------------------------------- */
 
+function drawAnalysisSection(
+	doc: Doc,
+	item: PostProcessingResult["sections"][number],
+	ctx: RenderContext,
+	left: number,
+) {
+	if (item.status !== "completed") {
+		return;
+	}
+	doc.y += 4;
+	drawSectionTitle(doc, item.title);
+	drawBlocks(doc, item.blocks, ctx);
+	doc.x = left;
+	doc.y += SECTION_GAP;
+}
+
+function auditChecklist(summary: PostProcessingAuditSummary): string[] {
+	const items: string[] = [];
+	const review = [...summary.moments].sort((a, b) => b.score - a.score);
+	for (const moment of review.slice(0, 3)) {
+		items.push(
+			`Watch ${formatClockSec(moment.startSec)} to ${formatClockSec(moment.endSec)} with audio. Confirm ${moment.flags}.`,
+		);
+	}
+	if ((summary.extraPerson?.length ?? 0) > 0) {
+		items.push(
+			"Identify anyone else in frame during the extra-person intervals. Only the applicant should be present.",
+		);
+	}
+	if ((summary.gazeAway?.length ?? 0) > 0) {
+		items.push(
+			"Check whether the sustained looks away relate to reading, prompting, or a second person off camera.",
+		);
+	}
+	if (items.length === 0) {
+		items.push(
+			"No high-priority video windows were flagged. Confirm the recording still matches the interview outcome.",
+		);
+	}
+	items.push(
+		"Record the outcome: accept the session, send it for re-interview, or escalate.",
+	);
+	return items;
+}
+
+function auditTimeline(
+	summary: PostProcessingAuditSummary,
+	transcript: ReportTranscriptSegment[],
+): string[][] {
+	const rows: Array<{ t: number; source: string; event: string }> = [];
+	for (const moment of summary.moments) {
+		rows.push({
+			t: moment.startSec,
+			source: "Audit",
+			event: `${moment.score >= 5 ? "High priority. " : ""}${moment.flags}${
+				moment.context ? ` ${moment.context}` : ""
+			}`,
+		});
+	}
+	const sorted = [...transcript]
+		.filter((segment) => segment.text?.trim())
+		.sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
+	const highlight =
+		sorted.length <= 24
+			? sorted
+			: sorted.filter((segment, index) => {
+					if (index === 0 || index === sorted.length - 1) {
+						return true;
+					}
+					const text = segment.text.toLowerCase();
+					return (
+						/aadhaar|otp|face capture|body scan|date of birth|height|weight|नाम|आधार/.test(
+							text,
+						) || segment.role.toLowerCase() === "system"
+					);
+				});
+	for (const segment of highlight.slice(0, 24)) {
+		rows.push({
+			t: (segment.startMs ?? 0) / 1000,
+			source: "Call",
+			event: `${roleLabel(segment.role)}: ${segment.text.trim()}`,
+		});
+	}
+	return rows
+		.sort((a, b) => a.t - b.t)
+		.slice(0, 28)
+		.map((row) => [formatClockSec(row.t), row.source, row.event]);
+}
+
+function drawAuditSection(
+	doc: Doc,
+	audit: NonNullable<PostProcessingResult["sessionAudit"]>,
+	summary: PostProcessingAuditSummary | undefined,
+	ctx: RenderContext,
+	transcript: ReportTranscriptSegment[],
+) {
+	const auditDisposition =
+		summary?.disposition ??
+		((summary?.highPriorityCount ?? 0) > 0
+			? "Negative"
+			: (summary?.moments.length ?? 0) > 0
+				? "Review"
+				: "Clear");
+	const tone: Tone =
+		audit.status !== "completed"
+			? audit.status === "failed"
+				? "bad"
+				: "warn"
+			: auditDisposition === "Clear"
+				? "good"
+				: auditDisposition === "Negative"
+					? "bad"
+					: "warn";
+	const tag =
+		audit.status !== "completed"
+			? audit.status === "failed"
+				? "FAILED"
+				: "NOT RUN"
+			: auditDisposition.toUpperCase();
+	drawSectionTitle(doc, "Audit report", { text: tag, tone });
+	if (audit.status !== "completed" || !summary) {
+		doc.y += SECTION_GAP;
+		return;
+	}
+	doc.y += 4;
+
+	if (summary.insight) {
+		drawCalloutBlock(
+			doc,
+			summary.insight,
+			tag === "CLEAR" ? "good" : "warn",
+			ctx,
+		);
+		doc.y += BLOCK_GAP;
+	}
+
+	const kpiRows =
+		summary.kpis && summary.kpis.length > 0
+			? summary.kpis.map((row) => [row.kpi, row.result, row.status])
+			: summary.glance.map((row) => [
+					row.label,
+					row.value,
+					/review|extra|away|poor|background/i.test(row.value)
+						? "Watch"
+						: "Pass",
+				]);
+	if (kpiRows.length > 0) {
+		drawPlainTable(doc, ["KPI", "Result", "Status"], kpiRows, ctx);
+		doc.y += BLOCK_GAP;
+	}
+
+	if (summary.speech && !(summary.kpis && summary.kpis.length > 0)) {
+		drawParagraphBlock(
+			doc,
+			`Speech split · Agent ${summary.speech.agentSec.toFixed(0)}s · Applicant ${summary.speech.applicantSec.toFixed(0)}s · Background ${summary.speech.backgroundSec.toFixed(0)}s · Noise ${summary.speech.noiseSec.toFixed(0)}s`,
+			ctx,
+		);
+		doc.y += BLOCK_GAP;
+	}
+
+	if (summary.phases && summary.phases.length > 0) {
+		drawHeadingBlock(doc, "Session phases", 3, ctx);
+		doc.y += 6;
+		drawPlainTable(
+			doc,
+			["Phase", "Time", "Checks applied"],
+			summary.phases.map((phase) => [
+				phase.name,
+				`${formatClockSec(phase.startSec)} – ${formatClockSec(phase.endSec)}`,
+				phase.checks,
+			]),
+			ctx,
+		);
+		doc.y += BLOCK_GAP;
+	}
+
+	if (summary.moments.length > 0) {
+		drawHeadingBlock(doc, "Review moments by priority", 3, ctx);
+		doc.y += 4;
+		drawNote(
+			doc,
+			"Score is the sum of flag weights, plus 2 when different signal types coincide. 5 or more is high priority.",
+			ctx,
+		);
+		doc.y += 6;
+		drawPlainTable(
+			doc,
+			["Time", "Phase", "Score", "Flags", "What was happening"],
+			summary.moments.map((moment) => [
+				`${formatClockSec(moment.startSec)} – ${formatClockSec(moment.endSec)}`,
+				moment.phase || "—",
+				String(moment.score),
+				moment.flags,
+				[
+					moment.context,
+					moment.speaking ? `Speaking: ${moment.speaking}` : null,
+				]
+					.filter(Boolean)
+					.join(" · ") || "—",
+			]),
+			ctx,
+		);
+		doc.y += BLOCK_GAP;
+	}
+
+	if (summary.gazeAway && summary.gazeAway.length > 0) {
+		drawHeadingBlock(doc, "Gaze away", 3, ctx);
+		doc.y += 6;
+		drawPlainTable(
+			doc,
+			["Time", "Duration", "Direction", "Speaking"],
+			summary.gazeAway.map((row) => [
+				`${formatClockSec(row.startSec)} – ${formatClockSec(row.endSec)}`,
+				`${row.durationSec.toFixed(0)}s`,
+				row.direction || row.label,
+				row.speaking ? humanize(row.speaking) : "—",
+			]),
+			ctx,
+		);
+		doc.y += BLOCK_GAP;
+	}
+
+	if (summary.extraPerson && summary.extraPerson.length > 0) {
+		drawHeadingBlock(doc, "Extra person in frame", 3, ctx);
+		doc.y += 6;
+		drawPlainTable(
+			doc,
+			["Time", "Duration", "Max"],
+			summary.extraPerson.map((row) => [
+				`${formatClockSec(row.startSec)} – ${formatClockSec(row.endSec)}`,
+				`${row.durationSec.toFixed(0)}s`,
+				row.extra || row.label,
+			]),
+			ctx,
+		);
+		doc.y += BLOCK_GAP;
+	}
+
+	if (summary.lipsync) {
+		drawHeadingBlock(doc, "Lip-sync", 3, ctx);
+		doc.y += 6;
+		drawPlainTable(
+			doc,
+			["Turns", "GOOD", "FAIR", "POOR"],
+			[
+				[
+					String(summary.lipsync.turns),
+					String(summary.lipsync.good),
+					String(summary.lipsync.fair),
+					String(summary.lipsync.poor),
+				],
+			],
+			ctx,
+		);
+		if (summary.lipsync.poorTurns.length > 0) {
+			doc.y += 6;
+			drawNote(
+				doc,
+				`POOR turns: ${summary.lipsync.poorTurns.map((sec) => formatClockSec(sec)).join(", ")}.`,
+				ctx,
+			);
+		}
+		doc.y += BLOCK_GAP;
+	}
+
+	const timeline = auditTimeline(summary, transcript);
+	if (timeline.length > 0) {
+		drawHeadingBlock(doc, "Chronological call timeline", 3, ctx);
+		doc.y += 4;
+		drawNote(
+			doc,
+			"Call events come from the session transcript. Audit flags come from the video review. Open the recording shortly before each time.",
+			ctx,
+		);
+		doc.y += 6;
+		drawPlainTable(doc, ["Time", "Source", "Event"], timeline, ctx);
+		doc.y += BLOCK_GAP;
+	}
+
+	drawHeadingBlock(doc, "Reviewer checklist", 3, ctx);
+	doc.y += 6;
+	drawListBlock(doc, auditChecklist(summary), true, ctx);
+
+	doc.x = ctx.x;
+	doc.y += SECTION_GAP;
+}
+
 export async function buildPostProcessingPdf(args: {
 	sessionId: string;
 	agentName?: string | null;
 	endUserName?: string | null;
+	endUserEmail?: string | null;
+	endUserIdentity?: string | null;
+	channel?: string | null;
 	startedAt?: Date | string | null;
 	endedAt?: Date | string | null;
+	metadata?: unknown;
 	result: PostProcessingResult;
 	/** Image variables by name (e.g. "face_image"), for image blocks. */
 	images?: ReadonlyMap<string, ReportImage>;
+	livenessOn?: boolean;
+	vitalsOn?: boolean;
+	auditSummary?: PostProcessingAuditSummary;
 	/** Reference sections appended after the analysis. All on by default. */
 	appendices?: {
 		transcript: boolean;
@@ -1649,8 +1862,7 @@ export async function buildPostProcessingPdf(args: {
 	};
 	userResponses?: UserResponseEntry[];
 	transcriptSegments?: ReportTranscriptSegment[];
-	egressEntries?: ReportEgressEntry[];
-	/** Session events used when `appendices.proctor_notes` is on. */
+	/** Session events used for proctoring notes. */
 	proctoringEvents?: Array<{
 		eventType?: string | null;
 		occurredAt?: Date | string | null;
@@ -1688,9 +1900,9 @@ export async function buildPostProcessingPdf(args: {
 	const images = args.images ?? new Map<string, ReportImage>();
 	const appendices = {
 		transcript: true,
-		recordings: true,
+		recordings: false,
 		user_responses: true,
-		proctor_notes: false,
+		proctor_notes: true,
 		...args.appendices,
 	};
 	const proctoringEvents = listProctoringEvents({
@@ -1698,78 +1910,131 @@ export async function buildPostProcessingPdf(args: {
 	});
 	const userResponses = args.userResponses ?? [];
 	const transcriptSegments = args.transcriptSegments ?? [];
-	const egressEntries = args.egressEntries ?? [];
+	const split = splitReportSections(args.result.sections);
+	const livenessOn = args.livenessOn ?? Boolean(split.liveness);
+	const vitalsOn = args.vitalsOn ?? Boolean(split.vitals);
+	const auditSummary = args.auditSummary ?? args.result.sessionAudit?.summary;
+	const resultForReport: PostProcessingResult = {
+		...args.result,
+		sessionAudit: args.result.sessionAudit
+			? { ...args.result.sessionAudit, summary: auditSummary }
+			: undefined,
+	};
 
 	const left = PAGE_MARGIN;
 	const W = contentWidth(doc);
+	const ctx: RenderContext = { images, x: left, width: W, allowBreak: true };
+	const identifiers = buildIdentifiers({
+		sessionId: args.sessionId,
+		agentName: args.agentName,
+		endUserName: args.endUserName,
+		endUserEmail: args.endUserEmail,
+		endUserIdentity: args.endUserIdentity,
+		channel: args.channel,
+		startedAt: args.startedAt,
+		endedAt: args.endedAt,
+		durationLabel: formatDuration(args.startedAt, args.endedAt),
+		startedLabel: formatDateTime(args.startedAt),
+		endedLabel: formatDateTime(args.endedAt),
+		metadata: args.metadata,
+		idExtraction: split.idExtraction,
+	});
+	const results = buildResultRows({
+		result: resultForReport,
+		livenessOn,
+		vitalsOn,
+	});
+	const insight = buildSummaryInsight({
+		result: resultForReport,
+		results,
+		applicant: args.endUserName,
+	});
+	const needsAttention = results.some(
+		(row) => row.status === "Review" || row.status === "Watch",
+	);
+	const disposition =
+		sectionBadge(split.disposition) ||
+		auditSummary?.disposition ||
+		((auditSummary?.highPriorityCount ?? 0) > 0
+			? "Negative"
+			: needsAttention
+				? "Review"
+				: "Clear");
 
 	/* Title block ----------------------------------------------------------- */
 	let y = TOP_MARGIN - 4;
 	doc.font("Helvetica-Bold")
 		.fontSize(22)
 		.fillColor(BRAND.ink)
-		.text("Post Processing Report", left, y, { lineBreak: false });
-	const statusTone = toneFromText(args.result.status);
+		.text("Post-processing report", left, y, { lineBreak: false });
+	const statusTone = statusToneFromDisposition(disposition);
 	doc.font("Helvetica-Bold").fontSize(8);
-	const statusText = String(args.result.status ?? "—").toUpperCase();
+	const statusText = String(disposition).toUpperCase();
 	const statusW = doc.widthOfString(statusText) + 16;
 	pill(doc, statusText, statusTone, left + W - statusW, y + 6);
 	y += 28;
+	doc.font("Helvetica-Bold")
+		.fontSize(12)
+		.fillColor(BRAND.ink)
+		.text(args.endUserName || "Applicant", left, y, { lineBreak: false });
+	y += 16;
 	doc.font("Helvetica")
 		.fontSize(9)
 		.fillColor(BRAND.muted)
-		.text(`Session ${args.sessionId}`, left, y, { lineBreak: false });
-	y += 16;
-
-	// Notice bar
-	doc.roundedRect(left, y, W, 24, 6).fill(BRAND.warnSoft);
-	doc.rect(left, y + 4, 3, 16).fill(BRAND.warn);
-	doc.font("Helvetica-Bold")
-		.fontSize(8.5)
-		.fillColor(BRAND.warn)
 		.text(
-			"AI-generated analysis. Estimates are not measurements; review before relying on them.",
-			left + 14,
-			y + 8,
-			{ width: W - 24, lineBreak: false },
+			[
+				formatDateTime(args.startedAt),
+				formatDuration(args.startedAt, args.endedAt),
+				args.channel || null,
+				`Session ${args.sessionId}`,
+			]
+				.filter(Boolean)
+				.join("  ·  "),
+			left,
+			y,
+			{ width: W },
 		);
-	doc.y = y + 24 + 12;
+	doc.y = y + 22;
 	doc.x = left;
 
-	/* Session --------------------------------------------------------------- */
-	section(doc, {
-		title: "Session",
-		columns: 2,
-		rows: [
-			{ label: "End user", value: args.endUserName },
-			{ label: "Started", value: formatDateTime(args.startedAt) },
-			{ label: "Ended", value: formatDateTime(args.endedAt) },
-			{
-				label: "Duration",
-				value: formatDuration(args.startedAt, args.endedAt),
-			},
-		],
-	});
+	/* 1. Summary, results and identifiers ---------------------------------- */
+	drawSectionTitle(doc, "Summary, results and identifiers");
+	drawCalloutBlock(doc, insight, needsAttention ? "warn" : "good", ctx);
+	doc.y += BLOCK_GAP;
+	drawHeadingBlock(doc, "Results", 3, ctx);
+	doc.y += 6;
+	drawPlainTable(
+		doc,
+		["Check", "Result", "Status"],
+		results.map((row) => [row.check, row.result, row.status]),
+		ctx,
+	);
+	doc.y += BLOCK_GAP;
+	drawHeadingBlock(doc, "Identifiers", 3, ctx);
+	doc.y += 6;
+	drawPlainTable(
+		doc,
+		["Field", "Value"],
+		identifiers.map((row) => [row.label, row.value]),
+		ctx,
+	);
+	doc.y += SECTION_GAP;
 
-	/* Face matching --------------------------------------------------------- */
+	/* 2. Custom post-processing sections ----------------------------------- */
+	const customCompleted = split.custom.filter(
+		(item) => item.status === "completed",
+	);
+	if (customCompleted.length > 0) {
+		drawSectionTitle(doc, "Post-processing sections");
+		for (const item of customCompleted) {
+			drawAnalysisSection(doc, item, ctx, left);
+		}
+	}
+
+	/* 3. Face match --------------------------------------------------------- */
 	const faceMatching = args.result.faceMatching;
-	if (faceMatching) {
-		const matchTone: Tone =
-			faceMatching.status !== "completed"
-				? faceMatching.status === "failed"
-					? "bad"
-					: "warn"
-				: faceMatching.matched
-					? "good"
-					: "bad";
-		const matchLabel =
-			faceMatching.status !== "completed"
-				? faceMatching.status === "failed"
-					? "FAILED"
-					: "SKIPPED"
-				: faceMatching.matched
-					? "MATCH"
-					: "NO MATCH";
+	if (faceMatching?.status === "completed") {
+		const matchTone: Tone = faceMatching.matched ? "good" : "bad";
 		const faceImages: ReportImage[] = [];
 		const idImage =
 			images.get("id_card_image") ?? images.get("id_card_full_image");
@@ -1781,358 +2046,136 @@ export async function buildPostProcessingPdf(args: {
 			faceImages.push({ ...faceImage, label: "Face capture" });
 		}
 		section(doc, {
-			title: "Face matching",
-			tag: { text: matchLabel, tone: matchTone },
-			columns: 2,
+			title: "Face match",
+			tag: {
+				text: faceMatching.matched ? "MATCH" : "NO MATCH",
+				tone: matchTone,
+			},
+			columns: 1,
 			images: faceImages.length > 0 ? faceImages : undefined,
-			rows:
-				faceMatching.status === "completed"
-					? [
-							{
-								label: "Result",
-								value: faceMatching.matched
-									? "Match"
-									: "No match",
-								tone: matchTone,
-							},
-							{
-								label: "Similarity",
-								value:
-									faceMatching.similarity != null
-										? `${faceMatching.similarity.toFixed(1)}%`
-										: "—",
-							},
-							{
-								label: "Threshold",
-								value:
-									faceMatching.threshold != null
-										? `${faceMatching.threshold}%`
-										: "—",
-							},
-							{
-								label: "Source confidence",
-								value:
-									faceMatching.sourceFaceConfidence != null
-										? `${faceMatching.sourceFaceConfidence.toFixed(1)}%`
-										: "—",
-							},
-							{
-								label: "Matches returned",
-								value: faceMatching.matchCount ?? "—",
-							},
-							{
-								label: "Unmatched faces",
-								value: faceMatching.unmatchedCount ?? "—",
-							},
-						]
-					: [],
-			summary:
-				faceMatching.status === "completed"
-					? "AWS Rekognition comparison of the ID card photo (source) against the live face capture (target)."
-					: faceMatching.error ||
-						(faceMatching.status === "failed"
-							? "Face matching could not be completed."
-							: "Face matching was skipped."),
+			rows: [
+				{
+					label: "Result",
+					value: faceMatching.matched ? "Match" : "No match",
+					tone: matchTone,
+				},
+				{
+					label: "Similarity",
+					value:
+						faceMatching.similarity != null
+							? `${faceMatching.similarity.toFixed(1)}%`
+							: "—",
+				},
+				{
+					label: "Threshold",
+					value:
+						faceMatching.threshold != null
+							? `${faceMatching.threshold}%`
+							: "—",
+				},
+				{
+					label: "Source confidence",
+					value:
+						faceMatching.sourceFaceConfidence != null
+							? `${faceMatching.sourceFaceConfidence.toFixed(1)}%`
+							: "—",
+				},
+			],
+			summary: faceMatching.matched
+				? `The live face capture matches the ID photo at ${
+						faceMatching.similarity != null
+							? `${faceMatching.similarity.toFixed(1)}%`
+							: "the configured threshold"
+					} similarity.`
+				: "The live face capture does not match the ID photo. A reviewer should compare the two images before accepting the session.",
 		});
 	}
 
-	/* User response time ---------------------------------------------------- */
+	/* 4. Liveness ----------------------------------------------------------- */
+	if (livenessOn && split.liveness?.status === "completed") {
+		const badge = sectionBadge(split.liveness);
+		drawSectionTitle(
+			doc,
+			"Liveness",
+			badge
+				? {
+						text: badge.toUpperCase(),
+						tone: /fail/i.test(badge) ? "bad" : "good",
+					}
+				: undefined,
+		);
+		drawBlocks(
+			doc,
+			split.liveness.blocks.filter((block) => block.type !== "badge"),
+			ctx,
+		);
+		doc.y += SECTION_GAP;
+	}
+
+	/* 5. Vitals ------------------------------------------------------------- */
+	if (vitalsOn && split.vitals?.status === "completed") {
+		drawSectionTitle(doc, "Vitals", {
+			text: "ESTIMATE",
+			tone: "warn",
+		});
+		drawBlocks(doc, split.vitals.blocks, ctx);
+		doc.y += BLOCK_GAP;
+		drawNote(
+			doc,
+			"These figures are visual estimates for triage. They are not clinical measurements.",
+			ctx,
+		);
+		doc.y += SECTION_GAP;
+	}
+
+	/* 6. User response time ------------------------------------------------- */
 	const userResponseTime = args.result.userResponseTime;
-	if (userResponseTime) {
-		const tone: Tone =
-			userResponseTime.status !== "completed"
-				? userResponseTime.status === "failed"
-					? "bad"
-					: "warn"
-				: "good";
+	if (userResponseTime?.status === "completed") {
+		const slow = (userResponseTime.slowestMs ?? 0) >= 15_000;
 		section(doc, {
 			title: "User response time",
 			tag: {
-				text:
-					userResponseTime.status === "completed"
-						? "OK"
-						: userResponseTime.status === "failed"
-							? "FAILED"
-							: "SKIPPED",
-				tone,
+				text: slow ? "WATCH" : "PASS",
+				tone: slow ? "warn" : "good",
 			},
 			columns: 2,
-			rows:
-				userResponseTime.status === "completed"
-					? [
-							{
-								label: "Average",
-								value: formatResponseTimeMs(
-									userResponseTime.avgMs,
-								),
-							},
-							{
-								label: "Fastest",
-								value: formatResponseTimeMs(
-									userResponseTime.fastestMs,
-								),
-							},
-							{
-								label: "Slowest",
-								value: formatResponseTimeMs(
-									userResponseTime.slowestMs,
-								),
-							},
-							{
-								label: "Samples",
-								value: userResponseTime.sampleCount ?? 0,
-							},
-						]
-					: [],
-			summary:
-				userResponseTime.status === "completed"
-					? "Gaps from each agent turn start to the next user turn start in the transcript."
-					: userResponseTime.error ||
-						"User response time could not be computed.",
+			rows: [
+				{
+					label: "Average",
+					value: formatResponseTimeMs(userResponseTime.avgMs),
+				},
+				{
+					label: "Fastest",
+					value: formatResponseTimeMs(userResponseTime.fastestMs),
+				},
+				{
+					label: "Slowest",
+					value: formatResponseTimeMs(userResponseTime.slowestMs),
+				},
+				{
+					label: "Replies",
+					value: userResponseTime.sampleCount ?? 0,
+				},
+			],
+			summary: slow
+				? `The applicant took up to ${formatResponseTimeMs(userResponseTime.slowestMs)} to reply. Review the slowest turns against the transcript.`
+				: `Replies arrived promptly. Average gap ${formatResponseTimeMs(userResponseTime.avgMs)} across ${userResponseTime.sampleCount ?? 0} turns.`,
 		});
 	}
 
-	/* Multiple users flag --------------------------------------------------- */
-	const multipleUsersFlag = args.result.multipleUsersFlag;
-	if (multipleUsersFlag) {
-		const flagged =
-			multipleUsersFlag.status === "completed" &&
-			multipleUsersFlag.detected === true;
-		const tone: Tone =
-			multipleUsersFlag.status !== "completed"
-				? multipleUsersFlag.status === "failed"
-					? "bad"
-					: "warn"
-				: flagged
-					? "bad"
-					: "good";
-		section(doc, {
-			title: "Multiple users flag",
-			tag: {
-				text:
-					multipleUsersFlag.status !== "completed"
-						? multipleUsersFlag.status === "failed"
-							? "FAILED"
-							: "SKIPPED"
-						: flagged
-							? "FLAGGED"
-							: "CLEAR",
-				tone,
-			},
-			columns: 2,
-			rows:
-				multipleUsersFlag.status === "completed"
-					? [
-							{
-								label: "Detected",
-								value: flagged ? "Yes" : "No",
-								tone,
-							},
-							{
-								label: "Events",
-								value: multipleUsersFlag.eventCount ?? 0,
-							},
-						]
-					: [],
-			summary:
-				multipleUsersFlag.status === "completed"
-					? flagged
-						? `Based on ${multipleUsersFlag.eventCount ?? 0} proctoring multiple_people warning${(multipleUsersFlag.eventCount ?? 0) === 1 ? "" : "s"}.`
-						: "No multiple_people proctoring warnings were recorded for this session."
-					: multipleUsersFlag.error ||
-						"Multiple users flag could not be evaluated.",
-		});
-	}
-
-	/* Background assistance ------------------------------------------------- */
-	const backgroundAssistance = args.result.backgroundAssistance;
-	if (backgroundAssistance) {
-		const suspected =
-			backgroundAssistance.status === "completed" &&
-			backgroundAssistance.detected === true;
-		const tone: Tone =
-			backgroundAssistance.status !== "completed"
-				? backgroundAssistance.status === "failed"
-					? "bad"
-					: "warn"
-				: suspected
-					? "bad"
-					: "good";
-		const evidenceLines =
-			backgroundAssistance.status === "completed" &&
-			backgroundAssistance.evidence &&
-			backgroundAssistance.evidence.length > 0
-				? backgroundAssistance.evidence
-						.map(
-							(item) =>
-								`${formatMediaClock(item.startMs)} · ${item.detail}`,
-						)
-						.join("\n")
-				: "";
-		section(doc, {
-			title: "Background assistance",
-			tag: {
-				text:
-					backgroundAssistance.status !== "completed"
-						? backgroundAssistance.status === "failed"
-							? "FAILED"
-							: "SKIPPED"
-						: suspected
-							? "ASSISTANCE SUSPECTED"
-							: "CLEAR",
-				tone,
-			},
-			columns: 2,
-			rows:
-				backgroundAssistance.status === "completed"
-					? [
-							{
-								label: "Detected",
-								value: suspected ? "Yes" : "No",
-								tone,
-							},
-							{
-								label: "Confidence",
-								value:
-									backgroundAssistance.confidence != null
-										? `${Math.round(backgroundAssistance.confidence * 100)}%`
-										: "—",
-							},
-						]
-					: [],
-			summary:
-				backgroundAssistance.status === "completed"
-					? [
-							backgroundAssistance.summary,
-							evidenceLines
-								? `Evidence:\n${evidenceLines}`
-								: null,
-						]
-							.filter(Boolean)
-							.join("\n\n")
-					: backgroundAssistance.error ||
-						"Background assistance analysis was skipped.",
-		});
-	}
-
-	const sessionAudit = args.result.sessionAudit;
-	if (sessionAudit) {
-		const summary = sessionAudit.summary;
-		const auditTone: Tone =
-			sessionAudit.status !== "completed"
-				? sessionAudit.status === "failed"
-					? "bad"
-					: "warn"
-				: summary && summary.highPriorityCount > 0
-					? "warn"
-					: "good";
-		section(doc, {
-			title: "Session audit",
-			tag: {
-				text:
-					sessionAudit.status !== "completed"
-						? sessionAudit.status === "failed"
-							? "FAILED"
-							: "SKIPPED"
-						: summary && summary.highPriorityCount > 0
-							? "REVIEW"
-							: "OK",
-				tone: auditTone,
-			},
-			rows:
-				sessionAudit.status === "completed" && summary
-					? [
-							{
-								label: "Mode",
-								value:
-									summary.mode === "full" ? "Full" : "Audio",
-							},
-							{ label: "Summary", value: summary.headline },
-							...summary.glance.map((row) => ({
-								label: row.label,
-								value: row.value,
-							})),
-						]
-					: [],
-			summary:
-				sessionAudit.status === "completed"
-					? summary?.moments
-							.slice(0, 8)
-							.map(
-								(moment) =>
-									`${Math.floor(moment.startSec / 60)}:${String(Math.floor(moment.startSec % 60)).padStart(2, "0")} · ${moment.flags}`,
-							)
-							.join("\n") || summary?.headline
-					: sessionAudit.error || "Session audit was skipped.",
-		});
-	}
-
-	/* Analysis sections ----------------------------------------------------- */
-	const ctx: RenderContext = { images, x: left, width: W, allowBreak: true };
-	for (const item of args.result.sections) {
-		doc.y += 4;
-		drawSectionTitle(
+	/* 7. Audit report ------------------------------------------------------- */
+	if (args.result.sessionAudit) {
+		drawAuditSection(
 			doc,
-			item.title,
-			item.status === "failed"
-				? { text: "FAILED", tone: "bad" }
-				: item.status === "skipped"
-					? { text: "SKIPPED", tone: "warn" }
-					: undefined,
+			args.result.sessionAudit,
+			auditSummary,
+			ctx,
+			transcriptSegments,
 		);
-		if (item.status === "completed") {
-			drawBlocks(doc, item.blocks, ctx);
-			if (item.missingVariables.length > 0) {
-				doc.y += BLOCK_GAP;
-				drawNote(
-					doc,
-					`Not available for this session: ${item.missingVariables.join(", ")}`,
-					ctx,
-				);
-			}
-		} else {
-			drawCalloutBlock(
-				doc,
-				item.error ||
-					(item.status === "failed"
-						? "This section could not be generated."
-						: "This section was skipped."),
-				item.status === "failed" ? "bad" : "warn",
-				ctx,
-			);
-		}
-		doc.x = left;
-		doc.y += SECTION_GAP;
 	}
-	attachUserResponses(doc, userResponses, appendices.user_responses);
 
-	/* Appendices ------------------------------------------------------------ */
-	// if (appendices.recordings) {
-	// 	egressSection(doc, egressEntries);
-	// }
-	attachJsonFile(doc, "session-egress.json", "Egress recording catalog", {
-		generatedAt: new Date().toISOString(),
-		sessionId: args.sessionId,
-		count: egressEntries.length,
-		recordings: egressEntries,
-	});
-
-	if (appendices.transcript) {
-		transcriptSection(doc, transcriptSegments);
-	}
-	attachJsonFile(
-		doc,
-		"session-transcript.json",
-		"Full session transcript segments",
-		{
-			generatedAt: new Date().toISOString(),
-			sessionId: args.sessionId,
-			count: transcriptSegments.length,
-			segments: transcriptSegments,
-		},
-	);
-
-	if (appendices.proctor_notes) {
+	/* 8. Proctoring notes --------------------------------------------------- */
+	if (appendices.proctor_notes !== false && proctoringEvents.length > 0) {
 		proctorNotesSection(doc, proctoringEvents);
 		attachJsonFile(doc, "proctoring_events.json", "Proctoring event log", {
 			generatedAt: new Date().toISOString(),
@@ -2142,17 +2185,64 @@ export async function buildPostProcessingPdf(args: {
 		});
 	}
 
-	/* Errors ---------------------------------------------------------------- */
-	if (args.result.error) {
-		section(doc, {
-			title: "Errors",
-			tag: { text: "ATTENTION", tone: "bad" },
-			rows: [],
-			summary: args.result.error,
-		});
+	/* 9. Full transcript ---------------------------------------------------- */
+	if (appendices.transcript && transcriptSegments.length > 0) {
+		transcriptSection(doc, transcriptSegments);
+		attachJsonFile(
+			doc,
+			"session-transcript.json",
+			"Full session transcript segments",
+			{
+				generatedAt: new Date().toISOString(),
+				sessionId: args.sessionId,
+				count: transcriptSegments.length,
+				segments: transcriptSegments,
+			},
+		);
+	}
+
+	/* 10. User responses ---------------------------------------------------- */
+	attachUserResponses(
+		doc,
+		userResponses,
+		appendices.user_responses && userResponses.length > 0,
+	);
+
+	/* Unavailable data ------------------------------------------------------ */
+	const unavailable = collectUnavailable({
+		result: resultForReport,
+		livenessOn,
+		vitalsOn,
+		transcriptCount: transcriptSegments.length,
+		responseCount: userResponses.length,
+		proctorCount: proctoringEvents.length,
+	});
+	if (unavailable.length > 0) {
+		drawSectionTitle(doc, "Unavailable data");
+		drawPlainTable(
+			doc,
+			["Item", "Why it is missing"],
+			unavailable.map((row) => [row.item, row.reason]),
+			ctx,
+		);
+		doc.y += SECTION_GAP;
 	}
 
 	drawFooters(doc);
 	doc.end();
 	return done;
+}
+
+function statusToneFromDisposition(disposition: string): Tone {
+	const value = disposition.toLowerCase();
+	if (/(positive|clear|pass|complete|match)/.test(value)) {
+		return "good";
+	}
+	if (/(negative|fail|cancel|no match)/.test(value)) {
+		return "bad";
+	}
+	if (/(review|drop|watch)/.test(value)) {
+		return "warn";
+	}
+	return toneFromText(disposition);
 }

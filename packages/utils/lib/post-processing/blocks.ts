@@ -456,4 +456,5 @@ Rules:
 - All values are plain strings (format numbers, percentages and dates as text). No markdown, no HTML.
 - Use only the block types above and only the fields shown.
 - Prefer key_value and table for structured facts, and keep paragraphs short.
-- If an input is marked "not available", say so briefly instead of guessing.`;
+- Write for an underwriter: name the observed facts, times and identifiers. Do not mention models, vendors or that the analysis was generated.
+- If an input is marked "not available", do not invent findings from it. Keep the section focused on the evidence that is present.`;

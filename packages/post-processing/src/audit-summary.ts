@@ -1,6 +1,9 @@
 import type {
+	PostProcessingAuditInterval,
+	PostProcessingAuditKpi,
 	PostProcessingAuditMode,
 	PostProcessingAuditMoment,
+	PostProcessingAuditPhase,
 	PostProcessingAuditSummary,
 } from "@repo/utils";
 
@@ -298,6 +301,15 @@ export function buildAuditSummary(
 	const phases = detectPhases(turns, dur || 1);
 	const isLenient = (t: number) => LENIENT.has(phaseOf(phases, t));
 	const moments: MomentItem[] = [];
+	const extraPerson: PostProcessingAuditInterval[] = [];
+	const gazeAway: Array<
+		PostProcessingAuditInterval & { direction?: string; speaking?: string }
+	> = [];
+	let lipsyncTurns = 0;
+	let lipsyncGood = 0;
+	let lipsyncFair = 0;
+	let lipsyncPoor = 0;
+	const poorLipsyncTurns: number[] = [];
 
 	const add = (
 		a: number,
@@ -307,13 +319,14 @@ export function buildAuditSummary(
 		detail: string,
 		relaxOnly = false,
 	) => {
+		let nextScore = score;
 		if (isLenient((a + b) / 2)) {
 			if (!relaxOnly) {
 				return;
 			}
-			score = Math.max(1, score - 1);
+			nextScore = Math.max(1, score - 1);
 		}
-		moments.push({ a, b, kind, score, detail });
+		moments.push({ a, b, kind, score: nextScore, detail });
 	};
 
 	const totals = asRecord(asRecord(audit.attribution).totals_sec);
@@ -364,6 +377,13 @@ export function buildAuditSummary(
 						)
 						.map((row) => num(row.humans)),
 				);
+				extraPerson.push({
+					startSec: a,
+					endSec: b,
+					durationSec: b - a,
+					label: `Up to ${mx} people`,
+					extra: String(mx),
+				});
 				add(
 					a,
 					b,
@@ -442,12 +462,26 @@ export function buildAuditSummary(
 				const my = mean(idx.map((i) => yawF[i]!));
 				const mp = mean(idx.map((i) => pitF[i]!));
 				const sideways = Math.abs(my) / YAW_T >= Math.abs(mp) / PITCH_T;
+				const direction = sideways
+					? `sideways ${my < 0 ? "left" : "right"}`
+					: mp > 0
+						? "down"
+						: "up";
+				const speaking = speakerAt(segments, a, b);
+				gazeAway.push({
+					startSec: a,
+					endSec: b,
+					durationSec: b - a,
+					label: direction,
+					direction,
+					speaking,
+				});
 				if (!sideways) {
 					continue;
 				}
-				const kind = `Sustained gaze away (sideways ${my < 0 ? "left" : "right"})`;
+				const kind = `Sustained gaze away (${direction})`;
 				let score = 2;
-				if (speakerAt(segments, a, b) === "applicant") {
+				if (speaking === "applicant") {
 					score = 3;
 				}
 				add(
@@ -455,7 +489,7 @@ export function buildAuditSummary(
 					b,
 					kind,
 					score,
-					`yaw ${my >= 0 ? "+" : ""}${my.toFixed(0)}°, pitch ${mp >= 0 ? "+" : ""}${mp.toFixed(0)}° vs baseline`,
+					`yaw ${my >= 0 ? "+" : ""}${my.toFixed(0)}°, pitch ${mp >= 0 ? "+" : ""}${mp.toFixed(0)}° vs baseline; during ${speaking}`,
 				);
 			}
 			for (const [a, b] of runs(
@@ -478,6 +512,18 @@ export function buildAuditSummary(
 		const lipsyncResults = asArray(asRecord(audit.lipsync).results).map(
 			(item) => asRecord(item),
 		);
+		lipsyncTurns = lipsyncResults.length;
+		for (const row of lipsyncResults) {
+			const quality = String(row.quality ?? "").toUpperCase();
+			if (quality === "GOOD") {
+				lipsyncGood += 1;
+			} else if (quality === "FAIR") {
+				lipsyncFair += 1;
+			} else if (quality === "POOR") {
+				lipsyncPoor += 1;
+				poorLipsyncTurns.push(num(row.start_sec));
+			}
+		}
 		let poor: Record<string, unknown>[] = [];
 		for (const row of [...lipsyncResults, null]) {
 			if (row && row.quality === "POOR") {
@@ -553,32 +599,47 @@ export function buildAuditSummary(
 			value: `${turns.length} turns`,
 		},
 	];
-	if (Object.keys(totals).length > 0) {
+	const speech =
+		Object.keys(totals).length > 0
+			? {
+					agentSec: num(totals.agent),
+					applicantSec: num(totals.applicant),
+					backgroundSec: num(totals.background_speech),
+					noiseSec: num(totals.noise),
+				}
+			: undefined;
+	if (speech) {
 		glance.push({
-			label: "Speech (s)",
-			value: `agent ${num(totals.agent).toFixed(0)} · applicant ${num(totals.applicant).toFixed(0)} · background ${num(totals.background_speech).toFixed(0)} · noise ${num(totals.noise).toFixed(0)}`,
+			label: "Speech split",
+			value: `Agent ${speech.agentSec.toFixed(0)}s · Applicant ${speech.applicantSec.toFixed(0)}s · Background ${speech.backgroundSec.toFixed(0)}s · Noise ${speech.noiseSec.toFixed(0)}s`,
 		});
 	}
 	if (mode === "full") {
 		const hc = asRecord(audit.human_count);
 		if (typeof hc.max_humans === "number") {
+			const extraSec = extraPerson.reduce(
+				(sum, row) => sum + row.durationSec,
+				0,
+			);
 			glance.push({
 				label: "People in frame",
-				value: `max ${hc.max_humans}`,
+				value:
+					hc.max_humans > 1
+						? `Up to ${hc.max_humans} people. Extra person for ${extraSec.toFixed(0)}s across ${extraPerson.length} interval${extraPerson.length === 1 ? "" : "s"}`
+						: "Only the applicant was seen in frame",
 			});
 		}
 		const gaze = asRecord(audit.gaze);
 		if (typeof gaze.looking_away_ratio === "number") {
 			glance.push({
 				label: "Gaze away",
-				value: `${Math.round(gaze.looking_away_ratio * 100)}%`,
+				value: `${Math.round(gaze.looking_away_ratio * 100)}% away, ${gazeAway.length} sustained episode${gazeAway.length === 1 ? "" : "s"} of 3s or more`,
 			});
 		}
-		const lipsync = asArray(asRecord(audit.lipsync).results);
-		if (lipsync.length > 0) {
+		if (lipsyncTurns > 0) {
 			glance.push({
-				label: "Lipsync turns",
-				value: String(lipsync.length),
+				label: "Lip-sync",
+				value: `GOOD ${lipsyncGood} · FAIR ${lipsyncFair} · POOR ${lipsyncPoor}`,
 			});
 		}
 	}
@@ -604,6 +665,115 @@ export function buildAuditSummary(
 					? "No background-speech review moments"
 					: "No material review moments";
 
+	const disposition: PostProcessingAuditSummary["disposition"] =
+		highPriorityCount > 0
+			? "Negative"
+			: ranked.length > 0
+				? "Review"
+				: "Clear";
+
+	const highWindows = ranked
+		.filter((item) => item.score >= 5)
+		.slice(0, 3)
+		.map(
+			(item) =>
+				`${ts(item.a)} to ${ts(item.b)} (${item.phase}: ${flagSummary(item.items)})`,
+		);
+	const insightParts = [
+		disposition === "Negative"
+			? `The video audit disposition is Negative. ${highPriorityCount} window${highPriorityCount === 1 ? "" : "s"} need a person to confirm before this session can be accepted.`
+			: disposition === "Review"
+				? `The video audit found ${ranked.length} review moment${ranked.length === 1 ? "" : "s"} that a person should confirm.`
+				: "The video audit found no material review moments.",
+	];
+	if (highWindows.length > 0) {
+		insightParts.push(`Priority windows: ${highWindows.join("; ")}.`);
+	}
+	if (extraPerson.length > 0) {
+		const extraSec = extraPerson.reduce(
+			(sum, row) => sum + row.durationSec,
+			0,
+		);
+		insightParts.push(
+			`An extra person was in frame for ${extraSec.toFixed(0)}s across ${extraPerson.length} interval${extraPerson.length === 1 ? "" : "s"}.`,
+		);
+	}
+	if (speech && speech.backgroundSec >= 2) {
+		insightParts.push(
+			`Background voices accounted for ${speech.backgroundSec.toFixed(0)}s of the session audio.`,
+		);
+	}
+
+	const kpis: PostProcessingAuditKpi[] = [
+		{
+			kpi: "Review moments",
+			result: `${ranked.length} total, ${highPriorityCount} high priority`,
+			status:
+				highPriorityCount > 0
+					? "Review"
+					: ranked.length > 0
+						? "Watch"
+						: "Pass",
+		},
+	];
+	if (speech) {
+		kpis.push({
+			kpi: "Speech split",
+			result: `Agent ${speech.agentSec.toFixed(0)}s · Applicant ${speech.applicantSec.toFixed(0)}s · Background ${speech.backgroundSec.toFixed(0)}s · Noise ${speech.noiseSec.toFixed(0)}s`,
+			status: speech.backgroundSec >= 2 ? "Watch" : "Pass",
+		});
+	}
+	kpis.push({
+		kpi: "Transcript",
+		result: `${turns.length} turns`,
+		status: turns.length > 0 ? "Complete" : "Not run",
+	});
+	if (mode === "full") {
+		const hc = asRecord(audit.human_count);
+		const maxHumans =
+			typeof hc.max_humans === "number" ? hc.max_humans : null;
+		if (maxHumans != null) {
+			const extraSec = extraPerson.reduce(
+				(sum, row) => sum + row.durationSec,
+				0,
+			);
+			kpis.push({
+				kpi: "People in frame",
+				result:
+					maxHumans > 1
+						? `Only 1 person should be in frame. Up to ${maxHumans} were seen. Extra person for ${extraSec.toFixed(0)}s across ${extraPerson.length} intervals.`
+						: "Only 1 person was seen in frame.",
+				status: maxHumans > 1 ? "Review" : "Pass",
+			});
+		}
+		const gaze = asRecord(audit.gaze);
+		if (typeof gaze.looking_away_ratio === "number") {
+			kpis.push({
+				kpi: "Gaze away",
+				result: `${Math.round(gaze.looking_away_ratio * 100)}% away, ${gazeAway.length} sustained episode${gazeAway.length === 1 ? "" : "s"} of 3s or more.`,
+				status: gazeAway.length > 0 ? "Watch" : "Pass",
+			});
+		}
+		if (lipsyncTurns > 0) {
+			kpis.push({
+				kpi: "Lip-sync",
+				result: `GOOD ${lipsyncGood} · FAIR ${lipsyncFair} · POOR ${lipsyncPoor}.`,
+				status: lipsyncPoor >= 3 ? "Watch" : "Pass",
+			});
+		}
+	}
+
+	const phaseRows: PostProcessingAuditPhase[] = phases.map(
+		([name, start, end]) => ({
+			name: PHASE_LABEL[name] ?? name,
+			startSec: start,
+			endSec: end,
+			checks: LENIENT.has(name)
+				? "Relaxed: gaze, face-visible and lip-sync off; person and background on"
+				: "Strict: all checks on",
+		}),
+	);
+
 	return {
 		mode,
 		durationSec,
@@ -611,6 +781,23 @@ export function buildAuditSummary(
 		glance,
 		moments: summaryMoments,
 		highPriorityCount,
+		disposition,
+		insight: insightParts.join(" "),
+		kpis,
+		phases: phaseRows,
+		speech,
+		extraPerson: extraPerson.length > 0 ? extraPerson : undefined,
+		gazeAway: gazeAway.length > 0 ? gazeAway : undefined,
+		lipsync:
+			lipsyncTurns > 0
+				? {
+						turns: lipsyncTurns,
+						good: lipsyncGood,
+						fair: lipsyncFair,
+						poor: lipsyncPoor,
+						poorTurns: poorLipsyncTurns,
+					}
+				: undefined,
 	};
 }
 

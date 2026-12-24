@@ -46,35 +46,6 @@ export type PostProcessingUserResponseTimeResult = {
 	sampleCount?: number;
 };
 
-export type PostProcessingMultipleUsersEvent = {
-	occurredAt?: string | null;
-	detail?: string | null;
-};
-
-/** Multiple-users flag derived from proctoring `multiple_people` events. */
-export type PostProcessingMultipleUsersFlagResult = {
-	status: PostProcessingSectionStatus;
-	error?: string;
-	detected?: boolean;
-	eventCount?: number;
-	events?: PostProcessingMultipleUsersEvent[];
-};
-
-export type PostProcessingBackgroundAssistanceEvidence = {
-	startMs?: number | null;
-	detail: string;
-};
-
-/** Gemini video analysis for background / proxy assistance. */
-export type PostProcessingBackgroundAssistanceResult = {
-	status: PostProcessingSectionStatus;
-	error?: string;
-	detected?: boolean;
-	confidence?: number | null;
-	evidence?: PostProcessingBackgroundAssistanceEvidence[];
-	summary?: string;
-};
-
 export type PostProcessingAuditMoment = {
 	startSec: number;
 	endSec: number;
@@ -90,6 +61,35 @@ export type PostProcessingAuditGlance = {
 	value: string;
 };
 
+export type PostProcessingAuditKpi = {
+	kpi: string;
+	result: string;
+	status: string;
+};
+
+export type PostProcessingAuditPhase = {
+	name: string;
+	startSec: number;
+	endSec: number;
+	checks: string;
+};
+
+export type PostProcessingAuditInterval = {
+	startSec: number;
+	endSec: number;
+	durationSec: number;
+	label: string;
+	extra?: string;
+};
+
+export type PostProcessingAuditLipsync = {
+	turns: number;
+	good: number;
+	fair: number;
+	poor: number;
+	poorTurns: number[];
+};
+
 /** Local summary generated from a finished Cloud Run audit. */
 export type PostProcessingAuditSummary = {
 	mode: "audio" | "full";
@@ -98,6 +98,21 @@ export type PostProcessingAuditSummary = {
 	glance: PostProcessingAuditGlance[];
 	moments: PostProcessingAuditMoment[];
 	highPriorityCount: number;
+	disposition?: "Clear" | "Review" | "Negative";
+	insight?: string;
+	kpis?: PostProcessingAuditKpi[];
+	phases?: PostProcessingAuditPhase[];
+	speech?: {
+		agentSec: number;
+		applicantSec: number;
+		backgroundSec: number;
+		noiseSec: number;
+	};
+	extraPerson?: PostProcessingAuditInterval[];
+	gazeAway?: Array<
+		PostProcessingAuditInterval & { direction?: string; speaking?: string }
+	>;
+	lipsync?: PostProcessingAuditLipsync;
 };
 
 /** Compact pointer stored on post-processing; full stages live on SessionAudit. */
@@ -122,10 +137,6 @@ export type PostProcessingResult = {
 	faceMatching?: PostProcessingFaceMatchingResult;
 	/** Present when `post_processing.user_response_time` was enabled. */
 	userResponseTime?: PostProcessingUserResponseTimeResult;
-	/** Present when `post_processing.multiple_users_flag` was enabled. */
-	multipleUsersFlag?: PostProcessingMultipleUsersFlagResult;
-	/** Present when `post_processing.background_assistance_flag` was enabled. */
-	backgroundAssistance?: PostProcessingBackgroundAssistanceResult;
 	/** Present when `post_processing.audit.enabled` was enabled. */
 	sessionAudit?: PostProcessingSessionAuditResult;
 	reportFileId?: string;

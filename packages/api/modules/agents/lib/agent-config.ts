@@ -354,14 +354,6 @@ export const agentConfigSchema = z
 							.boolean()
 							.optional()
 							.default(false),
-						multiple_users_flag: z
-							.boolean()
-							.optional()
-							.default(false),
-						background_assistance_flag: z
-							.boolean()
-							.optional()
-							.default(false),
 						audit: z
 							.object({
 								enabled: z.boolean().optional().default(false),
@@ -380,7 +372,7 @@ export const agentConfigSchema = z
 								recordings: z
 									.boolean()
 									.optional()
-									.default(true),
+									.default(false),
 								user_responses: z
 									.boolean()
 									.optional()
@@ -388,7 +380,7 @@ export const agentConfigSchema = z
 								proctor_notes: z
 									.boolean()
 									.optional()
-									.default(false),
+									.default(true),
 							})
 							.optional(),
 						/** Legacy (pre-sections) prompts; mapped to presets on read. */

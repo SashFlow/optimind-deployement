@@ -101,11 +101,17 @@ function scoreVideoEgressJob(job: EgressJobLike): number {
 	const meta = asRecord(job.metadata);
 	const role = typeof meta.role === "string" ? meta.role : null;
 	const source = typeof meta.source === "string" ? meta.source : null;
+	if (
+		(job.type === "ROOM_COMPOSITE" || meta.kind === "room_composite") &&
+		source !== "track_merge"
+	) {
+		return 120;
+	}
 	if (source === "track_merge") {
-		return 100;
+		return 110;
 	}
 	if (job.type === "ROOM_COMPOSITE") {
-		return 90;
+		return 100;
 	}
 	if (role === "user_video") {
 		return 80;

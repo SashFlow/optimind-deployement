@@ -1,10 +1,8 @@
 export type {
 	Block,
 	PostProcessingAuditSummary,
-	PostProcessingBackgroundAssistanceResult,
 	PostProcessingConfig,
 	PostProcessingFaceMatchingResult,
-	PostProcessingMultipleUsersFlagResult,
 	PostProcessingResult,
 	PostProcessingSection,
 	PostProcessingSectionResult,

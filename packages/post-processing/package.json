@@ -8,6 +8,14 @@
 		".": {
 			"types": "./index.ts",
 			"default": "./index.ts"
+		},
+		"./gemini": {
+			"types": "./src/gemini.ts",
+			"default": "./src/gemini.ts"
+		},
+		"./download": {
+			"types": "./src/download.ts",
+			"default": "./src/download.ts"
 		}
 	},
 	"scripts": {

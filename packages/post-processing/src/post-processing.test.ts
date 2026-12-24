@@ -19,7 +19,6 @@ import {
 } from "@repo/utils";
 import { LEGACY_DEFAULT_PROMPTS } from "@repo/utils/lib/post-processing/legacy";
 import { buildAuditSummary } from "./audit-summary";
-import { computeMultipleUsersFlag } from "./multiple-users-flag";
 import { buildPostProcessingPdf } from "./report-pdf";
 import { computeUserResponseTime } from "./user-response-time";
 
@@ -138,26 +137,18 @@ assert(
 );
 assert(custom.sections[1]?.enabled === false, "enabled flag is kept");
 assert(
-	custom.appendices.transcript === false && custom.appendices.recordings,
-	"appendices default to on",
+	custom.appendices.transcript === false && !custom.appendices.recordings,
+	"appendices keep transcript off when disabled and omit recordings",
 );
 assert(custom.face_matching === false, "face matching defaults off");
 assert(custom.liveness.enabled === false, "missing liveness stays off");
 assert(custom.vitals.enabled === false, "missing vitals stays off");
 assert(custom.user_response_time === false, "user response time defaults off");
-assert(
-	custom.multiple_users_flag === false,
-	"multiple users flag defaults off",
-);
-assert(
-	custom.background_assistance_flag === false,
-	"background assistance defaults off",
-);
 assert(custom.audit.enabled === false, "audit defaults off");
 assert(custom.audit.mode === "audio", "audit mode defaults to audio");
 assert(
-	custom.appendices.proctor_notes === false,
-	"proctor notes appendix defaults off",
+	custom.appendices.proctor_notes === true,
+	"proctor notes appendix defaults on",
 );
 assert(
 	resolvePostProcessingConfig({
@@ -170,18 +161,11 @@ assert(
 const signalsOn = resolvePostProcessingConfig({
 	enabled: true,
 	user_response_time: true,
-	multiple_users_flag: true,
-	background_assistance_flag: true,
 	audit: { enabled: true, mode: "full" },
 	appendices: { proctor_notes: true },
 	sections: [],
 });
 assert(signalsOn.user_response_time, "user response time can be enabled");
-assert(signalsOn.multiple_users_flag, "multiple users flag can be enabled");
-assert(
-	signalsOn.background_assistance_flag,
-	"background assistance can be enabled",
-);
 assert(signalsOn.audit.enabled, "audit can be enabled");
 assert(signalsOn.audit.mode === "full", "audit mode can be set to full");
 assert(signalsOn.appendices.proctor_notes, "proctor notes can be enabled");
@@ -247,48 +231,6 @@ assert(
 	"user-only transcript skips response time",
 );
 
-/* Multiple users flag ------------------------------------------------------ */
-
-const clearUsers = computeMultipleUsersFlag({
-	events: [
-		{
-			eventType: "proctoring.gaze_away",
-			occurredAt: "2026-01-01T00:00:00.000Z",
-			payload: { action: "silent", details: { message: "looking away" } },
-		},
-	],
-});
-assert(clearUsers.status === "completed", "multiple users evaluates");
-assert(clearUsers.detected === false, "gaze_away alone stays clear");
-assert(clearUsers.eventCount === 0, "no multiple_people events counted");
-
-const flaggedUsers = computeMultipleUsersFlag({
-	events: [
-		{
-			eventType: "multiple_people",
-			occurredAt: "2026-01-01T00:00:10.000Z",
-			payload: {
-				action: "say",
-				state: "active",
-				details: { faceCount: 2 },
-			},
-		},
-		{
-			eventType: "proctoring.multiple_people",
-			occurredAt: "2026-01-01T00:00:20.000Z",
-			payload: {
-				action: "silent",
-				details: { message: "second person" },
-			},
-		},
-	],
-});
-assert(flaggedUsers.detected === true, "multiple_people flags the session");
-assert(flaggedUsers.eventCount === 2, "both event type forms count");
-assert(
-	flaggedUsers.events?.[1]?.detail === "second person",
-	"event detail is preserved",
-);
 assert(
 	resolvePostProcessingConfig({ enabled: true, sections: [] }).sections
 		.length === 0,
@@ -313,11 +255,9 @@ assert(
 );
 assert(
 	!defaults.user_response_time &&
-		!defaults.multiple_users_flag &&
-		!defaults.background_assistance_flag &&
 		!defaults.audit.enabled &&
 		defaults.audit.mode === "audio" &&
-		!defaults.appendices.proctor_notes,
+		defaults.appendices.proctor_notes,
 	"session signal toggles default off",
 );
 assert(
@@ -473,30 +413,126 @@ const result: PostProcessingResult = {
 		matchCount: 1,
 		unmatchedCount: 0,
 	},
+	userResponseTime: {
+		status: "completed",
+		avgMs: 2400,
+		fastestMs: 1200,
+		slowestMs: 4100,
+		sampleCount: 4,
+	},
 	sessionAudit: {
 		status: "completed",
-		mode: "audio",
+		mode: "full",
 		auditId: "audit_test",
 		summary: {
-			mode: "audio",
+			mode: "full",
 			durationSec: 40,
 			headline: "1 review moment",
+			disposition: "Review",
+			insight:
+				"The video audit found 1 review moment that a person should confirm. Background voices accounted for 4s of the session audio.",
 			glance: [
 				{ label: "Review moments", value: "1 (0 high-priority)" },
-				{ label: "Transcript", value: "1 turns" },
+				{ label: "Transcript", value: "4 turns" },
 			],
+			kpis: [
+				{
+					kpi: "Review moments",
+					result: "1 total, 0 high priority",
+					status: "Watch",
+				},
+				{
+					kpi: "Speech split",
+					result: "Agent 12s · Applicant 10s · Background 4s · Noise 1s",
+					status: "Watch",
+				},
+				{
+					kpi: "People in frame",
+					result: "Only 1 person was seen in frame.",
+					status: "Pass",
+				},
+			],
+			phases: [
+				{
+					name: "Intro",
+					startSec: 0,
+					endSec: 8,
+					checks: "Strict: all checks on",
+				},
+				{
+					name: "Q&A / closing",
+					startSec: 8,
+					endSec: 40,
+					checks: "Strict: all checks on",
+				},
+			],
+			speech: {
+				agentSec: 12,
+				applicantSec: 10,
+				backgroundSec: 4,
+				noiseSec: 1,
+			},
+			gazeAway: [
+				{
+					startSec: 18,
+					endSec: 22,
+					durationSec: 4,
+					label: "down",
+					direction: "down",
+					speaking: "agent",
+				},
+			],
+			lipsync: {
+				turns: 3,
+				good: 2,
+				fair: 1,
+				poor: 0,
+				poorTurns: [],
+			},
 			moments: [
 				{
 					startSec: 8,
 					endSec: 12,
+					phase: "Q&A / closing",
 					score: 3,
 					flags: "Background speech",
+					speaking: "background_speech",
+					context: 'Agent: "कृपया अपना नाम बताएं"',
 				},
 			],
 			highPriorityCount: 0,
 		},
 	},
 	sections: [
+		{
+			id: "face_liveness",
+			title: "Face liveness",
+			status: "completed",
+			blocks: [
+				{ type: "badge", text: "LIVE", tone: "good" },
+				{
+					type: "callout",
+					text: "The applicant blinked and turned on request. No replay artefacts were visible.",
+					tone: "good",
+				},
+			],
+			missingVariables: [],
+		},
+		{
+			id: "body_assessment",
+			title: "Body assessment",
+			status: "completed",
+			blocks: [
+				{
+					type: "key_value",
+					pairs: [
+						{ label: "Heart rate", value: "74 bpm" },
+						{ label: "BMI", value: "23.7" },
+					],
+				},
+			],
+			missingVariables: [],
+		},
 		{
 			id: "all",
 			title: "Every block type",
@@ -534,6 +570,20 @@ async function pdfSmokeTest() {
 		images: new Map([
 			["face_image", { label: "Face image", bytes: PIXEL }],
 		]),
+		livenessOn: true,
+		vitalsOn: true,
+		channel: "Web",
+		endUserEmail: "asha@example.com",
+		proctoringEvents: [
+			{
+				eventType: "proctoring.gaze_away",
+				occurredAt: new Date("2026-01-01T10:02:00Z"),
+				payload: {
+					action: "warn",
+					details: { message: "Applicant looked away from the camera." },
+				},
+			},
+		],
 		userResponses: [
 			{ question: "Is this you?", answer: "Yes" },
 			{
@@ -557,7 +607,6 @@ async function pdfSmokeTest() {
 				sequence: 3,
 			},
 		],
-		egressEntries: [],
 	});
 	assert(pdf.subarray(0, 5).toString() === "%PDF-", "output is a PDF");
 	const pageCount = (pdf.toString("latin1").match(/\/Type \/Page\b/g) ?? [])

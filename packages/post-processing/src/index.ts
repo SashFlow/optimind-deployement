@@ -6,18 +6,18 @@ import {
 	extractVariableNames,
 	isSectionedPostProcessingResult,
 	normalizeBlocks,
+	type PostProcessingConfig,
 	replaceVariableTokens,
 	resolvePostProcessingConfig,
 	sectionsWithManagedProviders,
-	type PostProcessingConfig,
 } from "@repo/utils";
-import { runBackgroundAssistance } from "./background-assistance";
-import { runSessionAudit } from "./session-audit";
+import { buildAuditSummary } from "./audit-summary";
 import { uploadEndUserBytes } from "./end-user-upload";
 import { runFaceMatching } from "./face-matching";
 import { generateJsonFromMedia, hasGeminiApiKey } from "./gemini";
-import { computeMultipleUsersFlag } from "./multiple-users-flag";
+import { rebuildAuditSummary } from "./report-context";
 import { buildPostProcessingPdf, type ReportImage } from "./report-pdf";
+import { runSessionAudit } from "./session-audit";
 import type {
 	MediaPart,
 	PostProcessingResult,
@@ -26,7 +26,6 @@ import type {
 } from "./types";
 import { computeUserResponseTime } from "./user-response-time";
 import {
-	buildEgressEntries,
 	buildTranscriptSegments,
 	createVariableResolver,
 	type ResolvedVariable,
@@ -159,7 +158,7 @@ function buildSectionPrompt(
 			// Avoid "user video/audio not available" noise when the merged
 			// session recording is already attached and covers those tracks.
 			if (recordingAvailable && RECORDING_COVERED_TRACKS.has(name)) {
-				return `[included in session recording]`;
+				return "[included in session recording]";
 			}
 			return `[${name}: not available]`;
 		}
@@ -186,6 +185,8 @@ function buildSectionPrompt(
 			? `Attached media, in order: ${attached.join(", ")}.`
 			: "No media is attached.",
 		`Images you may embed: ${embeddable.length > 0 ? embeddable.join(", ") : "none"}.`,
+		"",
+		"Write a structured underwriting review. Lead with the result, then the supporting facts. Keep each callout to one or two sentences a reviewer can act on.",
 		"",
 		BLOCKS_PROMPT_GUIDE,
 	].join("\n");
@@ -334,15 +335,9 @@ export async function runPostProcessing(
 	const hasSections = sections.length > 0;
 	const hasFaceMatching = config.face_matching;
 	const hasUserResponseTime = config.user_response_time;
-	const hasMultipleUsersFlag = config.multiple_users_flag;
-	const hasBackgroundAssistance = config.background_assistance_flag;
 	const hasAudit = config.audit.enabled;
 	const hasDedicatedAnalysis =
-		hasFaceMatching ||
-		hasUserResponseTime ||
-		hasMultipleUsersFlag ||
-		hasBackgroundAssistance ||
-		hasAudit;
+		hasFaceMatching || hasUserResponseTime || hasAudit;
 
 	if (!hasSections && !hasDedicatedAnalysis) {
 		await persistResult(sessionId, metadata, {
@@ -396,17 +391,6 @@ export async function runPostProcessing(
 			);
 			faceNeedsRetry = idReady && faceReady;
 		}
-		let backgroundNeedsRetry = false;
-		if (
-			hasBackgroundAssistance &&
-			isSectionedPostProcessingResult(existing) &&
-			existing.backgroundAssistance?.status === "skipped"
-		) {
-			backgroundNeedsRetry = Boolean(
-				(await resolver.resolve("recording"))?.available ||
-					(await resolver.resolve("user_video"))?.available,
-			);
-		}
 		let responseTimeNeedsRetry = false;
 		if (
 			hasUserResponseTime &&
@@ -449,7 +433,6 @@ export async function runPostProcessing(
 		if (
 			!nowAvailable &&
 			!faceNeedsRetry &&
-			!backgroundNeedsRetry &&
 			!responseTimeNeedsRetry &&
 			!auditNeedsRetry
 		) {
@@ -486,12 +469,6 @@ export async function runPostProcessing(
 			: undefined,
 		userResponseTime: isSectionedPostProcessingResult(existing)
 			? existing.userResponseTime
-			: undefined,
-		multipleUsersFlag: isSectionedPostProcessingResult(existing)
-			? existing.multipleUsersFlag
-			: undefined,
-		backgroundAssistance: isSectionedPostProcessingResult(existing)
-			? existing.backgroundAssistance
 			: undefined,
 		sessionAudit: isSectionedPostProcessingResult(existing)
 			? existing.sessionAudit
@@ -574,22 +551,6 @@ export async function runPostProcessing(
 			result.userResponseTime = undefined;
 		}
 
-		if (hasMultipleUsersFlag) {
-			result.multipleUsersFlag = computeMultipleUsersFlag(latest);
-		} else {
-			result.multipleUsersFlag = undefined;
-		}
-
-		if (hasBackgroundAssistance) {
-			result.backgroundAssistance = await runBackgroundAssistance({
-				sessionId,
-				model: config.model,
-				resolver,
-			});
-		} else {
-			result.backgroundAssistance = undefined;
-		}
-
 		if (hasAudit) {
 			result.sessionAudit = await runSessionAudit({
 				session: latest,
@@ -600,6 +561,9 @@ export async function runPostProcessing(
 			result.sessionAudit = undefined;
 		}
 
+		const afterAudit = (await getAgentSessionById(sessionId)) ?? latest;
+		resolver.refresh(afterAudit);
+
 		result.sections = sectionResults;
 		result.completedAt = new Date().toISOString();
 
@@ -609,8 +573,6 @@ export async function runPostProcessing(
 		const dedicatedStatuses = [
 			result.faceMatching?.status,
 			result.userResponseTime?.status,
-			result.multipleUsersFlag?.status,
-			result.backgroundAssistance?.status,
 			result.sessionAudit?.status,
 		];
 		const dedicatedRan = dedicatedStatuses.some(analysisRan);
@@ -631,8 +593,6 @@ export async function runPostProcessing(
 			result.error =
 				result.faceMatching?.error ??
 				result.userResponseTime?.error ??
-				result.multipleUsersFlag?.error ??
-				result.backgroundAssistance?.error ??
 				result.sessionAudit?.error ??
 				"None of the outputs referenced by the sections were available for this session.";
 		} else if (
@@ -645,7 +605,6 @@ export async function runPostProcessing(
 			result.error =
 				ranSections[0]?.error ??
 				result.faceMatching?.error ??
-				result.backgroundAssistance?.error ??
 				result.sessionAudit?.error ??
 				"All sections failed.";
 		} else if (
@@ -657,7 +616,6 @@ export async function runPostProcessing(
 			result.status = "failed";
 			result.error =
 				result.faceMatching?.error ??
-				result.backgroundAssistance?.error ??
 				result.sessionAudit?.error ??
 				"Dedicated post-processing analysis failed.";
 		} else {
@@ -665,19 +623,54 @@ export async function runPostProcessing(
 		}
 
 		if (result.status === "completed") {
+			const events = await db.sessionEvent.findMany({
+				where: { sessionId },
+				orderBy: { sequence: "asc" },
+			});
+			const auditRow = afterAudit.sessionAudit;
+			const rebuiltSummary =
+				result.sessionAudit?.status === "completed"
+					? rebuildAuditSummary(
+							result.sessionAudit.summary,
+							auditRow
+								? {
+										transcript: auditRow.transcript,
+										attribution: auditRow.attribution,
+										humanCount: auditRow.humanCount,
+										lipsync: auditRow.lipsync,
+										gaze: auditRow.gaze,
+										durationSec: auditRow.durationSec,
+									}
+								: null,
+							result.sessionAudit.mode ?? config.audit.mode,
+							buildAuditSummary,
+						)
+					: result.sessionAudit?.summary;
+			if (result.sessionAudit && rebuiltSummary) {
+				result.sessionAudit = {
+					...result.sessionAudit,
+					summary: rebuiltSummary,
+				};
+			}
 			const pdf = await buildPostProcessingPdf({
 				sessionId: session.id,
 				agentName: session.agent?.name,
 				endUserName: session.endUser?.name,
+				endUserEmail: session.endUser?.email,
+				endUserIdentity: session.endUser?.identity,
+				channel: session.channel,
 				startedAt: session.startedAt,
-				endedAt: latest.endedAt ?? session.endedAt,
+				endedAt: afterAudit.endedAt ?? session.endedAt,
+				metadata: afterAudit.metadata ?? session.metadata,
 				result,
 				images: reportImages,
+				livenessOn: config.liveness.enabled,
+				vitalsOn: config.vitals.enabled,
+				auditSummary: rebuiltSummary,
 				appendices: config.appendices,
 				userResponses: await resolver.getUserResponses(),
-				transcriptSegments: buildTranscriptSegments(latest),
-				egressEntries: buildEgressEntries(latest.egressJobs ?? []),
-				proctoringEvents: latest.events ?? [],
+				transcriptSegments: buildTranscriptSegments(afterAudit),
+				proctoringEvents: events,
 			});
 			const reportFile = await uploadEndUserBytes({
 				session: {

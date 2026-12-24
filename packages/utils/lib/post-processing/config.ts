@@ -124,14 +124,6 @@ export type PostProcessingConfig = {
 	 */
 	user_response_time: boolean;
 	/**
-	 * Flag multiple users from live proctoring `multiple_people` warnings.
-	 */
-	multiple_users_flag: boolean;
-	/**
-	 * Gemini video analysis for off-camera / proxy coaching assistance.
-	 */
-	background_assistance_flag: boolean;
-	/**
 	 * Cloud Run session audit. Mode is chosen on the config screen only
 	 * (`audio` or `full`); the worker does not infer it from the call.
 	 */
@@ -186,17 +178,15 @@ export function createDefaultPostProcessingConfig(): PostProcessingConfig {
 			provider: DEFAULT_VITALS_PROVIDER,
 		},
 		user_response_time: false,
-		multiple_users_flag: false,
-		background_assistance_flag: false,
 		audit: {
 			enabled: false,
 			mode: DEFAULT_AUDIT_MODE,
 		},
 		appendices: {
 			transcript: true,
-			recordings: true,
+			recordings: false,
 			user_responses: true,
-			proctor_notes: false,
+			proctor_notes: true,
 		},
 	};
 }
@@ -431,14 +421,12 @@ export function resolvePostProcessingConfig(
 		liveness,
 		vitals,
 		user_response_time: source.user_response_time === true,
-		multiple_users_flag: source.multiple_users_flag === true,
-		background_assistance_flag: source.background_assistance_flag === true,
 		audit: normalizeAuditConfig(source.audit),
 		appendices: {
 			transcript: appendicesRaw.transcript !== false,
-			recordings: appendicesRaw.recordings !== false,
+			recordings: false,
 			user_responses: appendicesRaw.user_responses !== false,
-			proctor_notes: appendicesRaw.proctor_notes === true,
+			proctor_notes: appendicesRaw.proctor_notes !== false,
 		},
 	};
 }

@@ -32,8 +32,12 @@ function auditModeEnum(mode: PostProcessingAuditMode) {
 	return mode === "full" ? ("FULL" as const) : ("AUDIO" as const);
 }
 
+const DEFAULT_VIDEO_AUDIT_API_URL =
+	"https://video-audit-api-lcpdnpcrxa-as.a.run.app";
+
 function apiUrl() {
-	return process.env.VIDEO_AUDIT_API_URL?.trim().replace(/\/+$/, "") ?? "";
+	const configured = process.env.VIDEO_AUDIT_API_URL?.trim();
+	return (configured || DEFAULT_VIDEO_AUDIT_API_URL).replace(/\/+$/, "");
 }
 
 function requestIdFor(sessionId: string, force?: boolean) {
@@ -56,19 +60,40 @@ function chatHistoryFromSession(session: PostProcessingSession) {
 	return null;
 }
 
+function isNativeRoomComposite(job: EgressJobLike) {
+	const meta = asRecord(job.metadata);
+	return (
+		(job.type === "ROOM_COMPOSITE" || meta.kind === "room_composite") &&
+		meta.source !== "track_merge"
+	);
+}
+
+function isCompositeRecording(job: EgressJobLike) {
+	const meta = asRecord(job.metadata);
+	return (
+		isNativeRoomComposite(job) ||
+		meta.source === "track_merge" ||
+		job.type === "ROOM_COMPOSITE" ||
+		meta.kind === "room_composite"
+	);
+}
+
 function scoreVideoJob(job: EgressJobLike): number {
 	if (job.status !== "COMPLETE" || isEgressAudioOnly(job)) {
 		return -1;
 	}
 	const meta = asRecord(job.metadata);
+	if (isNativeRoomComposite(job)) {
+		return 120;
+	}
 	if (meta.source === "track_merge") {
+		return 110;
+	}
+	if (job.type === "ROOM_COMPOSITE" || meta.kind === "room_composite") {
 		return 100;
 	}
-	if (job.type === "ROOM_COMPOSITE") {
-		return 90;
-	}
 	if (meta.role === "user_video") {
-		return 80;
+		return 40;
 	}
 	return 10;
 }
@@ -78,17 +103,20 @@ function scoreAudioJob(job: EgressJobLike): number {
 		return -1;
 	}
 	const meta = asRecord(job.metadata);
+	if (isNativeRoomComposite(job)) {
+		return 120;
+	}
 	if (meta.source === "track_merge") {
-		return 100;
+		return 110;
 	}
 	if (job.type === "ROOM_COMPOSITE" || meta.kind === "room_composite") {
-		return 90;
+		return 100;
 	}
 	if (meta.role === "user_audio") {
-		return 80;
+		return 40;
 	}
 	if (isEgressAudioOnly(job)) {
-		return 70;
+		return 30;
 	}
 	return 10;
 }
@@ -104,7 +132,7 @@ function pickRecordingJob(
 		}))
 		.filter((row) => row.score >= 0)
 		.sort((a, b) => b.score - a.score);
-	return scored[0]?.job ?? null;
+	return scored.find((row) => isCompositeRecording(row.job))?.job ?? null;
 }
 
 function nsToUnixSec(value: string | number): number | null {
@@ -147,13 +175,11 @@ function transcriptOffsetSec(
 
 async function fetchIdToken(audience: string): Promise<string> {
 	const json = loadGcpServiceAccountJson();
-	if (!json) {
-		throw new Error(
-			"GCP_SERVICE_ACCOUNT_JSON is required to queue session audits.",
-		);
-	}
-	const credentials = JSON.parse(json) as Record<string, unknown>;
-	const auth = new GoogleAuth({ credentials });
+	const auth = json
+		? new GoogleAuth({
+				credentials: JSON.parse(json) as Record<string, unknown>,
+			})
+		: new GoogleAuth();
 	const client = await auth.getIdTokenClient(audience);
 	const token = await client.idTokenProvider.fetchIdToken(audience);
 	if (!token) {
@@ -260,26 +286,14 @@ export async function runSessionAudit(args: {
 	}
 
 	const url = apiUrl();
-	if (!url) {
-		const error = "VIDEO_AUDIT_API_URL is not configured.";
-		await persistBreakdown({
-			session,
-			mode,
-			status: "FAILED",
-			error,
-		});
-		return { status: "failed", mode, error };
-	}
-	if (!loadGcpServiceAccountJson()) {
-		const error =
-			"GCP_SERVICE_ACCOUNT_JSON is required to queue session audits.";
-		await persistBreakdown({
-			session,
-			mode,
-			status: "FAILED",
-			error,
-		});
-		return { status: "failed", mode, error };
+	if (
+		!loadGcpServiceAccountJson() &&
+		!process.env.GOOGLE_APPLICATION_CREDENTIALS
+	) {
+		logger.warn(
+			"Session audit will try application default credentials for Cloud Run",
+			{ sessionId: session.id },
+		);
 	}
 
 	const chatHistory = chatHistoryFromSession(session);
@@ -298,8 +312,8 @@ export async function runSessionAudit(args: {
 	if (!job) {
 		const error =
 			mode === "full"
-				? "Full audit requires a completed video recording."
-				: "No completed session recording is available for audio audit.";
+				? "Full audit requires a completed composite video recording."
+				: "No completed composite recording is available for audio audit.";
 		await persistBreakdown({
 			session,
 			mode,

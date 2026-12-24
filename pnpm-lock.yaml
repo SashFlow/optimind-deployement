@@ -410,6 +410,9 @@ importers:
       '@repo/post-processing':
         specifier: workspace:*
         version: link:../../packages/post-processing
+      '@repo/utils':
+        specifier: workspace:*
+        version: link:../../packages/utils
       bullmq:
         specifier: ^5.58.5
         version: 5.81.5

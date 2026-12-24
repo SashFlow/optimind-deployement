@@ -8,9 +8,11 @@ import {
 	downloadSessionRecording,
 	runPostProcessing,
 } from "@repo/post-processing";
+import { resolvePostProcessingConfig } from "@repo/utils";
 
 const OPEN_EGRESS = new Set(["STARTING", "ACTIVE", "ENDING"]);
 const MEDIA_WAIT_ATTEMPTS = 10;
+const COMPOSITE_WAIT_ATTEMPTS = 40;
 const MEDIA_WAIT_DELAY_MS = 3_000;
 
 function sleep(ms: number) {
@@ -23,7 +25,28 @@ function sleep(ms: number) {
  * finalizing uploads; without this the report marks video/audio unavailable.
  */
 async function prepareEgressMedia(sessionId: string): Promise<void> {
-	for (let attempt = 1; attempt <= MEDIA_WAIT_ATTEMPTS; attempt++) {
+	const sessionForWait = await getAgentSessionById(sessionId);
+	const waitSnapshot =
+		sessionForWait?.configSnapshot &&
+		typeof sessionForWait.configSnapshot === "object" &&
+		!Array.isArray(sessionForWait.configSnapshot)
+			? (sessionForWait.configSnapshot as Record<string, unknown>)
+			: {};
+	const waitModalities =
+		waitSnapshot.session_modalities &&
+		typeof waitSnapshot.session_modalities === "object" &&
+		!Array.isArray(waitSnapshot.session_modalities)
+			? (waitSnapshot.session_modalities as Record<string, unknown>)
+			: {};
+	const waitAudit = resolvePostProcessingConfig(
+		waitModalities.post_processing,
+	).audit;
+	const maxAttempts =
+		waitAudit.enabled && waitAudit.mode === "full"
+			? COMPOSITE_WAIT_ATTEMPTS
+			: MEDIA_WAIT_ATTEMPTS;
+
+	for (let attempt = 1; attempt <= maxAttempts; attempt++) {
 		const session = await getAgentSessionById(sessionId);
 		if (!session) {
 			return;
@@ -36,13 +59,54 @@ async function prepareEgressMedia(sessionId: string): Promise<void> {
 
 		const latest = (await getAgentSessionById(sessionId)) ?? afterReconcile;
 		const jobs = latest.egressJobs ?? [];
+		const snapshot =
+			latest.configSnapshot &&
+			typeof latest.configSnapshot === "object" &&
+			!Array.isArray(latest.configSnapshot)
+				? (latest.configSnapshot as Record<string, unknown>)
+				: {};
+		const modalities =
+			snapshot.session_modalities &&
+			typeof snapshot.session_modalities === "object" &&
+			!Array.isArray(snapshot.session_modalities)
+				? (snapshot.session_modalities as Record<string, unknown>)
+				: {};
+		const audit = resolvePostProcessingConfig(
+			modalities.post_processing,
+		).audit;
 
 		if (!latest.recordingEnabled && jobs.length === 0) {
 			return;
 		}
 
 		const recording = await downloadSessionRecording(jobs);
-		if (recording?.bytes.byteLength) {
+		const compositeReady = jobs.some((job) => {
+			if (job.status !== "COMPLETE") {
+				return false;
+			}
+			const meta =
+				job.metadata &&
+				typeof job.metadata === "object" &&
+				!Array.isArray(job.metadata)
+					? (job.metadata as Record<string, unknown>)
+					: {};
+			return (
+				job.type === "ROOM_COMPOSITE" ||
+				meta.kind === "room_composite" ||
+				meta.source === "track_merge"
+			);
+		});
+		if (audit.enabled && audit.mode === "full") {
+			if (recording?.bytes.byteLength && compositeReady) {
+				logger.info("Post-processing media ready", {
+					sessionId,
+					attempt,
+					kind: "composite",
+					bytes: recording.bytes.byteLength,
+				});
+				return;
+			}
+		} else if (recording?.bytes.byteLength) {
 			logger.info("Post-processing media ready", {
 				sessionId,
 				attempt,
@@ -52,19 +116,21 @@ async function prepareEgressMedia(sessionId: string): Promise<void> {
 			return;
 		}
 
-		const tracks = await downloadSessionMediaTracks(jobs);
-		if (
-			tracks.userVideo?.bytes.byteLength ||
-			tracks.userAudio?.bytes.byteLength ||
-			tracks.agentAudio?.bytes.byteLength
-		) {
-			logger.info("Post-processing media ready", {
-				sessionId,
-				attempt,
-				kind: "tracks",
-				labels: tracks.partLabels,
-			});
-			return;
+		if (!(audit.enabled && audit.mode === "full")) {
+			const tracks = await downloadSessionMediaTracks(jobs);
+			if (
+				tracks.userVideo?.bytes.byteLength ||
+				tracks.userAudio?.bytes.byteLength ||
+				tracks.agentAudio?.bytes.byteLength
+			) {
+				logger.info("Post-processing media ready", {
+					sessionId,
+					attempt,
+					kind: "tracks",
+					labels: tracks.partLabels,
+				});
+				return;
+			}
 		}
 
 		const hasOpen = jobs.some((job) => OPEN_EGRESS.has(job.status));
@@ -81,7 +147,7 @@ async function prepareEgressMedia(sessionId: string): Promise<void> {
 			return;
 		}
 
-		if (attempt === MEDIA_WAIT_ATTEMPTS) {
+		if (attempt === maxAttempts) {
 			logger.warn("Post-processing media still unavailable after wait", {
 				sessionId,
 				attempt,
