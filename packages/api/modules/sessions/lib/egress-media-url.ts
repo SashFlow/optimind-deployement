@@ -296,7 +296,19 @@ async function objectExists(
 			}),
 		);
 		return true;
-	} catch {
+	} catch (error) {
+		// A missing object is expected while probing; anything else (bad
+		// credentials, denied access, wrong endpoint) needs to be visible.
+		const status = (error as { $metadata?: { httpStatusCode?: number } })
+			.$metadata?.httpStatusCode;
+		if (status !== 404) {
+			logger.warn("Failed to check egress object in storage", {
+				bucket,
+				key,
+				status,
+				error,
+			});
+		}
 		return false;
 	}
 }
@@ -393,6 +405,13 @@ export async function resolveEgressPlayableUrl(
 ): Promise<string | null> {
 	const objectRef = await resolveEgressObjectRef(job);
 	const client = objectRef ? createRecordingsS3Client() : null;
+
+	if (objectRef && !client) {
+		logger.warn(
+			"Recordings storage is not configured; set GCP_ACCESS_KEY, GCP_SECRET_KEY and GCP_BUCKET_RECORDINGS",
+			{ bucket: objectRef.bucket, key: objectRef.key },
+		);
+	}
 
 	if (objectRef && client) {
 		const contentType = inferEgressContentType(job, objectRef.key);
