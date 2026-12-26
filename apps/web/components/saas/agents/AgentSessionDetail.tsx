@@ -84,6 +84,11 @@ function isHttpUrl(url: string) {
 	return /^https?:\/\//i.test(url);
 }
 
+function isPlayableMediaUrl(url: string) {
+	// Dashboard recordings are served same-origin so COEP pages can embed them.
+	return isHttpUrl(url) || url.startsWith("/api/session-recordings/");
+}
+
 function isAudioUrl(url: string) {
 	return /\.(mp3|wav|m4a|aac|ogg|flac)(\?|#|$)/i.test(url);
 }
@@ -166,7 +171,7 @@ function pickPlayableUrl(job: {
 	fileUrl?: string | null;
 	outputUrls?: string[] | null;
 }) {
-	if (job.playableUrl && isHttpUrl(job.playableUrl)) {
+	if (job.playableUrl && isPlayableMediaUrl(job.playableUrl)) {
 		return job.playableUrl;
 	}
 	const candidates = [job.fileUrl, ...(job.outputUrls ?? [])].filter(
