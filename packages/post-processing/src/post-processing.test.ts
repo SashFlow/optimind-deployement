@@ -580,7 +580,9 @@ async function pdfSmokeTest() {
 				occurredAt: new Date("2026-01-01T10:02:00Z"),
 				payload: {
 					action: "warn",
-					details: { message: "Applicant looked away from the camera." },
+					details: {
+						message: "Applicant looked away from the camera.",
+					},
 				},
 			},
 		],

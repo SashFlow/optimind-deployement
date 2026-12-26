@@ -7,6 +7,7 @@ import { getSignedUrl as getS3SignedUrl } from "@aws-sdk/s3-request-presigner";
 import { logger } from "@repo/logs";
 import { getObjectStorageConfig } from "../../env";
 import type {
+	GetObjectHandler,
 	GetSignedUploadUrlHandler,
 	GetSignedUrlHander,
 	UploadObjectHandler,
@@ -82,6 +83,47 @@ export const getSignedUrl: GetSignedUrlHander = async (
 	} catch (e) {
 		logger.error(e);
 		throw new Error("Could not get signed url");
+	}
+};
+
+function toWebStream(body: unknown): ReadableStream<Uint8Array> | null {
+	if (!body) {
+		return null;
+	}
+	if (body instanceof ReadableStream) {
+		return body;
+	}
+	const maybe = body as {
+		transformToWebStream?: () => ReadableStream<Uint8Array>;
+	};
+	if (typeof maybe.transformToWebStream === "function") {
+		return maybe.transformToWebStream();
+	}
+	return null;
+}
+
+export const getObject: GetObjectHandler = async (path, { bucket, range }) => {
+	const client = getS3Client();
+	try {
+		const result = await client.send(
+			new GetObjectCommand({
+				Bucket: bucket,
+				Key: path,
+				...(range ? { Range: range } : {}),
+			}),
+		);
+		return {
+			body: toWebStream(result.Body),
+			contentType: result.ContentType,
+			contentLength: result.ContentLength,
+			contentRange: result.ContentRange,
+			acceptRanges: result.AcceptRanges ?? "bytes",
+			etag: result.ETag,
+			status: result.ContentRange ? 206 : 200,
+		};
+	} catch (e) {
+		logger.error(e);
+		throw e;
 	}
 };
 

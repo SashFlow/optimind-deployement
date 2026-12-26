@@ -1,16 +1,38 @@
 import { config } from "@repo/config";
-import { getKnowledgeBucketName, getSignedUrl } from "@repo/storage";
-import { NextResponse } from "next/server";
+import { getKnowledgeBucketName, getObject } from "@repo/storage";
+import { storageObjectResponse } from "@/lib/dashboard-media";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+function isAllowedObjectKey(filePath: string) {
+	if (
+		!filePath ||
+		filePath.includes("..") ||
+		filePath.startsWith("/") ||
+		filePath.startsWith("end-users/")
+	) {
+		return false;
+	}
+
+	// Avatars and org logos live at the bucket root (`{id}.png`).
+	if (!filePath.includes("/")) {
+		return true;
+	}
+
+	return filePath.startsWith("knowledge/") || filePath.startsWith("preview/");
+}
 
 export const GET = async (
-	_req: Request,
+	req: Request,
 	{ params }: { params: Promise<{ path: string[] }> },
 ) => {
 	const { path } = await params;
 
-	const [bucket, filePath] = path;
+	const [bucket, ...keyParts] = path;
+	const filePath = keyParts.join("/");
 
-	if (!(bucket && filePath)) {
+	if (!(bucket && filePath) || !isAllowedObjectKey(filePath)) {
 		return new Response("Invalid path", { status: 400 });
 	}
 
@@ -28,12 +50,15 @@ export const GET = async (
 		});
 	}
 
-	const signedUrl = await getSignedUrl(filePath, {
-		bucket,
-		expiresIn: 60 * 60,
-	});
-
-	return NextResponse.redirect(signedUrl, {
-		headers: { "Cache-Control": "max-age=3600" },
-	});
+	try {
+		const object = await getObject(filePath, {
+			bucket,
+			range: req.headers.get("range"),
+		});
+		return storageObjectResponse(object, {
+			cacheControl: "private, max-age=3600",
+		});
+	} catch {
+		return new Response("Not found", { status: 404 });
+	}
 };

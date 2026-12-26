@@ -62,7 +62,7 @@ export async function uploadEndUserFile(args: {
 	});
 }
 
-/** Replace stored keys with short-lived download URLs for the dashboard. */
+/** Replace stored keys with short-lived download URLs for API consumers. */
 export async function withSignedFileUrls<T extends { url: string }>(
 	files: T[],
 ): Promise<Array<T & { downloadUrl: string | null }>> {
@@ -75,4 +75,17 @@ export async function withSignedFileUrls<T extends { url: string }>(
 			}).catch(() => null),
 		})),
 	);
+}
+
+/**
+ * Dashboard URLs stay on the app origin so COEP (`require-corp`) pages can
+ * embed captures. Signed GCS responses do not send CORP/CORS headers.
+ */
+export function withDashboardFileUrls<T extends { id: string }>(
+	files: T[],
+): Array<T & { downloadUrl: string }> {
+	return files.map((file) => ({
+		...file,
+		downloadUrl: `/api/session-files/${encodeURIComponent(file.id)}`,
+	}));
 }

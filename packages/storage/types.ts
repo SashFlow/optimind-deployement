@@ -28,3 +28,21 @@ export type UploadObjectHandler = (
 		contentType?: string;
 	},
 ) => Promise<void>;
+
+export type StorageObjectStream = {
+	body: ReadableStream<Uint8Array> | null;
+	contentType?: string;
+	contentLength?: number;
+	contentRange?: string;
+	acceptRanges?: string;
+	etag?: string;
+	status: 200 | 206;
+};
+
+export type GetObjectHandler = (
+	path: string,
+	options: {
+		bucket: string;
+		range?: string | null;
+	},
+) => Promise<StorageObjectStream>;

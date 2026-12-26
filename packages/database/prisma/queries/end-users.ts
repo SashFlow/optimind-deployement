@@ -122,6 +122,12 @@ export async function setEndUserMemory(id: string, memory: string[]) {
 	return db.endUser.update({ where: { id }, data: { memory } });
 }
 
+export async function getSessionFileById(id: string) {
+	return db.sessionFile.findUnique({
+		where: { id },
+	});
+}
+
 export async function createSessionFile(data: {
 	organizationId: string;
 	sessionId: string;

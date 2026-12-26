@@ -26,4 +26,4 @@ export type ObjectStorageProvider = {
 	delete(ref: StorageObjectRef): Promise<void>;
 };
 
-export { getSignedUploadUrl, getSignedUrl } from "./s3";
+export { getObject, getSignedUploadUrl, getSignedUrl } from "./s3";

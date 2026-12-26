@@ -1,6 +1,11 @@
-import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+	GetObjectCommand,
+	HeadObjectCommand,
+	S3Client,
+} from "@aws-sdk/client-s3";
 import { config } from "@repo/config";
 import { getEgressS3Config } from "@repo/livekit";
+import { logger } from "@repo/logs";
 import { getSignedUrl } from "@repo/storage";
 import {
 	inferEgressContentType,
@@ -10,8 +15,12 @@ import {
 } from "./egress-media-url";
 import type { MediaPart } from "./types";
 
-/** Source recordings can exceed Gemini inline limits; we downsample video to 1fps after download. */
-const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
+/**
+ * Download cap for source recordings. Typical 5–10 min composites sit around
+ * 100–200 MiB; Gemini later sees a 1 fps downsample, so this is a worker
+ * memory bound rather than the inline-request limit.
+ */
+const MAX_VIDEO_BYTES = 512 * 1024 * 1024;
 const MAX_AUDIO_BYTES = 40 * 1024 * 1024;
 
 async function streamToBuffer(body: unknown): Promise<Buffer> {
@@ -122,11 +131,90 @@ function scoreVideoEgressJob(job: EgressJobLike): number {
 	return 10;
 }
 
+function exceedsByteLimit(
+	sizeBytes: number | null | undefined,
+	maxBytes: number,
+): boolean {
+	return typeof sizeBytes === "number" && sizeBytes > maxBytes;
+}
+
+async function headObjectSize(
+	client: S3Client,
+	bucket: string,
+	key: string,
+): Promise<number | null> {
+	try {
+		const head = await client.send(
+			new HeadObjectCommand({
+				Bucket: bucket,
+				Key: key,
+			}),
+		);
+		return typeof head.ContentLength === "number"
+			? head.ContentLength
+			: null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * True when the egress object exists in storage and is within the download cap.
+ * Used by the post-processing wait loop so we do not pull the full recording
+ * on every retry.
+ */
+async function egressJobReady(
+	job: EgressJobLike,
+	maxBytes: number,
+): Promise<boolean> {
+	if (exceedsByteLimit(job.sizeBytes, maxBytes)) {
+		logger.warn("Egress recording exceeds download limit", {
+			sizeBytes: job.sizeBytes,
+			maxBytes,
+			type: job.type,
+		});
+		return false;
+	}
+
+	const objectRef = await resolveEgressObjectRef(job);
+	const client = objectRef ? createRecordingsS3Client() : null;
+	if (objectRef && client) {
+		const sizeBytes = await headObjectSize(
+			client,
+			objectRef.bucket,
+			objectRef.key,
+		);
+		if (sizeBytes === 0) {
+			return false;
+		}
+		if (exceedsByteLimit(sizeBytes, maxBytes)) {
+			logger.warn("Egress recording exceeds download limit", {
+				bucket: objectRef.bucket,
+				key: objectRef.key,
+				sizeBytes,
+				maxBytes,
+			});
+			return false;
+		}
+		if (sizeBytes != null && sizeBytes > 0) {
+			return true;
+		}
+	}
+
+	const url = await resolveEgressPlayableUrl(job);
+	return Boolean(url);
+}
+
 async function downloadEgressJobBytes(
 	job: EgressJobLike,
 	maxBytes: number,
 ): Promise<MediaPart | null> {
-	if (typeof job.sizeBytes === "number" && job.sizeBytes > maxBytes) {
+	if (exceedsByteLimit(job.sizeBytes, maxBytes)) {
+		logger.warn("Skipping oversized egress download", {
+			sizeBytes: job.sizeBytes,
+			maxBytes,
+			type: job.type,
+		});
 		return null;
 	}
 
@@ -134,6 +222,20 @@ async function downloadEgressJobBytes(
 	const client = objectRef ? createRecordingsS3Client() : null;
 	if (objectRef && client) {
 		try {
+			const sizeBytes = await headObjectSize(
+				client,
+				objectRef.bucket,
+				objectRef.key,
+			);
+			if (exceedsByteLimit(sizeBytes, maxBytes)) {
+				logger.warn("Skipping oversized egress download", {
+					bucket: objectRef.bucket,
+					key: objectRef.key,
+					sizeBytes,
+					maxBytes,
+				});
+				return null;
+			}
 			const response = await client.send(
 				new GetObjectCommand({
 					Bucket: objectRef.bucket,
@@ -146,6 +248,15 @@ async function downloadEgressJobBytes(
 					mimeType: inferEgressContentType(job, objectRef.key),
 					bytes,
 				};
+			}
+			if (bytes.byteLength > maxBytes) {
+				logger.warn("Skipping oversized egress download", {
+					bucket: objectRef.bucket,
+					key: objectRef.key,
+					sizeBytes: bytes.byteLength,
+					maxBytes,
+				});
+				return null;
 			}
 		} catch {
 			// Fall through to signed URL fetch.
@@ -164,10 +275,37 @@ async function downloadEgressJobBytes(
 		return null;
 	}
 	const bytes = Buffer.from(await response.arrayBuffer());
-	if (bytes.byteLength === 0 || bytes.byteLength > maxBytes) {
+	if (bytes.byteLength === 0) {
+		return null;
+	}
+	if (bytes.byteLength > maxBytes) {
+		logger.warn("Skipping oversized egress download", {
+			sizeBytes: bytes.byteLength,
+			maxBytes,
+		});
 		return null;
 	}
 	return { mimeType, bytes };
+}
+
+function pickSessionRecordingJob(
+	jobs: EgressJobLike[],
+): EgressJobLike | undefined {
+	return [...jobs]
+		.map((job) => ({ job, score: scoreVideoEgressJob(job) }))
+		.filter((row) => row.score >= 0)
+		.sort((a, b) => b.score - a.score)[0]?.job;
+}
+
+/** Whether a playable room recording is present in storage. */
+export async function sessionRecordingReady(
+	jobs: EgressJobLike[],
+): Promise<boolean> {
+	const candidate = pickSessionRecordingJob(jobs);
+	if (!candidate) {
+		return false;
+	}
+	return egressJobReady(candidate, MAX_VIDEO_BYTES);
 }
 
 /**
@@ -177,10 +315,7 @@ async function downloadEgressJobBytes(
 export async function downloadSessionRecording(
 	jobs: EgressJobLike[],
 ): Promise<MediaPart | null> {
-	const candidate = [...jobs]
-		.map((job) => ({ job, score: scoreVideoEgressJob(job) }))
-		.filter((row) => row.score >= 0)
-		.sort((a, b) => b.score - a.score)[0]?.job;
+	const candidate = pickSessionRecordingJob(jobs);
 	if (!candidate) {
 		return null;
 	}
@@ -272,6 +407,62 @@ async function firstDownloadable(
 	return null;
 }
 
+async function firstReady(
+	candidates: EgressJobLike[],
+	maxBytes: number,
+): Promise<boolean> {
+	const seen = new Set<EgressJobLike>();
+	for (const job of candidates) {
+		if (!job || seen.has(job)) {
+			continue;
+		}
+		seen.add(job);
+		if (await egressJobReady(job, maxBytes)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+function mediaTrackCandidates(jobs: EgressJobLike[]): {
+	videoCandidates: EgressJobLike[];
+	roleUserAudio: EgressJobLike | null;
+	roleAgentAudio: EgressJobLike | null;
+} {
+	const roleUserVideo = pickCompleteRole(jobs, "user_video");
+	const roleUserAudio = pickCompleteRole(jobs, "user_audio");
+	const roleAgentAudio = pickCompleteRole(jobs, "agent_audio");
+	return {
+		videoCandidates: [roleUserVideo, ...listScoredVideoJobs(jobs)].filter(
+			(job): job is EgressJobLike => Boolean(job),
+		),
+		roleUserAudio,
+		roleAgentAudio,
+	};
+}
+
+/** Whether integrity tracks (video and/or audio) are present in storage. */
+export async function sessionMediaTracksReady(
+	jobs: EgressJobLike[],
+): Promise<boolean> {
+	const { videoCandidates, roleUserAudio, roleAgentAudio } =
+		mediaTrackCandidates(jobs);
+	const videoReady = await firstReady(videoCandidates, MAX_VIDEO_BYTES);
+	const audioCandidates = [
+		roleUserAudio,
+		...(videoReady ? [] : listAudioOnlyCompositeJobs(jobs)),
+	].filter((job): job is EgressJobLike => Boolean(job));
+	if (videoReady) {
+		return true;
+	}
+	if (await firstReady(audioCandidates, MAX_AUDIO_BYTES)) {
+		return true;
+	}
+	return roleAgentAudio
+		? firstReady([roleAgentAudio], MAX_AUDIO_BYTES)
+		: false;
+}
+
 /**
  * Download egress media for Gemini media-integrity analysis.
  * Supports both egress modes:
@@ -282,14 +473,8 @@ async function firstDownloadable(
 export async function downloadSessionMediaTracks(
 	jobs: EgressJobLike[],
 ): Promise<SessionMediaTracks> {
-	const roleUserVideo = pickCompleteRole(jobs, "user_video");
-	const roleUserAudio = pickCompleteRole(jobs, "user_audio");
-	const roleAgentAudio = pickCompleteRole(jobs, "agent_audio");
-
-	const videoCandidates = [
-		roleUserVideo,
-		...listScoredVideoJobs(jobs),
-	].filter((job): job is EgressJobLike => Boolean(job));
+	const { videoCandidates, roleUserAudio, roleAgentAudio } =
+		mediaTrackCandidates(jobs);
 
 	const videoHit = await firstDownloadable(videoCandidates, MAX_VIDEO_BYTES);
 

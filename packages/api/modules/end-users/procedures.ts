@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/client";
 import { getEndUserById, listEndUsers, setEndUserMemory } from "@repo/database";
 import { z } from "zod";
 import { protectedProcedure } from "../../orpc/procedures";
-import { withSignedFileUrls } from "../sessions/lib/end-user-files";
+import { withDashboardFileUrls } from "../sessions/lib/end-user-files";
 import { requireOrgMembership } from "../shared/require-org-membership";
 
 export const list = protectedProcedure
@@ -45,7 +45,7 @@ export const get = protectedProcedure
 		const sessions = await Promise.all(
 			endUser.sessions.map(async (session) => ({
 				...session,
-				files: await withSignedFileUrls(session.files),
+				files: withDashboardFileUrls(session.files),
 			})),
 		);
 		return { endUser: { ...endUser, sessions } };

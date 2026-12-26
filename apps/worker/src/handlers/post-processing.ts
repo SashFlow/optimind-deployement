@@ -4,9 +4,9 @@ import { getAgentSessionById } from "@repo/database";
 import type { PostProcessingJobData } from "@repo/jobs";
 import { logger } from "@repo/logs";
 import {
-	downloadSessionMediaTracks,
-	downloadSessionRecording,
 	runPostProcessing,
+	sessionMediaTracksReady,
+	sessionRecordingReady,
 } from "@repo/post-processing";
 import { resolvePostProcessingConfig } from "@repo/utils";
 
@@ -79,7 +79,7 @@ async function prepareEgressMedia(sessionId: string): Promise<void> {
 			return;
 		}
 
-		const recording = await downloadSessionRecording(jobs);
+		const recordingReady = await sessionRecordingReady(jobs);
 		const compositeReady = jobs.some((job) => {
 			if (job.status !== "COMPLETE") {
 				return false;
@@ -97,37 +97,29 @@ async function prepareEgressMedia(sessionId: string): Promise<void> {
 			);
 		});
 		if (audit.enabled && audit.mode === "full") {
-			if (recording?.bytes.byteLength && compositeReady) {
+			if (recordingReady && compositeReady) {
 				logger.info("Post-processing media ready", {
 					sessionId,
 					attempt,
 					kind: "composite",
-					bytes: recording.bytes.byteLength,
 				});
 				return;
 			}
-		} else if (recording?.bytes.byteLength) {
+		} else if (recordingReady) {
 			logger.info("Post-processing media ready", {
 				sessionId,
 				attempt,
 				kind: "recording",
-				bytes: recording.bytes.byteLength,
 			});
 			return;
 		}
 
 		if (!(audit.enabled && audit.mode === "full")) {
-			const tracks = await downloadSessionMediaTracks(jobs);
-			if (
-				tracks.userVideo?.bytes.byteLength ||
-				tracks.userAudio?.bytes.byteLength ||
-				tracks.agentAudio?.bytes.byteLength
-			) {
+			if (await sessionMediaTracksReady(jobs)) {
 				logger.info("Post-processing media ready", {
 					sessionId,
 					attempt,
 					kind: "tracks",
-					labels: tracks.partLabels,
 				});
 				return;
 			}

@@ -37,31 +37,40 @@ import { logger } from "@repo/logs";
 import { z } from "zod";
 import { protectedProcedure, publicProcedure } from "../../orpc/procedures";
 import { requireOrgMembership } from "../shared/require-org-membership";
+import { backfillTrackEgressJobsFromStorage } from "./lib/backfill-egress-from-storage";
+import {
+	getDeepvueKycConfig,
+	requestAadhaarOkycOtp,
+	verifyAadhaarOkycOtp,
+} from "./lib/deepvue-kyc";
 import {
 	buildDispatchMetadata,
 	resolveAvatarProviderId,
 	resolvePrebuiltSessionConfig,
 	serializeDispatchMetadata,
 } from "./lib/dispatch-metadata";
-import { backfillTrackEgressJobsFromStorage } from "./lib/backfill-egress-from-storage";
 import {
 	inferEgressContentType,
 	resolveEgressPlayableUrl,
 } from "./lib/egress-media-url";
+import {
+	hostFromOriginOrReferer,
+	isEmbedHostAllowed,
+} from "./lib/embed-origins";
 import { resolveSessionEndUser, toDispatchEndUser } from "./lib/end-user";
 import {
 	MAX_END_USER_FILE_BYTES,
 	uploadEndUserBytes,
 	uploadEndUserFile,
-	withSignedFileUrls,
+	withDashboardFileUrls,
 } from "./lib/end-user-files";
-import { checkFaceAccessories } from "./lib/face-accessory-check";
-import { ocrSessionIdCard } from "./lib/id-card-ocr";
-import { generateEndUserMemoriesSafe } from "./lib/memories";
 import {
 	enqueuePostProcessingSafe,
 	maybeEnqueuePostProcessingForVideo,
 } from "./lib/enqueue-post-processing";
+import { checkFaceAccessories } from "./lib/face-accessory-check";
+import { ocrSessionIdCard } from "./lib/id-card-ocr";
+import { generateEndUserMemoriesSafe } from "./lib/memories";
 import {
 	isMetricsOnlyReport,
 	persistSessionArtifacts,
@@ -70,17 +79,8 @@ import {
 	finalizeSessionEgressJobs,
 	reconcileOpenEgressJobs,
 } from "./lib/reconcile-egress";
-import {
-	getDeepvueKycConfig,
-	requestAadhaarOkycOtp,
-	verifyAadhaarOkycOtp,
-} from "./lib/deepvue-kyc";
-import {
-	hostFromOriginOrReferer,
-	isEmbedHostAllowed,
-} from "./lib/embed-origins";
-import { withSessionLocationMetadata } from "./lib/session-location";
 import { buildJoinRoomLink } from "./lib/service-session";
+import { withSessionLocationMetadata } from "./lib/session-location";
 import { workerProcedure } from "./lib/worker-procedure";
 import type {
 	GetEmbedAgentOutput,
@@ -220,11 +220,14 @@ export const get = protectedProcedure
 					...job,
 					metadata: { ...meta, audioOnly },
 				};
+				const playableUrl = await resolveEgressPlayableUrl(enriched);
 				return {
 					...enriched,
 					audioOnly,
 					playableContentType: inferEgressContentType(enriched),
-					playableUrl: await resolveEgressPlayableUrl(enriched),
+					playableUrl: playableUrl
+						? `/api/session-recordings/${encodeURIComponent(job.id)}`
+						: null,
 				};
 			}),
 		);
@@ -233,7 +236,7 @@ export const get = protectedProcedure
 			session: {
 				...session,
 				egressJobs,
-				files: await withSignedFileUrls(session.files),
+				files: withDashboardFileUrls(session.files),
 			},
 		};
 	});

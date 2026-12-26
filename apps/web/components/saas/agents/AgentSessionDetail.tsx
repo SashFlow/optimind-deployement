@@ -895,9 +895,9 @@ function SessionFilePreview({
 		<div className="overflow-hidden rounded-2xl border border-border/70 bg-linear-to-b from-background to-muted/20 shadow-sm">
 			<div className="relative flex min-h-48 items-center justify-center bg-muted/40">
 				{url && image ? (
-					// Signed object URL from session storage; next/image is not suitable.
+					// Same-origin session file proxy; next/image is not suitable.
 					// eslint-disable-next-line @next/next/no-img-element
-					// biome-ignore lint/performance/noImgElement: signed S3 URL
+					// biome-ignore lint/performance/noImgElement: authenticated file proxy
 					<img
 						src={url}
 						alt={file.name}
