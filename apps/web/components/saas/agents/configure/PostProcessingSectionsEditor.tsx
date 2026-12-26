@@ -17,22 +17,22 @@ import {
 	BLOCK_TYPE_DOCS,
 	extractVariableNames,
 	getOutputVariable,
-	isOutputFeatureEnabled,
 	isManagedPostProcessingSectionId,
+	isOutputFeatureEnabled,
 	LIVENESS_PROVIDERS,
+	type LivenessProvider,
 	MAX_POST_PROCESSING_SECTIONS,
 	OUTPUT_FEATURE_LABELS,
 	OUTPUT_KIND_LABELS,
 	OUTPUT_VARIABLES,
 	POST_PROCESSING_PRESETS,
-	type LivenessProvider,
 	type PostProcessingConfig,
 	type PostProcessingSection,
-	type VitalsProvider,
 	sectionFromPreset,
 	stripManagedPostProcessingSections,
 	uniqueSectionId,
 	VITALS_PROVIDERS,
+	type VitalsProvider,
 } from "@repo/utils";
 import {
 	ArrowDownIcon,
@@ -68,9 +68,15 @@ const APPENDIX_OPTIONS: {
 			"Append the full conversation transcript to the PDF report.",
 	},
 	{
+		key: "translated_transcript",
+		label: "Translated transcript",
+		description: "Append an English translation of the transcript.",
+	},
+	{
 		key: "user_responses",
 		label: "User responses",
-		description: "Append collected user responses to the PDF report.",
+		description:
+			"Append questions and answers, with the wording cleaned up.",
 	},
 	{
 		key: "proctor_notes",

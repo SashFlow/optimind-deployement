@@ -2,6 +2,7 @@
 
 import type {
 	PostProcessingAuditSummary,
+	PostProcessingReport,
 	PostProcessingResult,
 } from "@repo/utils";
 import { orpc } from "@shared/lib/orpc-query-utils";
@@ -148,6 +149,7 @@ export type SessionDetail = {
 		collectedData?: Record<string, unknown>;
 		postProcessing?: LegacyPostProcessingResult | PostProcessingResult;
 	} | null;
+	report?: PostProcessingReport | null;
 	sessionAudit?: {
 		id: string;
 		status: string;

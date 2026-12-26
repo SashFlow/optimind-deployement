@@ -82,4 +82,44 @@ Phone sessions that are still queued also return `queue_position`.
 
 ## Report
 
-`GET /api/v1/sessions/{id}/report` returns `post_processing` JSON plus signed URLs for the PDF and related files when post-processing has finished.
+`GET /api/v1/sessions/{id}/report` returns:
+
+| Field | Contents |
+| --- | --- |
+| `report` | The post-processing report, or `null` until one exists |
+| `report_pdf` | `{ name, type, url }` for the PDF. The `url` needs the same `Authorization` header |
+| `files`, `recordings` | Signed URLs, typically valid for ~1 hour |
+| `post_processing` | Deprecated raw run state. Use `report` |
+
+`report` has a `schemaVersion` (currently `1`) and these keys, in order. A section that is turned off for the agent is absent. A section that is on but has no data is absent and explained in `notes`.
+
+| Key | Contents |
+| --- | --- |
+| `kpis` | `name`, `date`, `lengthSec`, `result` (`Clear`, `Review` or `Negative`), `disposition`, `userResponseTime`, `liveness` |
+| `summary` | `insight`, `checks[]`, `identifiers[]` |
+| `audit` | `kpis`, `phases`, `timeline`, `reviewMoments`, `callTimeline`, `gaze`, `extraPerson`, `lipSync` |
+| `proctoringNotes` | `events[]` |
+| `transcript` | `turns[]` of `role`, `text`, `startMs`, `endMs` |
+| `translatedTranscript` | English `turns[]` |
+| `responses` | `rows[]` of `question`, `answer` |
+| `faceMatch` | `matched`, `similarity`, `threshold`, file ids of both images |
+| `vitals` | `metrics[]` of `label`, `value` |
+| `customSections` | `id`, `title`, `blocks[]` for each custom prompt section |
+| `notes` | `item`, `reason` |
+
+## Report PDF
+
+`GET /api/v1/sessions/{id}/report.pdf` downloads the PDF. It is built on the first download and reused until the report changes.
+
+## List reports
+
+`GET /api/v1/reports` returns `items[]` of `session_id`, `updated_at` and `kpis` for the key's agent, newest session first.
+
+| Query | Meaning |
+| --- | --- |
+| `from`, `to` | ISO 8601 date-times bounding the session date |
+| `result` | `Clear`, `Review` or `Negative` |
+| `limit` | 1 to 100, default 25 |
+| `cursor` | `next_cursor` from the previous page |
+
+Sessions processed before reports were stored appear in this list once their report has been read or their post-processing rerun.

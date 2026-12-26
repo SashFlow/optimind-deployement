@@ -34,6 +34,8 @@ import {
 	verifyParticipantToken,
 } from "@repo/livekit";
 import { logger } from "@repo/logs";
+import { getSessionReport } from "@repo/post-processing/report";
+import { isSectionedPostProcessingResult } from "@repo/utils";
 import { z } from "zod";
 import { protectedProcedure, publicProcedure } from "../../orpc/procedures";
 import { requireOrgMembership } from "../shared/require-org-membership";
@@ -179,6 +181,23 @@ export const list = protectedProcedure
 		return { sessions };
 	});
 
+/** A broken report must not take the whole session page down. */
+async function loadSessionReport(session: { id: string; metadata: unknown }) {
+	const metadata = session.metadata as { postProcessing?: unknown } | null;
+	if (!isSectionedPostProcessingResult(metadata?.postProcessing)) {
+		return null;
+	}
+	try {
+		return (await getSessionReport(session.id))?.report ?? null;
+	} catch (error) {
+		logger.error("Failed to load session report", {
+			sessionId: session.id,
+			error,
+		});
+		return null;
+	}
+}
+
 export const get = protectedProcedure
 	.route({
 		method: "GET",
@@ -237,6 +256,7 @@ export const get = protectedProcedure
 				...session,
 				egressJobs,
 				files: withDashboardFileUrls(session.files),
+				report: await loadSessionReport(session),
 			},
 		};
 	});

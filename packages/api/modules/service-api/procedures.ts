@@ -1,17 +1,24 @@
 import { ORPCError } from "@orpc/client";
+import { listPostProcessingReports } from "@repo/database";
+import {
+	parsePostProcessingReport,
+	postProcessingReportSchema,
+	reportResultSchema,
+} from "@repo/utils";
 import { z } from "zod";
 import { apiKeyProcedure } from "../../orpc/procedures";
-import { recordAudit } from "../shared/audit";
 import {
 	cancelServiceSession,
 	enqueuePhoneSession,
 	getServiceSessionMedia,
 	getServiceSessionReport,
+	getServiceSessionReportPdf,
 	getServiceSessionResult,
 	getServiceSessionStatus,
 	ServiceSessionError,
 	startWebSession,
 } from "../sessions/lib/service-session";
+import { recordAudit } from "../shared/audit";
 
 const endUserSchema = z
 	.object({
@@ -21,6 +28,25 @@ const endUserSchema = z
 		phone: z.string().trim().max(32).optional(),
 	})
 	.optional();
+
+const signedFileSchema = z.looseObject({
+	id: z.string(),
+	url: z.string().nullable(),
+});
+
+const sessionReportOutput = z.object({
+	status: z.string(),
+	lifecycle: z.string(),
+	report: postProcessingReportSchema.nullable(),
+	report_pdf: z
+		.object({ name: z.string(), type: z.string(), url: z.string() })
+		.nullable(),
+	post_processing: z
+		.unknown()
+		.describe("Deprecated: raw run state. Use `report`."),
+	files: z.array(signedFileSchema),
+	recordings: z.array(signedFileSchema),
+});
 
 const variablesSchema = z.record(z.string(), z.unknown()).optional();
 const metadataSchema = z.record(z.string(), z.unknown()).optional();
@@ -241,6 +267,7 @@ export const getSessionReport = apiKeyProcedure
 		summary: "Get post-processing report JSON with signed file URLs",
 	})
 	.input(z.object({ id: z.string().min(1) }))
+	.output(sessionReportOutput)
 	.handler(async ({ input, context }) => {
 		try {
 			return await getServiceSessionReport({
@@ -251,4 +278,84 @@ export const getSessionReport = apiKeyProcedure
 		} catch (error) {
 			throwServiceError(error);
 		}
+	});
+
+export const getSessionReportPdf = apiKeyProcedure
+	.route({
+		method: "GET",
+		path: "/sessions/{id}/report.pdf",
+		tags: ["Service API"],
+		summary: "Download the post-processing report as a PDF",
+	})
+	.input(z.object({ id: z.string().min(1) }))
+	.output(z.file())
+	.handler(async ({ input, context }) => {
+		try {
+			return await getServiceSessionReportPdf({
+				sessionId: input.id,
+				organizationId: context.organizationId,
+				agentId: context.agentId,
+			});
+		} catch (error) {
+			throwServiceError(error);
+		}
+	});
+
+export const listReports = apiKeyProcedure
+	.route({
+		method: "GET",
+		path: "/reports",
+		tags: ["Service API"],
+		summary: "List report KPIs for the agent's sessions, newest first",
+	})
+	.input(
+		z.object({
+			from: z.iso.datetime().optional(),
+			to: z.iso.datetime().optional(),
+			result: reportResultSchema.optional(),
+			limit: z.coerce.number().int().min(1).max(100).default(25),
+			cursor: z.string().min(1).optional(),
+		}),
+	)
+	.output(
+		z.object({
+			items: z.array(
+				z.object({
+					session_id: z.string(),
+					updated_at: z.string(),
+					kpis: postProcessingReportSchema.shape.kpis,
+				}),
+			),
+			next_cursor: z.string().nullable(),
+		}),
+	)
+	.handler(async ({ input, context }) => {
+		const page = await listPostProcessingReports({
+			organizationId: context.organizationId,
+			agentId: context.agentId,
+			from: input.from ? new Date(input.from) : undefined,
+			to: input.to ? new Date(input.to) : undefined,
+			result: input.result?.toUpperCase() as
+				| "CLEAR"
+				| "REVIEW"
+				| "NEGATIVE"
+				| undefined,
+			limit: input.limit,
+			cursor: input.cursor,
+		});
+		return {
+			items: page.items.flatMap((row) => {
+				const report = parsePostProcessingReport(row.report);
+				return report
+					? [
+							{
+								session_id: row.sessionId,
+								updated_at: row.updatedAt.toISOString(),
+								kpis: report.kpis,
+							},
+						]
+					: [];
+			}),
+			next_cursor: page.nextCursor,
+		};
 	});

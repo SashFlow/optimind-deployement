@@ -113,6 +113,27 @@ export type PostProcessingAuditSummary = {
 		PostProcessingAuditInterval & { direction?: string; speaking?: string }
 	>;
 	lipsync?: PostProcessingAuditLipsync;
+	/** Most people seen in frame at once (full mode only). */
+	maxOnScreen?: number;
+};
+
+/** English version of the transcript, turn for turn. */
+export type PostProcessingTranslatedTranscriptResult = {
+	status: PostProcessingSectionStatus;
+	error?: string;
+	turns?: Array<{
+		role: string;
+		text: string;
+		startMs: number | null;
+		endMs: number | null;
+	}>;
+};
+
+/** Question / answer rows with the wording cleaned up. */
+export type PostProcessingCleanedResponsesResult = {
+	status: PostProcessingSectionStatus;
+	error?: string;
+	rows?: Array<{ question: string; answer: string }>;
 };
 
 /** Compact pointer stored on post-processing; full stages live on SessionAudit. */
@@ -139,6 +160,11 @@ export type PostProcessingResult = {
 	userResponseTime?: PostProcessingUserResponseTimeResult;
 	/** Present when `post_processing.audit.enabled` was enabled. */
 	sessionAudit?: PostProcessingSessionAuditResult;
+	/** Present when `appendices.translated_transcript` was enabled. */
+	translatedTranscript?: PostProcessingTranslatedTranscriptResult;
+	/** Present when `appendices.user_responses` was enabled. */
+	cleanedResponses?: PostProcessingCleanedResponsesResult;
+	/** PDF file written by runs before reports were built on download. */
 	reportFileId?: string;
 };
 

@@ -400,6 +400,12 @@ export function collectUnavailable(args: {
 	transcriptCount: number;
 	responseCount: number;
 	proctorCount: number;
+	/** Which optional sections the agent asked for. All on by default. */
+	include?: {
+		transcript: boolean;
+		user_responses: boolean;
+		proctor_notes: boolean;
+	};
 }): UnavailableItem[] {
 	const items: UnavailableItem[] = [];
 	const split = splitReportSections(args.result.sections);
@@ -474,19 +480,19 @@ export function collectUnavailable(args: {
 				"The session audit could not be completed.",
 		});
 	}
-	if (args.transcriptCount === 0) {
+	if (args.include?.transcript !== false && args.transcriptCount === 0) {
 		items.push({
 			item: "Full transcript",
 			reason: "No transcript was stored for this session.",
 		});
 	}
-	if (args.responseCount === 0) {
+	if (args.include?.user_responses !== false && args.responseCount === 0) {
 		items.push({
 			item: "User responses",
 			reason: "No questionnaire answers were stored for this session.",
 		});
 	}
-	if (args.proctorCount === 0) {
+	if (args.include?.proctor_notes !== false && args.proctorCount === 0) {
 		items.push({
 			item: "Proctoring notes",
 			reason: "No proctoring events were recorded for this session.",

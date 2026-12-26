@@ -11,13 +11,12 @@ import {
 	resolvePostProcessingConfig,
 	sectionsWithManagedProviders,
 } from "@repo/utils";
-import { buildAuditSummary } from "./audit-summary";
-import { uploadEndUserBytes } from "./end-user-upload";
+import { cleanUserResponses } from "./clean-responses";
 import { runFaceMatching } from "./face-matching";
 import { generateJsonFromMedia, hasGeminiApiKey } from "./gemini";
-import { rebuildAuditSummary } from "./report-context";
-import { buildPostProcessingPdf, type ReportImage } from "./report-pdf";
+import { saveSessionReport } from "./report-store";
 import { runSessionAudit } from "./session-audit";
+import { translateTranscript } from "./translate-transcript";
 import type {
 	MediaPart,
 	PostProcessingResult,
@@ -26,7 +25,6 @@ import type {
 } from "./types";
 import { computeUserResponseTime } from "./user-response-time";
 import {
-	buildTranscriptSegments,
 	createVariableResolver,
 	type ResolvedVariable,
 	type VariableResolver,
@@ -205,10 +203,7 @@ async function runSection(
 	resolver: VariableResolver,
 	previous: PostProcessingSectionResult[],
 	sessionId: string,
-): Promise<{
-	result: PostProcessingSectionResult;
-	resolved: Map<string, ResolvedVariable>;
-}> {
+): Promise<PostProcessingSectionResult> {
 	const resolved = new Map<string, ResolvedVariable>();
 	for (const name of extractVariableNames(section.instructions)) {
 		const variable = await resolver.resolve(name, previous);
@@ -229,12 +224,9 @@ async function runSection(
 
 	if (resolved.size > 0 && missingVariables.length === resolved.size) {
 		return {
-			resolved,
-			result: {
-				...base,
-				status: "skipped",
-				error: `Not available for this session: ${missingVariables.join(", ")}.`,
-			},
+			...base,
+			status: "skipped",
+			error: `Not available for this session: ${missingVariables.join(", ")}.`,
 		};
 	}
 
@@ -274,15 +266,12 @@ async function runSection(
 		const blocks = normalizeBlocks(raw, { imageRefs });
 		if (blocks.length === 0) {
 			return {
-				resolved,
-				result: {
-					...base,
-					status: "failed",
-					error: "The model returned no usable content for this section.",
-				},
+				...base,
+				status: "failed",
+				error: "The model returned no usable content for this section.",
 			};
 		}
-		return { resolved, result: { ...base, status: "completed", blocks } };
+		return { ...base, status: "completed", blocks };
 	} catch (error) {
 		logger.warn("Post-processing section failed", {
 			sessionId,
@@ -290,20 +279,17 @@ async function runSection(
 			error,
 		});
 		return {
-			resolved,
-			result: {
-				...base,
-				status: "failed",
-				error:
-					error instanceof Error ? error.message : "Section failed",
-			},
+			...base,
+			status: "failed",
+			error: error instanceof Error ? error.message : "Section failed",
 		};
 	}
 }
 
 /**
  * Run post-processing for a completed session: one model call per configured
- * section, each returning UI blocks, then a PDF report.
+ * section, each returning UI blocks, then the stored report document. The PDF
+ * is rendered from that document when someone downloads it.
  *
  * Idempotent: a finished run is only repeated when `force` is set, or when an
  * output it was missing (late transcript, recording that finished uploading)
@@ -338,8 +324,11 @@ export async function runPostProcessing(
 	const hasAudit = config.audit.enabled;
 	const hasDedicatedAnalysis =
 		hasFaceMatching || hasUserResponseTime || hasAudit;
+	const hasTranslation = config.appendices.translated_transcript;
+	const hasCleanedResponses = config.appendices.user_responses;
+	const hasTextOutputs = hasTranslation || hasCleanedResponses;
 
-	if (!hasSections && !hasDedicatedAnalysis) {
+	if (!hasSections && !hasDedicatedAnalysis && !hasTextOutputs) {
 		await persistResult(sessionId, metadata, {
 			version: 2,
 			model: config.model,
@@ -358,7 +347,7 @@ export async function runPostProcessing(
 			"Post-processing sections skipped: GOOGLE_GENERATIVE_AI_API_KEY missing",
 			{ sessionId },
 		);
-		if (!hasDedicatedAnalysis) {
+		if (!hasDedicatedAnalysis && !hasTextOutputs) {
 			return;
 		}
 	}
@@ -430,7 +419,15 @@ export async function runPostProcessing(
 						(await resolver.resolve("user_video"))?.available,
 				);
 		}
+		const textNeedsRetry =
+			isSectionedPostProcessingResult(existing) &&
+			(session.transcript?.segments?.length ?? 0) > 0 &&
+			((hasTranslation &&
+				existing.translatedTranscript?.status === "skipped") ||
+				(hasCleanedResponses &&
+					existing.cleanedResponses?.status === "skipped"));
 		if (
+			!textNeedsRetry &&
 			!nowAvailable &&
 			!faceNeedsRetry &&
 			!responseTimeNeedsRetry &&
@@ -451,7 +448,7 @@ export async function runPostProcessing(
 			...base,
 			status: "skipped",
 			completedAt: new Date().toISOString(),
-			error: "Session has no end user; cannot store report file.",
+			error: "Session has no end user; cannot store report files.",
 			sections: [],
 		});
 		return;
@@ -473,34 +470,31 @@ export async function runPostProcessing(
 		sessionAudit: isSectionedPostProcessingResult(existing)
 			? existing.sessionAudit
 			: undefined,
+		translatedTranscript: isSectionedPostProcessingResult(existing)
+			? existing.translatedTranscript
+			: undefined,
+		cleanedResponses: isSectionedPostProcessingResult(existing)
+			? existing.cleanedResponses
+			: undefined,
 	};
 	await persistResult(sessionId, metadata, result);
 
 	try {
 		const sectionResults: PostProcessingSectionResult[] = [];
-		const reportImages = new Map<string, ReportImage>();
 
 		if (canRunSections) {
 			for (const section of sections) {
 				// Re-fetch so a late transcript, collected data or upload is included.
 				resolver.refresh(await getAgentSessionById(sessionId));
-				const { result: sectionResult, resolved } = await runSection(
-					section,
-					config.model,
-					resolver,
-					sectionResults,
-					sessionId,
+				sectionResults.push(
+					await runSection(
+						section,
+						config.model,
+						resolver,
+						sectionResults,
+						sessionId,
+					),
 				);
-				sectionResults.push(sectionResult);
-				for (const variable of resolved.values()) {
-					if (variable.kind === "image" && variable.media) {
-						reportImages.set(variable.name, {
-							label: variable.label,
-							bytes: variable.media.bytes,
-							mimeType: variable.media.mimeType,
-						});
-					}
-				}
 			}
 		} else if (hasSections) {
 			for (const section of sections) {
@@ -520,25 +514,6 @@ export async function runPostProcessing(
 
 		if (hasFaceMatching) {
 			result.faceMatching = await runFaceMatching(latest);
-			// Ensure ID / face images are available for the PDF even if no
-			// AI section referenced them.
-			for (const name of [
-				"id_card_image",
-				"id_card_full_image",
-				"face_image",
-			] as const) {
-				if (reportImages.has(name)) {
-					continue;
-				}
-				const variable = await resolver.resolve(name);
-				if (variable?.kind === "image" && variable.media) {
-					reportImages.set(name, {
-						label: variable.label,
-						bytes: variable.media.bytes,
-						mimeType: variable.media.mimeType,
-					});
-				}
-			}
 		} else {
 			result.faceMatching = undefined;
 		}
@@ -564,6 +539,22 @@ export async function runPostProcessing(
 		const afterAudit = (await getAgentSessionById(sessionId)) ?? latest;
 		resolver.refresh(afterAudit);
 
+		result.translatedTranscript = hasTranslation
+			? await translateTranscript(
+					afterAudit.transcript?.segments,
+					config.model,
+					sessionId,
+				)
+			: undefined;
+		result.cleanedResponses = hasCleanedResponses
+			? await cleanUserResponses({
+					entries: await resolver.getUserResponses(),
+					segments: afterAudit.transcript?.segments,
+					model: config.model,
+					sessionId,
+				})
+			: undefined;
+
 		result.sections = sectionResults;
 		result.completedAt = new Date().toISOString();
 
@@ -588,7 +579,12 @@ export async function runPostProcessing(
 			(status) => status === "completed",
 		);
 
-		if (ranSections.length === 0 && !dedicatedRan) {
+		const textOutputRan = [
+			result.translatedTranscript?.status,
+			result.cleanedResponses?.status,
+		].some(analysisRan);
+
+		if (ranSections.length === 0 && !dedicatedRan && !textOutputRan) {
 			result.status = "skipped";
 			result.error =
 				result.faceMatching?.error ??
@@ -622,67 +618,14 @@ export async function runPostProcessing(
 			result.status = "completed";
 		}
 
+		// Save the report before marking the run finished, so a page that stops
+		// polling on "completed" already has it.
 		if (result.status === "completed") {
-			const events = await db.sessionEvent.findMany({
-				where: { sessionId },
-				orderBy: { sequence: "asc" },
-			});
-			const auditRow = afterAudit.sessionAudit;
-			const rebuiltSummary =
-				result.sessionAudit?.status === "completed"
-					? rebuildAuditSummary(
-							result.sessionAudit.summary,
-							auditRow
-								? {
-										transcript: auditRow.transcript,
-										attribution: auditRow.attribution,
-										humanCount: auditRow.humanCount,
-										lipsync: auditRow.lipsync,
-										gaze: auditRow.gaze,
-										durationSec: auditRow.durationSec,
-									}
-								: null,
-							result.sessionAudit.mode ?? config.audit.mode,
-							buildAuditSummary,
-						)
-					: result.sessionAudit?.summary;
-			if (result.sessionAudit && rebuiltSummary) {
-				result.sessionAudit = {
-					...result.sessionAudit,
-					summary: rebuiltSummary,
-				};
-			}
-			const pdf = await buildPostProcessingPdf({
-				sessionId: session.id,
-				agentName: session.agent?.name,
-				endUserName: session.endUser?.name,
-				endUserEmail: session.endUser?.email,
-				endUserIdentity: session.endUser?.identity,
-				channel: session.channel,
-				startedAt: session.startedAt,
-				endedAt: afterAudit.endedAt ?? session.endedAt,
-				metadata: afterAudit.metadata ?? session.metadata,
+			await saveSessionReport(
+				(await getAgentSessionById(sessionId)) ?? afterAudit,
 				result,
-				images: reportImages,
-				livenessOn: config.liveness.enabled,
-				vitalsOn: config.vitals.enabled,
-				auditSummary: rebuiltSummary,
-				appendices: config.appendices,
-				userResponses: await resolver.getUserResponses(),
-				transcriptSegments: buildTranscriptSegments(afterAudit),
-				proctoringEvents: events,
-			});
-			const reportFile = await uploadEndUserBytes({
-				session: {
-					id: session.id,
-					organizationId: session.organizationId,
-					endUserId: session.endUserId,
-				},
-				bytes: pdf,
-				name: "post-processing-report.pdf",
-				contentType: "application/pdf",
-			});
-			result.reportFileId = reportFile.id;
+				config,
+			);
 		}
 
 		const afterReport = await getAgentSessionById(sessionId);

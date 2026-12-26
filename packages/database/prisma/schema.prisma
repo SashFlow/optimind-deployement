@@ -162,6 +162,7 @@ model Organization {
     callbackSchedules   CallbackSchedule[]
     sessionFiles        SessionFile[]
     sessionAudits       SessionAudit[]
+    sessionReports      SessionReport[]
     endUsers            EndUser[]
     agentApiKeys        AgentApiKey[]
 
@@ -519,6 +520,7 @@ model AgentSession {
 
     files SessionFile[]
     sessionAudit SessionAudit?
+    sessionReport SessionReport?
 
     @@index([organizationId, startedAt])
     @@index([agentId, startedAt])
@@ -1547,4 +1549,42 @@ model EndUser {
     @@index([agentId])
     @@index([organizationId, phone])
     @@map("end_user")
+}
+
+enum SessionReportResult {
+    CLEAR
+    REVIEW
+    NEGATIVE
+}
+
+/// Post-processing report document for one agent session. `report` follows
+/// `postProcessingReportSchema` in @repo/utils; the other columns are for
+/// filtering.
+model SessionReport {
+    id             String       @id @default(cuid())
+    createdAt      DateTime     @default(now())
+    updatedAt      DateTime     @updatedAt
+    organizationId String
+    organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+    agentId        String
+    sessionId      String       @unique
+    session        AgentSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+    schemaVersion  Int
+    /// Bumped whenever `report` changes; a cached PDF is current only if
+    /// `pdfRevision` matches.
+    revision       Int                 @default(1)
+    applicantName  String?
+    sessionDate    DateTime?
+    durationSec    Int?
+    result         SessionReportResult
+    avgResponseMs  Int?
+    livenessResult String?
+    report         Json
+    pdfStorageKey  String?
+    pdfRevision    Int?
+
+    @@index([organizationId, agentId, sessionDate])
+    @@index([organizationId, result])
+    @@map("session_report")
 }

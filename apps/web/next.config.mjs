@@ -20,6 +20,8 @@ const nextConfig = {
 		"google-auth-library",
 		"ioredis",
 		"pdf-parse",
+		// Reads its own font metrics from disk, so it cannot be bundled.
+		"pdfkit",
 		"strnum",
 	],
 	transpilePackages: [
@@ -33,6 +35,7 @@ const nextConfig = {
 		"@repo/i18n",
 		"@repo/mail",
 		"@repo/payments",
+		"@repo/post-processing",
 		"@repo/storage",
 		"@repo/ui",
 		"@repo/logs",

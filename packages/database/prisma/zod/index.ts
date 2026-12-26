@@ -275,6 +275,12 @@ export const EndUserScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedA
 
 export type EndUserScalarFieldEnum = z.infer<typeof EndUserScalarFieldEnumSchema>;
 
+// File: SessionReportScalarFieldEnum.schema.ts
+
+export const SessionReportScalarFieldEnumSchema = z.enum(['id', 'createdAt', 'updatedAt', 'organizationId', 'agentId', 'sessionId', 'schemaVersion', 'revision', 'applicantName', 'sessionDate', 'durationSec', 'result', 'avgResponseMs', 'livenessResult', 'report', 'pdfStorageKey', 'pdfRevision'])
+
+export type SessionReportScalarFieldEnum = z.infer<typeof SessionReportScalarFieldEnumSchema>;
+
 // File: SortOrder.schema.ts
 
 export const SortOrderSchema = z.enum(['asc', 'desc'])
@@ -544,6 +550,12 @@ export type CallbackScheduleStatus = z.infer<typeof CallbackScheduleStatusSchema
 export const CallbackScheduleSourceSchema = z.enum(['RESCHEDULE', 'VOICEMAIL', 'MANUAL'])
 
 export type CallbackScheduleSource = z.infer<typeof CallbackScheduleSourceSchema>;
+
+// File: SessionReportResult.schema.ts
+
+export const SessionReportResultSchema = z.enum(['CLEAR', 'REVIEW', 'NEGATIVE'])
+
+export type SessionReportResult = z.infer<typeof SessionReportResultSchema>;
 
 // File: User.schema.ts
 
@@ -1477,4 +1489,29 @@ export const EndUserSchema = z.object({
 });
 
 export type EndUserType = z.infer<typeof EndUserSchema>;
+
+
+// File: SessionReport.schema.ts
+
+export const SessionReportSchema = z.object({
+  id: z.string(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+  organizationId: z.string(),
+  agentId: z.string(),
+  sessionId: z.string(),
+  schemaVersion: z.number().int(),
+  revision: z.number().int().default(1),
+  applicantName: z.string().nullish(),
+  sessionDate: z.date().nullish(),
+  durationSec: z.number().int().nullish(),
+  result: SessionReportResultSchema,
+  avgResponseMs: z.number().int().nullish(),
+  livenessResult: z.string().nullish(),
+  report: z.unknown().refine((val) => { const getDepth = (obj: unknown, depth: number = 0): number => { if (depth > 10) return depth; if (obj === null || typeof obj !== 'object') return depth; const values = Object.values(obj as Record<string, unknown>); if (values.length === 0) return depth; return Math.max(...values.map(v => getDepth(v, depth + 1))); }; return getDepth(val) <= 10; }, "JSON nesting depth exceeds maximum of 10"),
+  pdfStorageKey: z.string().nullish(),
+  pdfRevision: z.number().int().nullish(),
+});
+
+export type SessionReportType = z.infer<typeof SessionReportSchema>;
 

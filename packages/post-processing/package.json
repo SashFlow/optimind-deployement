@@ -9,6 +9,10 @@
 			"types": "./index.ts",
 			"default": "./index.ts"
 		},
+		"./report": {
+			"types": "./report.ts",
+			"default": "./report.ts"
+		},
 		"./gemini": {
 			"types": "./src/gemini.ts",
 			"default": "./src/gemini.ts"
@@ -20,7 +24,8 @@
 	},
 	"scripts": {
 		"type-check": "tsc --noEmit",
-		"test": "tsx src/post-processing.test.ts"
+		"test": "tsx src/post-processing.test.ts",
+		"delete-old-pdfs": "dotenv -c -e ../../.env -- tsx scripts/delete-old-report-pdfs.ts"
 	},
 	"dependencies": {
 		"@aws-sdk/client-rekognition": "^3.758.0",
@@ -42,6 +47,7 @@
 		"@repo/tsconfig": "workspace:*",
 		"@types/node": "^24.6.0",
 		"@types/pdfkit": "^0.17.7",
+		"dotenv-cli": "^10.0.0",
 		"tsx": "^4.20.6",
 		"typescript": "5.9.2"
 	}

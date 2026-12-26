@@ -4,8 +4,10 @@ import {
 	createWebSession,
 	getSessionMedia,
 	getSessionReport,
+	getSessionReportPdf,
 	getSessionResult,
 	getSessionStatus,
+	listReports,
 } from "./procedures";
 
 export const serviceApiRouter = {
@@ -16,4 +18,6 @@ export const serviceApiRouter = {
 	getSessionResult,
 	getSessionMedia,
 	getSessionReport,
+	getSessionReportPdf,
+	listReports,
 };

@@ -369,6 +369,10 @@ export const agentConfigSchema = z
 									.boolean()
 									.optional()
 									.default(true),
+								translated_transcript: z
+									.boolean()
+									.optional()
+									.default(false),
 								recordings: z
 									.boolean()
 									.optional()

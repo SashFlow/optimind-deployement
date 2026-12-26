@@ -21,19 +21,24 @@ import {
 	getLiveKitConfig,
 } from "@repo/livekit";
 import { logger } from "@repo/logs";
+import {
+	getReportPdf,
+	getSessionReport,
+	REPORT_PDF_NAME,
+} from "@repo/post-processing/report";
 import { getBaseUrl } from "@repo/utils";
+import { backfillTrackEgressJobsFromStorage } from "./backfill-egress-from-storage";
+import { configEgressMode, configRecordingEnabled } from "./config-helpers";
 import {
 	buildDispatchMetadata,
 	serializeDispatchMetadata,
 } from "./dispatch-metadata";
-import { configEgressMode, configRecordingEnabled } from "./config-helpers";
 import {
 	inferEgressContentType,
 	resolveEgressPlayableUrl,
 } from "./egress-media-url";
 import { resolveSessionEndUser, toDispatchEndUser } from "./end-user";
 import { withSignedFileUrls } from "./end-user-files";
-import { backfillTrackEgressJobsFromStorage } from "./backfill-egress-from-storage";
 import {
 	finalizeSessionEgressJobs,
 	reconcileOpenEgressJobs,
@@ -676,29 +681,44 @@ export async function getServiceSessionReport(params: {
 		throw new ServiceSessionError("Session not found", "NOT_FOUND");
 	}
 
-	const metadata = asRecord(session.metadata);
-	const postProcessing = metadata.postProcessing ?? null;
-	const reportFileId =
-		postProcessing &&
-		typeof postProcessing === "object" &&
-		!Array.isArray(postProcessing) &&
-		typeof (postProcessing as Record<string, unknown>).reportFileId ===
-			"string"
-			? ((postProcessing as Record<string, unknown>)
-					.reportFileId as string)
-			: null;
-
-	const fileById = new Map(media.files.map((file) => [file.id, file]));
-	const report_pdf = reportFileId
-		? (fileById.get(reportFileId) ?? null)
-		: null;
+	const report = (await getSessionReport(params.sessionId))?.report ?? null;
 
 	return {
 		status: mapServiceStatus(session.status),
 		lifecycle: session.status,
-		post_processing: postProcessing,
-		report_pdf,
+		report,
+		report_pdf: report
+			? {
+					name: REPORT_PDF_NAME,
+					type: "application/pdf",
+					url: `${getBaseUrl()}/api/v1/sessions/${encodeURIComponent(params.sessionId)}/report.pdf`,
+				}
+			: null,
+		/** Deprecated: the raw run state. Use `report`. */
+		post_processing: asRecord(session.metadata).postProcessing ?? null,
 		files: media.files,
 		recordings: media.recordings,
 	};
+}
+
+export async function getServiceSessionReportPdf(params: {
+	sessionId: string;
+	organizationId: string;
+	agentId: string;
+}) {
+	const session = await getAgentSessionUiById(params.sessionId);
+	if (
+		!session ||
+		session.organizationId !== params.organizationId ||
+		session.agentId !== params.agentId
+	) {
+		throw new ServiceSessionError("Session not found", "NOT_FOUND");
+	}
+	const pdf = await getReportPdf(params.sessionId);
+	if (!pdf) {
+		throw new ServiceSessionError("Report not found", "NOT_FOUND");
+	}
+	return new File([new Uint8Array(pdf)], REPORT_PDF_NAME, {
+		type: "application/pdf",
+	});
 }

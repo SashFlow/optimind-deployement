@@ -36,6 +36,8 @@ function fontsDir(): string {
 	const candidates = [
 		path.join(here, "fonts"),
 		path.join(process.cwd(), "packages/post-processing/src/fonts"),
+		// The web server runs from apps/web, where `here` points into .next.
+		path.join(process.cwd(), "../../packages/post-processing/src/fonts"),
 		path.join(
 			process.cwd(),
 			"node_modules/@repo/post-processing/src/fonts",

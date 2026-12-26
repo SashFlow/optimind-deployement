@@ -1,4 +1,7 @@
 {
+	"dependencies": {
+		"zod": "^4.1.11"
+	},
 	"devDependencies": {
 		"@biomejs/biome": "2.2.4",
 		"@types/node": "^24.6.0",

@@ -19,7 +19,13 @@ import {
 } from "@repo/utils";
 import { LEGACY_DEFAULT_PROMPTS } from "@repo/utils/lib/post-processing/legacy";
 import { buildAuditSummary } from "./audit-summary";
+import {
+	type BuildReportArgs,
+	buildPostProcessingReport,
+} from "./build-report";
+import { parseCleanedRows } from "./clean-responses";
 import { buildPostProcessingPdf } from "./report-pdf";
+import { matchTranslatedTurns } from "./translate-transcript";
 import { computeUserResponseTime } from "./user-response-time";
 
 function assert(cond: unknown, msg: string) {
@@ -326,7 +332,7 @@ assert(
 	"block count is capped",
 );
 
-/* PDF smoke test ----------------------------------------------------------- */
+/* Report fixtures ---------------------------------------------------------- */
 
 // 1x1 PNG
 const PIXEL = Buffer.from(
@@ -559,56 +565,236 @@ const result: PostProcessingResult = {
 	],
 };
 
+/* Response time from speech metrics ---------------------------------------- */
+
+const spoken = computeUserResponseTime([
+	{
+		role: "ASSISTANT",
+		text: "What is your name?",
+		startMs: 0,
+		metrics: { started_speaking_at: 100, stopped_speaking_at: 103 },
+		sequence: 1,
+	},
+	{
+		role: "USER",
+		text: "Asha",
+		startMs: 4000,
+		metrics: { started_speaking_at: 104, stopped_speaking_at: 105 },
+		sequence: 2,
+	},
+]);
+assert(
+	spoken.avgMs === 1000,
+	"response time starts when the agent stops speaking",
+);
+
+/* Model output checks ------------------------------------------------------ */
+
+assert(
+	matchTranslatedTurns(
+		{
+			turns: [
+				{ index: 1, text: "b" },
+				{ index: 0, text: "a" },
+			],
+		},
+		2,
+	)?.join("") === "ab",
+	"translated turns are matched by index",
+);
+assert(
+	matchTranslatedTurns({ turns: [{ index: 0, text: "a" }] }, 2) === null,
+	"a dropped turn is rejected",
+);
+assert(
+	matchTranslatedTurns(
+		{
+			turns: [
+				{ index: 0, text: "a" },
+				{ index: 0, text: "b" },
+			],
+		},
+		2,
+	) === null,
+	"a repeated index is rejected",
+);
+assert(
+	parseCleanedRows({
+		rows: [
+			{ question: "Name?", answer: " Asha " },
+			{ question: "City?", answer: "" },
+		],
+	}).length === 1,
+	"unanswered rows are dropped",
+);
+
+/* Extra person ------------------------------------------------------------- */
+
+// Two people for most of the call: the second is still "extra".
+const crowded = buildAuditSummary(
+	{
+		video_duration_sec: 30,
+		human_count: {
+			max_humans: 2,
+			samples: Array.from({ length: 30 }, (_, time_sec) => ({
+				time_sec,
+				humans: time_sec < 20 ? 2 : 1,
+			})),
+		},
+	},
+	"full",
+);
+assert(
+	crowded.extraPerson?.[0]?.durationSec === 20 && crowded.maxOnScreen === 2,
+	"anyone beyond the applicant is reported, however long they stayed",
+);
+
+/* Report document ---------------------------------------------------------- */
+
+const reportArgs: BuildReportArgs = {
+	sessionId: "session_test",
+	agentName: "Test agent",
+	endUserName: "Asha Rao",
+	endUserEmail: "asha@example.com",
+	channel: "Web",
+	startedAt: new Date("2026-01-01T10:00:00Z"),
+	endedAt: new Date("2026-01-01T10:05:30Z"),
+	result: {
+		...result,
+		translatedTranscript: {
+			status: "completed",
+			turns: [{ role: "Agent", text: "Hello", startMs: 0, endMs: null }],
+		},
+		cleanedResponses: {
+			status: "completed",
+			rows: [
+				{ question: "Is this you?", answer: "Yes" },
+				{ question: "आपका नाम क्या है?", answer: "आशा राव" },
+			],
+		},
+	},
+	config: {
+		liveness: { enabled: true, provider: "opti_live_v1" },
+		vitals: { enabled: true, provider: "opti_health_v1" },
+		appendices: {
+			...createDefaultPostProcessingConfig().appendices,
+			translated_transcript: true,
+		},
+	},
+	proctoringEvents: [
+		{
+			eventType: "proctoring.gaze_away",
+			occurredAt: new Date("2026-01-01T10:02:00Z"),
+			payload: {
+				action: "warn",
+				details: { message: "Applicant looked away from the camera." },
+			},
+		},
+	],
+	transcriptSegments: [
+		{ role: "ASSISTANT", text: "Hello", startMs: 0, sequence: 0 },
+		{ role: "USER", text: "Hi", startMs: 2000, sequence: 1 },
+		{
+			role: "ASSISTANT",
+			text: "कृपया अपना नाम बताएं",
+			startMs: 4000,
+			sequence: 2,
+		},
+		{ role: "USER", text: "मेरा नाम आशा है", startMs: 6000, sequence: 3 },
+	],
+};
+
+const report = buildPostProcessingReport(reportArgs);
+assert(
+	Object.keys(report).join(",") ===
+		"schemaVersion,sessionId,generatedAt,kpis,summary,audit,proctoringNotes,transcript,translatedTranscript,responses,faceMatch,vitals,customSections,notes",
+	`report keys are in display order: ${Object.keys(report).join(",")}`,
+);
+assert(report.kpis.name === "Asha Rao", "KPI name");
+assert(report.kpis.lengthSec === 330, "KPI length");
+assert(report.kpis.result === "Review", "audit review moment → Review");
+assert(report.kpis.liveness?.verdict === "LIVE", "KPI liveness");
+assert(report.kpis.userResponseTime?.avgMs === 2000, "KPI response time");
+assert(
+	report.audit?.timeline.tracks.map((track) => track.id).join(",") ===
+		"phases,review,gaze",
+	"timeline has a track per signal with data",
+);
+assert(
+	report.audit?.callTimeline.some((row) => row.source === "Call") === true,
+	"call timeline is stored",
+);
+assert(
+	report.customSections?.map((section) => section.id).join(",") === "all",
+	"liveness and vitals are not repeated as custom sections",
+);
+assert(
+	report.notes.some((note) => note.item === "Skipped section"),
+	"skipped sections are explained",
+);
+assert(
+	buildPostProcessingReport({
+		...reportArgs,
+		result: {
+			...reportArgs.result,
+			faceMatching: { status: "completed", matched: false },
+		},
+	}).kpis.result === "Negative",
+	"face mismatch → Negative",
+);
+
+const off = buildPostProcessingReport({
+	sessionId: "session_off",
+	result: { version: 2, status: "completed", sections: [] },
+	config: {
+		liveness: { enabled: false, provider: "opti_live_v1" },
+		vitals: { enabled: false, provider: "opti_health_v1" },
+		appendices: {
+			transcript: false,
+			translated_transcript: false,
+			recordings: false,
+			user_responses: false,
+			proctor_notes: false,
+		},
+	},
+});
+assert(
+	Object.keys(off).join(",") ===
+		"schemaVersion,sessionId,generatedAt,kpis,summary,notes",
+	"disabled sections are omitted",
+);
+assert(off.notes.length === 0, "disabled sections are not reported missing");
+assert(off.kpis.result === "Clear", "nothing flagged → Clear");
+
+const missing = buildPostProcessingReport({
+	...reportArgs,
+	result: { version: 2, status: "completed", sections: [] },
+	transcriptSegments: [],
+	proctoringEvents: [],
+});
+for (const item of [
+	"Liveness",
+	"Vitals",
+	"Full transcript",
+	"Translated transcript",
+	"User responses",
+	"Proctoring notes",
+]) {
+	assert(
+		missing.notes.some((note) => note.item === item),
+		`enabled but empty ${item} gets a note`,
+	);
+}
+assert(missing.kpis.result === "Review", "missing liveness is not Clear");
+
+/* PDF smoke test ----------------------------------------------------------- */
+
 async function pdfSmokeTest() {
 	const pdf = await buildPostProcessingPdf({
-		sessionId: "session_test",
-		agentName: "Test agent",
-		endUserName: "Asha Rao",
-		startedAt: new Date("2026-01-01T10:00:00Z"),
-		endedAt: new Date("2026-01-01T10:05:30Z"),
-		result,
+		report,
 		images: new Map([
 			["face_image", { label: "Face image", bytes: PIXEL }],
 		]),
-		livenessOn: true,
-		vitalsOn: true,
-		channel: "Web",
-		endUserEmail: "asha@example.com",
-		proctoringEvents: [
-			{
-				eventType: "proctoring.gaze_away",
-				occurredAt: new Date("2026-01-01T10:02:00Z"),
-				payload: {
-					action: "warn",
-					details: {
-						message: "Applicant looked away from the camera.",
-					},
-				},
-			},
-		],
-		userResponses: [
-			{ question: "Is this you?", answer: "Yes" },
-			{
-				question: "आपका नाम क्या है?",
-				answer: "मेरा नाम आशा राव है",
-			},
-		],
-		transcriptSegments: [
-			{ role: "ASSISTANT", text: "Hello", startMs: 0, sequence: 0 },
-			{ role: "USER", text: "Hi", startMs: 2000, sequence: 1 },
-			{
-				role: "ASSISTANT",
-				text: "कृपया अपना नाम बताएं",
-				startMs: 4000,
-				sequence: 2,
-			},
-			{
-				role: "USER",
-				text: "मेरा नाम आशा है",
-				startMs: 6000,
-				sequence: 3,
-			},
-		],
 	});
 	assert(pdf.subarray(0, 5).toString() === "%PDF-", "output is a PDF");
 	const pageCount = (pdf.toString("latin1").match(/\/Type \/Page\b/g) ?? [])
@@ -618,19 +804,10 @@ async function pdfSmokeTest() {
 		`long table should paginate (got ${pageCount} pages)`,
 	);
 
-	const noAppendices = await buildPostProcessingPdf({
-		sessionId: "session_test",
-		result: { ...result, sections: result.sections.slice(1) },
-		appendices: {
-			transcript: false,
-			recordings: false,
-			user_responses: false,
-			proctor_notes: false,
-		},
-	});
+	const small = await buildPostProcessingPdf({ report: off });
 	assert(
-		noAppendices.byteLength < pdf.byteLength,
-		"report without appendices is smaller",
+		small.byteLength < pdf.byteLength,
+		"report without sections is smaller",
 	);
 
 	const outPath = process.argv[2];

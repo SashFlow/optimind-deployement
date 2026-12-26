@@ -13,12 +13,22 @@ import {
 	type SessionMediaTracks,
 } from "./download";
 import { listProctoringEvents } from "./proctoring-events";
-import type {
-	ReportEgressEntry,
-	ReportTranscriptSegment,
-	UserResponseEntry,
-} from "./report-pdf";
 import type { MediaPart, PostProcessingSectionResult } from "./types";
+
+export type UserResponseEntry = {
+	question: string;
+	answer: unknown;
+	key?: string;
+	label?: string;
+};
+
+export type ReportTranscriptSegment = {
+	role: string;
+	text: string;
+	startMs?: number | null;
+	endMs?: number | null;
+	sequence?: number;
+};
 
 export type PostProcessingSession = NonNullable<
 	Awaited<ReturnType<typeof getAgentSessionById>>
@@ -106,54 +116,6 @@ export function buildTranscriptSegments(session: {
 		}))
 		.filter((segment) => Boolean(segment.text))
 		.sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
-}
-
-function filenameFromPath(path: string | null | undefined) {
-	if (!path) {
-		return null;
-	}
-	const cleaned = path.split("?")[0]?.split("#")[0] ?? path;
-	const parts = cleaned.split(/[\\/]/);
-	return parts[parts.length - 1] || path;
-}
-
-export function buildEgressEntries(
-	jobs: Array<{
-		id?: string;
-		type?: string | null;
-		status?: string | null;
-		fileUrl?: string | null;
-		outputUrls?: string[] | null;
-		durationMs?: number | null;
-		sizeBytes?: number | null;
-		destination?: unknown;
-		metadata?: unknown;
-	}>,
-): ReportEgressEntry[] {
-	return jobs.map((job) => {
-		const destination = asRecord(job.destination);
-		const metadata = asRecord(job.metadata);
-		const filepath =
-			asString(destination.filepath) ||
-			asString(job.fileUrl) ||
-			(Array.isArray(job.outputUrls) ? asString(job.outputUrls[0]) : "");
-		const role = asString(metadata.role) || null;
-		const httpUrl = [job.fileUrl, ...(job.outputUrls ?? [])].find(
-			(url) => typeof url === "string" && /^https?:\/\//i.test(url),
-		);
-		return {
-			id: job.id,
-			type: job.type ?? null,
-			status: job.status ?? null,
-			role,
-			filename: filenameFromPath(filepath),
-			durationMs:
-				typeof job.durationMs === "number" ? job.durationMs : null,
-			sizeBytes: typeof job.sizeBytes === "number" ? job.sizeBytes : null,
-			filepath: filepath || null,
-			url: typeof httpUrl === "string" ? httpUrl : null,
-		};
-	});
 }
 
 function buildUserResponsesFromSession(session: {

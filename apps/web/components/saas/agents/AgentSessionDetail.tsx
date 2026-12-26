@@ -9,10 +9,7 @@ import {
 	DialogTitle,
 } from "@repo/ui/dialog";
 import { cn } from "@repo/ui/utils";
-import {
-	isSectionedPostProcessingResult,
-	type PostProcessingAuditSummary,
-} from "@repo/utils";
+import { isSectionedPostProcessingResult } from "@repo/utils";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
 	BracesIcon,
@@ -45,7 +42,8 @@ import {
 	useAgentSessionsQuery,
 	useRerunPostProcessingMutation,
 } from "./lib/hooks";
-import { PostProcessingBlocks } from "./PostProcessingBlocks";
+import { ReportDownloadButton } from "./report/ReportDownloadButton";
+import { ReportView } from "./report/ReportView";
 import { AssistantTranscriptThread } from "./transcript/AssistantTranscriptThread";
 import { sessionSegmentsToThreadMessages } from "./transcript/mapTranscriptMessages";
 
@@ -1151,65 +1149,72 @@ export function SessionPostProcessingPanel({
 		</Button>
 	);
 
+	const captures =
+		captureFiles.length > 0 ? (
+			<Card className="shadow-xs">
+				<CardHeader>
+					<CardTitle className="text-base font-bold leading-none">
+						Session captures
+					</CardTitle>
+					<p className="mt-1 text-xs text-muted-foreground">
+						Face, ID, and body captures from this session.
+					</p>
+				</CardHeader>
+				<CardContent>
+					<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+						{captureFiles.map((file) => (
+							<div key={file.id} className="space-y-2">
+								<p className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
+									{captureLabel(file.name)}
+								</p>
+								<SessionFilePreview file={file} />
+							</div>
+						))}
+					</div>
+				</CardContent>
+			</Card>
+		) : null;
+
+	const transcriptCard = (
+		<Card className="shadow-xs">
+			<CardHeader>
+				<CardTitle className="text-base font-bold leading-none">
+					Transcript
+				</CardTitle>
+				<p className="mt-1 text-xs text-muted-foreground">
+					Full session conversation.
+				</p>
+			</CardHeader>
+			<CardContent>
+				<TranscriptPanel
+					segments={transcriptSegments}
+					fullText={transcriptText}
+				/>
+			</CardContent>
+		</Card>
+	);
+
+	const recordings = (
+		<Card className="shadow-xs">
+			<CardHeader>
+				<CardTitle className="text-base font-bold leading-none">
+					Egress recordings
+				</CardTitle>
+				<p className="mt-1 text-xs text-muted-foreground">
+					Session recording files for this interview.
+				</p>
+			</CardHeader>
+			<CardContent>
+				<EgressPanel jobs={egressJobs} />
+			</CardContent>
+		</Card>
+	);
+
 	const sessionArtifacts = (
 		<>
-			{captureFiles.length > 0 ? (
-				<Card className="shadow-xs">
-					<CardHeader>
-						<CardTitle className="text-base font-bold leading-none">
-							Session captures
-						</CardTitle>
-						<p className="mt-1 text-xs text-muted-foreground">
-							Face, ID, and body captures included in the final
-							report.
-						</p>
-					</CardHeader>
-					<CardContent>
-						<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-							{captureFiles.map((file) => (
-								<div key={file.id} className="space-y-2">
-									<p className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-										{captureLabel(file.name)}
-									</p>
-									<SessionFilePreview file={file} />
-								</div>
-							))}
-						</div>
-					</CardContent>
-				</Card>
-			) : null}
-
-			<Card className="shadow-xs">
-				<CardHeader>
-					<CardTitle className="text-base font-bold leading-none">
-						Transcript
-					</CardTitle>
-					<p className="mt-1 text-xs text-muted-foreground">
-						Full session conversation included in the PDF report
-						attachment.
-					</p>
-				</CardHeader>
-				<CardContent>
-					<TranscriptPanel
-						segments={transcriptSegments}
-						fullText={transcriptText}
-					/>
-				</CardContent>
-			</Card>
-
-			<Card className="shadow-xs">
-				<CardHeader>
-					<CardTitle className="text-base font-bold leading-none">
-						Egress recordings
-					</CardTitle>
-					<p className="mt-1 text-xs text-muted-foreground">
-						Session recording files for this interview.
-					</p>
-				</CardHeader>
-				<CardContent>
-					<EgressPanel jobs={egressJobs} />
-				</CardContent>
-			</Card>
+			{captures}
+			{transcriptCard}
+			{recordings}
 		</>
 	);
 
@@ -1227,17 +1232,7 @@ export function SessionPostProcessingPanel({
 	) : null;
 
 	if (sectioned) {
-		const faceMatchSourceFile = sectioned.faceMatching?.sourceFileId
-			? session.files?.find(
-					(file) => file.id === sectioned.faceMatching?.sourceFileId,
-				)
-			: undefined;
-		const faceMatchTargetFile = sectioned.faceMatching?.targetFileId
-			? session.files?.find(
-					(file) => file.id === sectioned.faceMatching?.targetFileId,
-				)
-			: undefined;
-
+		const report = session.report;
 		return (
 			<div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 md:p-6">
 				<Card className="shadow-xs">
@@ -1252,7 +1247,9 @@ export function SessionPostProcessingPanel({
 						</div>
 						<div className="flex items-center gap-2">
 							{regenerateButton}
-							{reportButton}
+							{report ? (
+								<ReportDownloadButton sessionId={session.id} />
+							) : null}
 						</div>
 					</CardHeader>
 					{sectioned.error ? (
@@ -1269,386 +1266,34 @@ export function SessionPostProcessingPanel({
 					) : null}
 				</Card>
 
-				{sectioned.faceMatching ? (
-					<Card className="shadow-xs">
-						<CardHeader className="flex-row items-center justify-between space-y-0">
-							<div>
-								<CardTitle className="text-base font-bold leading-none">
-									Face matching
-								</CardTitle>
-								<p className="mt-1 text-xs text-muted-foreground">
-									ID photo vs face capture
-								</p>
-							</div>
-							{sectioned.faceMatching.status === "completed" ? (
-								<span
-									className={cn(
-										"rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wide uppercase",
-										sectioned.faceMatching.matched
-											? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-											: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
-									)}
-								>
-									{sectioned.faceMatching.matched
-										? "Match"
-										: "No match"}
-								</span>
-							) : (
-								<PostProcessingStatusBadge
-									status={sectioned.faceMatching.status}
-								/>
-							)}
-						</CardHeader>
-						<CardContent className="space-y-3">
-							{sectioned.faceMatching.status === "completed" ? (
-								<>
-									<dl className="grid gap-2 text-sm sm:grid-cols-2">
-										<div className="flex justify-between gap-3 sm:block sm:space-y-1">
-											<dt className="text-muted-foreground">
-												Similarity
-											</dt>
-											<dd className="font-medium tabular-nums">
-												{sectioned.faceMatching
-													.similarity != null
-													? `${sectioned.faceMatching.similarity.toFixed(1)}%`
-													: "—"}
-											</dd>
-										</div>
-										<div className="flex justify-between gap-3 sm:block sm:space-y-1">
-											<dt className="text-muted-foreground">
-												Threshold
-											</dt>
-											<dd className="font-medium tabular-nums">
-												{sectioned.faceMatching
-													.threshold != null
-													? `${sectioned.faceMatching.threshold}%`
-													: "—"}
-											</dd>
-										</div>
-										<div className="flex justify-between gap-3 sm:block sm:space-y-1">
-											<dt className="text-muted-foreground">
-												Source face confidence
-											</dt>
-											<dd className="font-medium tabular-nums">
-												{sectioned.faceMatching
-													.sourceFaceConfidence !=
-												null
-													? `${sectioned.faceMatching.sourceFaceConfidence.toFixed(1)}%`
-													: "—"}
-											</dd>
-										</div>
-										<div className="flex justify-between gap-3 sm:block sm:space-y-1">
-											<dt className="text-muted-foreground">
-												Matches / unmatched
-											</dt>
-											<dd className="font-medium tabular-nums">
-												{sectioned.faceMatching
-													.matchCount ?? 0}{" "}
-												/{" "}
-												{sectioned.faceMatching
-													.unmatchedCount ?? 0}
-											</dd>
-										</div>
-									</dl>
-									{(faceMatchSourceFile ||
-										faceMatchTargetFile) && (
-										<div className="grid gap-3 sm:grid-cols-2">
-											{faceMatchSourceFile ? (
-												<div className="space-y-2">
-													<p className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-														ID photo
-													</p>
-													<SessionFilePreview
-														file={
-															faceMatchSourceFile
-														}
-													/>
-												</div>
-											) : null}
-											{faceMatchTargetFile ? (
-												<div className="space-y-2">
-													<p className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-														Face capture
-													</p>
-													<SessionFilePreview
-														file={
-															faceMatchTargetFile
-														}
-													/>
-												</div>
-											) : null}
-										</div>
-									)}
-								</>
-							) : (
-								<p
-									className={cn(
-										"text-sm",
-										sectioned.faceMatching.status ===
-											"failed"
-											? "text-destructive"
-											: "text-muted-foreground",
-									)}
-								>
-									{sectioned.faceMatching.error ??
-										(sectioned.faceMatching.status ===
-										"failed"
-											? "Face matching could not be completed."
-											: "Face matching was skipped.")}
-								</p>
-							)}
-						</CardContent>
-					</Card>
+				{report ? (
+					<ReportView
+						report={report}
+						renderFile={(fileId) => {
+							const file = session.files?.find(
+								(item) => item.id === fileId,
+							);
+							return file ? (
+								<SessionFilePreview file={file} />
+							) : null;
+						}}
+						renderTranscript={(turns) => (
+							<TranscriptPanel
+								segments={turns.map((turn, index) => ({
+									id: `turn-${index}`,
+									role: turn.role,
+									text: turn.text,
+									startMs: turn.startMs,
+								}))}
+								fullText={null}
+							/>
+						)}
+					/>
 				) : null}
 
-				{sectioned.userResponseTime ? (
-					<Card className="shadow-xs">
-						<CardHeader className="flex-row items-center justify-between space-y-0">
-							<div>
-								<CardTitle className="text-base font-bold leading-none">
-									User response time
-								</CardTitle>
-								<p className="mt-1 text-xs text-muted-foreground">
-									Agent → user turn gaps
-								</p>
-							</div>
-							{sectioned.userResponseTime.status ===
-							"completed" ? (
-								<span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold tracking-wide uppercase text-emerald-700 dark:text-emerald-400">
-									OK
-								</span>
-							) : (
-								<PostProcessingStatusBadge
-									status={sectioned.userResponseTime.status}
-								/>
-							)}
-						</CardHeader>
-						<CardContent className="space-y-3">
-							{sectioned.userResponseTime.status ===
-							"completed" ? (
-								<dl className="grid gap-2 text-sm sm:grid-cols-3">
-									<div className="flex justify-between gap-3 sm:block sm:space-y-1">
-										<dt className="text-muted-foreground">
-											Average
-										</dt>
-										<dd className="font-medium tabular-nums">
-											{formatDuration(
-												sectioned.userResponseTime
-													.avgMs,
-											)}
-										</dd>
-									</div>
-									<div className="flex justify-between gap-3 sm:block sm:space-y-1">
-										<dt className="text-muted-foreground">
-											Fastest
-										</dt>
-										<dd className="font-medium tabular-nums">
-											{formatDuration(
-												sectioned.userResponseTime
-													.fastestMs,
-											)}
-										</dd>
-									</div>
-									<div className="flex justify-between gap-3 sm:block sm:space-y-1">
-										<dt className="text-muted-foreground">
-											Slowest
-										</dt>
-										<dd className="font-medium tabular-nums">
-											{formatDuration(
-												sectioned.userResponseTime
-													.slowestMs,
-											)}
-										</dd>
-									</div>
-								</dl>
-							) : (
-								<p
-									className={cn(
-										"text-sm",
-										sectioned.userResponseTime.status ===
-											"failed"
-											? "text-destructive"
-											: "text-muted-foreground",
-									)}
-								>
-									{sectioned.userResponseTime.error ??
-										"User response time was skipped."}
-								</p>
-							)}
-						</CardContent>
-					</Card>
-				) : null}
-
-				{sectioned.sessionAudit || session.sessionAudit ? (
-					<Card className="shadow-xs">
-						<CardHeader className="flex-row items-center justify-between space-y-0">
-							<div>
-								<CardTitle className="text-base font-bold leading-none">
-									Session audit
-								</CardTitle>
-								<p className="mt-1 text-xs text-muted-foreground">
-									{(sectioned.sessionAudit?.mode ??
-										session.sessionAudit?.mode) ===
-										"full" ||
-									session.sessionAudit?.mode === "FULL"
-										? "Full audio and video audit"
-										: "Audio audit"}
-								</p>
-							</div>
-							{(sectioned.sessionAudit?.status ??
-								session.sessionAudit?.status) === "completed" ||
-							session.sessionAudit?.status === "COMPLETED" ? (
-								<span
-									className={cn(
-										"rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wide uppercase",
-										(sectioned.sessionAudit?.summary
-											?.highPriorityCount ??
-											(
-												session.sessionAudit?.summary as
-													| PostProcessingAuditSummary
-													| undefined
-											)?.highPriorityCount ??
-											0) > 0
-											? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
-											: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
-									)}
-								>
-									{(sectioned.sessionAudit?.summary
-										?.highPriorityCount ??
-										(
-											session.sessionAudit?.summary as
-												| PostProcessingAuditSummary
-												| undefined
-										)?.highPriorityCount ??
-										0) > 0
-										? "Review"
-										: "Clear"}
-								</span>
-							) : (
-								<PostProcessingStatusBadge
-									status={
-										sectioned.sessionAudit?.status ??
-										"skipped"
-									}
-								/>
-							)}
-						</CardHeader>
-						<CardContent className="space-y-3">
-							{(() => {
-								const summary =
-									sectioned.sessionAudit?.summary ??
-									(session.sessionAudit?.summary as
-										| PostProcessingAuditSummary
-										| undefined);
-								const error =
-									sectioned.sessionAudit?.error ??
-									session.sessionAudit?.error;
-								if (!summary) {
-									return (
-										<p className="text-sm text-muted-foreground">
-											{error ??
-												"Session audit was skipped."}
-										</p>
-									);
-								}
-								return (
-									<>
-										<p className="text-sm">
-											{summary.headline}
-										</p>
-										<ul className="space-y-1 text-sm text-muted-foreground">
-											{summary.glance.map((row) => (
-												<li key={row.label}>
-													{row.label}: {row.value}
-												</li>
-											))}
-										</ul>
-										{summary.moments.length > 0 ? (
-											<ul className="space-y-1 text-sm text-muted-foreground">
-												{summary.moments
-													.slice(0, 8)
-													.map((moment, index) => (
-														<li
-															key={`${moment.startSec}-${index}`}
-														>
-															{Math.floor(
-																moment.startSec /
-																	60,
-															)}
-															:
-															{String(
-																Math.floor(
-																	moment.startSec %
-																		60,
-																),
-															).padStart(
-																2,
-																"0",
-															)}{" "}
-															· {moment.flags}
-														</li>
-													))}
-											</ul>
-										) : null}
-									</>
-								);
-							})()}
-						</CardContent>
-					</Card>
-				) : null}
-
-				{sectioned.sections.map((section) => (
-					<Card key={section.id} className="shadow-xs">
-						<CardHeader className="flex-row items-center justify-between space-y-0">
-							<CardTitle className="text-base font-bold leading-none">
-								{section.title}
-							</CardTitle>
-							{section.status === "completed" ? null : (
-								<PostProcessingStatusBadge
-									status={section.status}
-								/>
-							)}
-						</CardHeader>
-						<CardContent className="space-y-3">
-							{section.status === "completed" ? (
-								<PostProcessingBlocks
-									blocks={section.blocks}
-									renderImage={(fileId) => {
-										const file = session.files?.find(
-											(item) => item.id === fileId,
-										);
-										return file ? (
-											<SessionFilePreview file={file} />
-										) : null;
-									}}
-								/>
-							) : (
-								<p
-									className={cn(
-										"text-sm",
-										section.status === "failed"
-											? "text-destructive"
-											: "text-muted-foreground",
-									)}
-								>
-									{section.error ??
-										(section.status === "failed"
-											? "This section could not be generated."
-											: "This section was skipped.")}
-								</p>
-							)}
-							{section.status === "completed" &&
-							section.missingVariables.length > 0 ? (
-								<p className="text-xs text-muted-foreground">
-									Not available for this session:{" "}
-									{section.missingVariables.join(", ")}
-								</p>
-							) : null}
-						</CardContent>
-					</Card>
-				))}
-
-				{sessionArtifacts}
+				{captures}
+				{report ? null : transcriptCard}
+				{recordings}
 			</div>
 		);
 	}

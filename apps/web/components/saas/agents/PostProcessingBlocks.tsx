@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 
 /**
  * Web renderer for post-processing section output. Mirrors the PDF block
- * renderer in packages/api (report-pdf.ts); both draw the same block schema.
+ * renderer in packages/post-processing (report-pdf.ts); both draw the same block schema.
  */
 
 const TONE_PILL: Record<BlockTone, string> = {

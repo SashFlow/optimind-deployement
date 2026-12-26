@@ -21,6 +21,8 @@ export type PostProcessingSection = {
 
 export type PostProcessingAppendices = {
 	transcript: boolean;
+	/** English translation of the transcript. */
+	translated_transcript: boolean;
 	recordings: boolean;
 	user_responses: boolean;
 	/** Formatted proctoring warnings/events in the PDF appendix. */
@@ -184,6 +186,7 @@ export function createDefaultPostProcessingConfig(): PostProcessingConfig {
 		},
 		appendices: {
 			transcript: true,
+			translated_transcript: false,
 			recordings: false,
 			user_responses: true,
 			proctor_notes: true,
@@ -424,6 +427,7 @@ export function resolvePostProcessingConfig(
 		audit: normalizeAuditConfig(source.audit),
 		appendices: {
 			transcript: appendicesRaw.transcript !== false,
+			translated_transcript: appendicesRaw.translated_transcript === true,
 			recordings: false,
 			user_responses: appendicesRaw.user_responses !== false,
 			proctor_notes: appendicesRaw.proctor_notes !== false,

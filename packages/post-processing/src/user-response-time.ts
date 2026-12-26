@@ -6,6 +6,8 @@ export type TranscriptTimingSegment = {
 	endMs?: number | null;
 	sequence?: number | null;
 	text?: string | null;
+	/** LiveKit per-turn metrics, including speech start and stop times. */
+	metrics?: unknown;
 };
 
 function isAgentRole(role: string) {
@@ -25,9 +27,41 @@ function hasStartMs(
 	);
 }
 
+/** Epoch seconds from the turn's metrics, as milliseconds. */
+function speechMs(
+	segment: TranscriptTimingSegment,
+	key: "started_speaking_at" | "stopped_speaking_at",
+): number | null {
+	const metrics = segment.metrics;
+	if (!metrics || typeof metrics !== "object") {
+		return null;
+	}
+	const value = (metrics as Record<string, unknown>)[key];
+	return typeof value === "number" && Number.isFinite(value)
+		? Math.round(value * 1000)
+		: null;
+}
+
+/**
+ * Time from the agent finishing to the user starting. Speech times from the
+ * turn metrics are used when both turns have them; otherwise the transcript
+ * offsets, where a missing `endMs` means the gap includes the agent's speech.
+ */
+function responseGapMs(
+	agent: TranscriptTimingSegment & { startMs: number },
+	user: TranscriptTimingSegment & { startMs: number },
+) {
+	const agentStopped = speechMs(agent, "stopped_speaking_at");
+	const userStarted = speechMs(user, "started_speaking_at");
+	if (agentStopped != null && userStarted != null) {
+		return userStarted - agentStopped;
+	}
+	return user.startMs - (agent.endMs ?? agent.startMs);
+}
+
 /**
  * Compute avg / fastest / slowest user response times from agent→user
- * transcript turn gaps (`user.startMs - previousAgent.startMs`).
+ * transcript turn gaps (see `responseGapMs`). Interruptions are not counted.
  */
 export function computeUserResponseTime(
 	segments: TranscriptTimingSegment[] | null | undefined,
@@ -65,7 +99,7 @@ export function computeUserResponseTime(
 		if (!isUserRole(role) || !hasStartMs(segment) || !previousAgent) {
 			continue;
 		}
-		const gap = segment.startMs - previousAgent.startMs;
+		const gap = responseGapMs(previousAgent, segment);
 		if (gap >= 0) {
 			gaps.push(gap);
 		}

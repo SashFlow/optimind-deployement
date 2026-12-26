@@ -13,6 +13,8 @@ const EXIT_FRAC = 0.6;
 const GAZE_MIN_SEC = 3;
 const GAZE_MERGE_GAP = 2;
 const EXTRA_PERSON_MIN_SEC = 5;
+/** Only the applicant may be on screen. */
+export const MAX_PEOPLE_ALLOWED = 1;
 const LIPSYNC_POOR_RUN = 3;
 const LOST_FACE_MIN_SEC = 3;
 const MERGE_WINDOW = 3;
@@ -354,15 +356,9 @@ export function buildAuditSummary(
 			const htimes = hcSamples.map((row) => num(row.time_sec));
 			const hstep = stepOf(htimes);
 			const counts = hcSamples.map((row) => num(row.humans));
-			const freq = new Map<number, number>();
-			for (const count of counts) {
-				freq.set(count, (freq.get(count) ?? 0) + 1);
-			}
-			const base =
-				[...freq.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 1;
 			const extra = mergeIntervals(
 				runs(
-					counts.map((count) => count > base),
+					counts.map((count) => count > MAX_PEOPLE_ALLOWED),
 					htimes,
 					hstep,
 				).filter(([a, b]) => b - a >= EXTRA_PERSON_MIN_SEC),
@@ -388,8 +384,8 @@ export function buildAuditSummary(
 					a,
 					b,
 					"Extra person in frame",
-					mx > base + 1 ? 3 : 2,
-					`${mx} people detected (session baseline ${base})`,
+					mx > MAX_PEOPLE_ALLOWED + 1 ? 3 : 2,
+					`${mx} people detected (only ${MAX_PEOPLE_ALLOWED} allowed)`,
 					true,
 				);
 			}
@@ -786,6 +782,11 @@ export function buildAuditSummary(
 		kpis,
 		phases: phaseRows,
 		speech,
+		maxOnScreen:
+			mode === "full" &&
+			typeof asRecord(audit.human_count).max_humans === "number"
+				? (asRecord(audit.human_count).max_humans as number)
+				: undefined,
 		extraPerson: extraPerson.length > 0 ? extraPerson : undefined,
 		gazeAway: gazeAway.length > 0 ? gazeAway : undefined,
 		lipsync:
