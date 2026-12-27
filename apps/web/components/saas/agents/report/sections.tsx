@@ -49,23 +49,23 @@ export function KeyResults({
 						: []),
 					...(times
 						? [
-							{
-								label: "Average response time",
-								value: `${formatResponseMs(times.avgMs)} (${formatResponseMs(times.fastestMs)} to ${formatResponseMs(times.slowestMs)}, ${times.sampleCount} replies)`,
-							},
-						]
+								{
+									label: "Average response time",
+									value: `${formatResponseMs(times.avgMs)} (${formatResponseMs(times.fastestMs)} to ${formatResponseMs(times.slowestMs)}, ${times.sampleCount} replies)`,
+								},
+							]
 						: []),
 					...(kpis.liveness
 						? [
-							{
-								label: "Liveness",
-								value: (
-									<Pill tone={kpis.liveness.tone}>
-										{kpis.liveness.verdict}
-									</Pill>
-								),
-							},
-						]
+								{
+									label: "Liveness",
+									value: (
+										<Pill tone={kpis.liveness.tone}>
+											{kpis.liveness.verdict}
+										</Pill>
+									),
+								},
+							]
 						: []),
 				]}
 			/>
