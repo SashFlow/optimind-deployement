@@ -10,6 +10,7 @@ Use this when you need the session ID up front, or when only people you have ver
 ```bash
 curl -sS -X POST "$ORIGIN/api/v1/sessions/web" \
   -H "Authorization: Bearer $OPTIMIND_API_KEY" \
+  -H "User-Agent: Mozilla/5.0" \
   -H "Content-Type: application/json" \
   -d '{
     "agent_id": "YOUR_AGENT_ID",

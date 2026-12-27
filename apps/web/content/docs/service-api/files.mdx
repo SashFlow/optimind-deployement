@@ -5,7 +5,8 @@ subtitle: Download captures, documents and session media
 
 ```bash
 curl -sS "$ORIGIN/api/v1/sessions/$SESSION_ID/media" \
-  -H "Authorization: Bearer $OPTIMIND_API_KEY"
+  -H "Authorization: Bearer $OPTIMIND_API_KEY" \
+  -H "User-Agent: Mozilla/5.0"
 ```
 
 ```json
@@ -37,6 +38,7 @@ Signed URLs need no `Authorization` header and typically expire after about an h
 ```bash
 curl -sS "$ORIGIN/api/v1/sessions/$SESSION_ID/media" \
   -H "Authorization: Bearer $OPTIMIND_API_KEY" \
+  -H "User-Agent: Mozilla/5.0" \
   | jq -r '.files[] | select(.url) | [.name, .url] | @tsv' \
   | while IFS=$'\t' read -r name url; do curl -sS "$url" -o "$(basename "$name")"; done
 ```

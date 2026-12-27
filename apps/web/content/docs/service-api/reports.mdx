@@ -3,7 +3,7 @@ title: Reports and video audits
 subtitle: Pull post-processing JSON from your server
 ---
 
-All requests use an [agent API key](/docs/service-api/authentication) and must come from your server.
+All requests use an [agent API key](/docs/service-api/authentication), send `User-Agent: Mozilla/5.0`, and must come from your server.
 
 ```bash
 export ORIGIN="https://app.example.com"
@@ -16,7 +16,8 @@ A session can be `completed` before post-processing has finished. Until then `re
 
 ```bash
 curl -sS "$ORIGIN/api/v1/sessions/$SESSION_ID/report" \
-  -H "Authorization: Bearer $OPTIMIND_API_KEY"
+  -H "Authorization: Bearer $OPTIMIND_API_KEY" \
+  -H "User-Agent: Mozilla/5.0"
 ```
 
 ```json
@@ -39,7 +40,8 @@ There is no separate audit endpoint. Audit results are in `report.audit`, which 
 
 ```bash
 curl -sS "$ORIGIN/api/v1/sessions/$SESSION_ID/report" \
-  -H "Authorization: Bearer $OPTIMIND_API_KEY" | jq '.report.audit'
+  -H "Authorization: Bearer $OPTIMIND_API_KEY" \
+  -H "User-Agent: Mozilla/5.0" | jq '.report.audit'
 ```
 
 | Field | Contents |
@@ -66,7 +68,8 @@ This API does not return the organization's activity (audit) log.
 
 ```bash
 curl -sS "$ORIGIN/api/v1/reports?result=Negative&from=2026-01-01T00:00:00Z&limit=50" \
-  -H "Authorization: Bearer $OPTIMIND_API_KEY"
+  -H "Authorization: Bearer $OPTIMIND_API_KEY" \
+  -H "User-Agent: Mozilla/5.0"
 ```
 
 ```json
@@ -82,7 +85,8 @@ Pass `next_cursor` back as `cursor` until it is `null`. See [the query parameter
 
 ```bash
 curl -sS "$ORIGIN/api/v1/sessions/$SESSION_ID/report.pdf" \
-  -H "Authorization: Bearer $OPTIMIND_API_KEY" -o report.pdf
+  -H "Authorization: Bearer $OPTIMIND_API_KEY" \
+  -H "User-Agent: Mozilla/5.0" -o report.pdf
 ```
 
 ## Errors

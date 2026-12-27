@@ -111,7 +111,7 @@ export const app = new Hono()
 				title: `${config.appName} Service API`,
 				version: "1.0.0",
 				description:
-					"Per-agent Backend Service API. Authenticate with `Authorization: Bearer <api_key>`.",
+					"Per-agent Backend Service API. Authenticate with `Authorization: Bearer <api_key>` and send `User-Agent: Mozilla/5.0`.",
 			},
 			servers: [
 				{
