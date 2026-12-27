@@ -33,6 +33,12 @@ Keys are scoped to a single agent. You can create up to 10 active keys per agent
 | `GET` | `/sessions/{id}/media` | Signed recording and file URLs |
 | `GET` | `/sessions/{id}/report` | Post-processing JSON + signed URLs |
 
+## Guides
+
+- [Pull reports and video audits](/docs/service-api/reports)
+- [Download files and recordings](/docs/service-api/files)
+- [Embed an agent on your site](/docs/embedding/script)
+
 ## Phone concurrency
 
 Outbound phone sessions are queued. Dial starts when the organization is under its concurrency limit (`Organization.metadata.maxConcurrentPhoneSessions`, default `1`).

@@ -982,6 +982,7 @@ function drawKpis(
 	startSection(doc, "Key results");
 	const pairs: Pair[] = [
 		{ label: "Name", value: kpis.name ?? "—" },
+		{ label: "Identifier", value: kpis.identifier ?? "—" },
 		{ label: "Date", value: formatDateTime(kpis.date) },
 		{ label: "Length", value: formatLength(kpis.lengthSec) },
 		{ label: "Result", value: kpis.result, tone: resultTone(kpis.result) },
@@ -1027,6 +1028,11 @@ function drawSummary(
 		);
 		doc.y += BLOCK_GAP;
 	}
+	if (summary.attention?.length) {
+		subHeading(doc, "What to check", ctx);
+		drawListBlock(doc, summary.attention, false, ctx);
+		doc.y += BLOCK_GAP;
+	}
 	if (summary.checks.length > 0) {
 		tableSection(
 			doc,
@@ -1036,21 +1042,16 @@ function drawSummary(
 			ctx,
 		);
 	}
-	tableSection(
-		doc,
-		"Identifiers",
-		["Field", "Value"],
-		summary.identifiers.map((row) => [row.label, row.value]),
-		ctx,
-	);
 	endSection(doc, ctx);
 }
 
 const TRACK_COLORS = {
 	phases: BRAND.primary,
 	review: BRAND.bad,
-	gaze: BRAND.warn,
-	extra_person: BRAND.neutral,
+	extra_person: BRAND.bad,
+	background_speech: BRAND.warn,
+	gaze: BRAND.primary,
+	lipsync_poor: BRAND.neutral,
 } as const;
 
 function drawTimelineBar(
@@ -1058,7 +1059,7 @@ function drawTimelineBar(
 	timeline: PostProcessingReportAudit["timeline"],
 	ctx: RenderContext,
 ) {
-	const labelW = 90;
+	const labelW = 140;
 	const barW = ctx.width - labelW;
 	const rowH = 14;
 	reserve(doc, ctx, timeline.tracks.length * rowH + 60);
@@ -1111,10 +1112,6 @@ function drawAudit(
 		text: audit.disposition.toUpperCase(),
 		tone,
 	});
-	if (audit.insight) {
-		drawCalloutBlock(doc, audit.insight, tone, ctx);
-		doc.y += BLOCK_GAP;
-	}
 	if (audit.kpis.length > 0) {
 		tableSection(
 			doc,
@@ -1441,6 +1438,14 @@ export async function buildPostProcessingPdf(args: {
 			},
 		);
 	}
+	startSection(doc, "Identifiers");
+	drawPlainTable(
+		doc,
+		["Field", "Value"],
+		report.summary.identifiers.map((row) => [row.label, row.value]),
+		ctx,
+	);
+	endSection(doc, ctx);
 	if (report.faceMatch) {
 		drawFaceMatch(doc, report.faceMatch, ctx);
 	}

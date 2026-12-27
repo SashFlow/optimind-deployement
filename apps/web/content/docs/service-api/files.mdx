@@ -1,0 +1,48 @@
+---
+title: Files and recordings
+subtitle: Download captures, documents and session media
+---
+
+```bash
+curl -sS "$ORIGIN/api/v1/sessions/$SESSION_ID/media" \
+  -H "Authorization: Bearer $OPTIMIND_API_KEY"
+```
+
+```json
+{
+  "recordings": [
+    {
+      "id": "clx...",
+      "type": "ROOM_COMPOSITE",
+      "status": "COMPLETE",
+      "audio_only": false,
+      "content_type": "video/mp4",
+      "url": "https://...",
+      "duration_ms": 294000,
+      "size_bytes": 12345678
+    }
+  ],
+  "files": [
+    { "id": "clx...", "name": "id-card.jpg", "type": "image/jpeg", "size": 33000, "url": "https://..." }
+  ]
+}
+```
+
+Which files exist depends on what the agent collects, for example capture images and saved questionnaire answers. `GET /sessions/{id}/report` returns the same two lists.
+
+## Download
+
+Signed URLs need no `Authorization` header and typically expire after about an hour. Download soon, and request the list again for fresh URLs. Do not store the URLs.
+
+```bash
+curl -sS "$ORIGIN/api/v1/sessions/$SESSION_ID/media" \
+  -H "Authorization: Bearer $OPTIMIND_API_KEY" \
+  | jq -r '.files[] | select(.url) | [.name, .url] | @tsv' \
+  | while IFS=$'\t' read -r name url; do curl -sS "$url" -o "$(basename "$name")"; done
+```
+
+A `url` can be `null`, for instance while a recording is still being processed. Check `status` and retry.
+
+## Handle with care
+
+Files and recordings contain personal data. ID card images are stored as captured and can show the full document number, even where the report text masks it. Anyone with a signed URL can open the file until it expires.

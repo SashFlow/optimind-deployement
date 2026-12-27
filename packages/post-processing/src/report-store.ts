@@ -14,6 +14,7 @@ import {
 	resolvePostProcessingConfig,
 } from "@repo/utils";
 import { buildPostProcessingReport, reportableResult } from "./build-report";
+import { withAiSummary } from "./report-summary";
 
 type Session = NonNullable<Awaited<ReturnType<typeof getAgentSessionById>>>;
 
@@ -21,6 +22,34 @@ function asRecord(value: unknown): Record<string, unknown> {
 	return value && typeof value === "object" && !Array.isArray(value)
 		? (value as Record<string, unknown>)
 		: {};
+}
+
+/** Organization members are shown by their account, others as end users. */
+async function reportPerson(session: Session) {
+	const identity = session.endUser?.identity;
+	const userId = identity?.startsWith("user:")
+		? identity.slice("user:".length)
+		: null;
+	const member = userId
+		? await db.member.findUnique({
+				where: {
+					organizationId_userId: {
+						organizationId: session.organizationId,
+						userId,
+					},
+				},
+				include: { user: true },
+			})
+		: null;
+	return member
+		? {
+				endUserName: member.user.username || member.user.name,
+				endUserIdentifier: member.user.email,
+			}
+		: {
+				endUserName: session.endUser?.name,
+				endUserIdentifier: identity,
+			};
 }
 
 async function reportFromSession(
@@ -33,12 +62,10 @@ async function reportFromSession(
 		orderBy: { sequence: "asc" },
 	});
 	const audit = session.sessionAudit;
-	return buildPostProcessingReport({
+	const report = buildPostProcessingReport({
 		sessionId: session.id,
 		agentName: session.agent?.name,
-		endUserName: session.endUser?.name,
-		endUserEmail: session.endUser?.email,
-		endUserIdentity: session.endUser?.identity,
+		...(await reportPerson(session)),
 		channel: session.channel,
 		startedAt: session.startedAt,
 		endedAt: session.endedAt,
@@ -58,6 +85,10 @@ async function reportFromSession(
 		transcriptSegments: session.transcript?.segments,
 		proctoringEvents: events,
 	});
+	// An unfinished run is rebuilt on every read, so it gets no model call.
+	return result.status === "completed"
+		? withAiSummary(report, result.model ?? config.model)
+		: report;
 }
 
 async function upsertReport(session: Session, report: PostProcessingReport) {

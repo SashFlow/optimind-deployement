@@ -1,4 +1,4 @@
 {
 	"title": "Service API",
-	"pages": ["overview", "authentication", "sessions"]
+	"pages": ["overview", "authentication", "sessions", "reports", "files"]
 }

@@ -236,14 +236,14 @@ def main():
     hc = audit["human_count"]["samples"]
     htimes = [x["time_sec"] for x in hc]
     hstep = statistics_step(htimes)
-    base = Counter(x["humans"] for x in hc).most_common(1)[0][0]
+    base = 1  # only the applicant may be on screen
     extra_iv = [(a, b) for a, b in runs([x["humans"] > base for x in hc], htimes, hstep)
                 if b - a >= EXTRA_PERSON_MIN_SEC]
     extra_iv = merge_intervals(extra_iv, 2.0)
     for a, b in extra_iv:
         mx = max(x["humans"] for x in hc if a <= x["time_sec"] < b)
         add(a, b, "Extra person in frame", 3 if mx > base + 1 else 2,
-            f"{mx} people detected (session baseline {base})", relax_only=True)
+            f"{mx} people detected (only {base} allowed)", relax_only=True)
 
     # --- background speech
     bg_total = 0.0
@@ -320,7 +320,7 @@ def main():
     L += ["## At a glance", ""]
     L += ["| Check | Result |", "|---|---|"]
     L += [f"| Review moments | **{len(merged)}** ({sum(1 for c in merged if c['score'] >= 5)} high-priority) |"]
-    L += [f"| People in frame | baseline {base}, max {hcm['max_humans']}; extra person for "
+    L += [f"| People in frame | allowed {base}, max {hcm['max_humans']}; extra person for "
           f"{sum(b - a for a, b in extra_iv):.0f}s ({100 * sum(b - a for a, b in extra_iv) / dur:.0f}% of session) |"]
     if attr:
         t = attr["totals_sec"]
@@ -361,7 +361,7 @@ def main():
     L += ["| Time | Phase | Dur | Max people |", "|---|---|---|---|"]
     for a, b in extra_iv:
         L += [f"| {ts(a)}–{ts(b)} | {PHASE_LABEL[phase_of(phases, (a + b) / 2)]} | {b - a:.0f}s | {max(x['humans'] for x in hc if a <= x['time_sec'] < b)} |"]
-    L += ["", f"Note: baseline of {base} likely includes the agent tile/presenter; confirm what a 3rd/4th person looks like in these intervals.", ""]
+    L += ["", f"Note: confirm who else is on screen in these intervals; an agent tile in the recording would also be counted.", ""]
 
     L += ["## Lipsync (applicant turns)", ""]
     L += ["| Time | Phase | Quality | Offset (s) | Confidence |", "|---|---|---|---|---|"]

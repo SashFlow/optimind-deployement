@@ -1,0 +1,43 @@
+---
+title: Server-created sessions
+subtitle: Start the session on your server and embed the join link
+---
+
+Use this when you need the session ID up front, or when only people you have verified should start a session.
+
+## 1. Create the session on your server
+
+```bash
+curl -sS -X POST "$ORIGIN/api/v1/sessions/web" \
+  -H "Authorization: Bearer $OPTIMIND_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "agent_id": "YOUR_AGENT_ID",
+    "endUser": { "external_id": "customer-1042", "name": "Alex" }
+  }'
+```
+
+```json
+{ "session_id": "clx...", "join_room_link": "https://app.example.com/join/clx...?t=...&u=..." }
+```
+
+Store `session_id` against your record.
+
+## 2. Show the join link
+
+Redirect the person to `join_room_link`, or put it in an iframe:
+
+```html
+<iframe
+  src="JOIN_ROOM_LINK"
+  title="Verification session"
+  allow="camera; microphone; geolocation; autoplay; clipboard-write; fullscreen"
+  style="width: 100%; height: 720px; border: 0"
+></iframe>
+```
+
+The link contains a participant token. Give it only to the person taking the session, and do not log it.
+
+## 3. Collect the results
+
+Poll [`GET /sessions/{id}/status`](/docs/service-api/sessions) until it returns `completed`, then [read the report](/docs/service-api/reports).

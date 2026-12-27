@@ -1,0 +1,47 @@
+---
+title: Allowlisting
+subtitle: Control which sites can embed an agent
+---
+
+Each agent has its own list of domains that may use its embed script.
+
+## Add domains
+
+1. Open the agent → **Access** → **Embed**.
+2. Enter a hostname under **Allowed domains** and click **Add**.
+3. Click **Save domains**.
+
+A full URL is reduced to its host: `https://www.example.com/apply` becomes `www.example.com`.
+
+## Matching rules
+
+| Entry | Allows | Does not allow |
+| --- | --- | --- |
+| `example.com` | `example.com`, `app.example.com`, `a.b.example.com` | `example.org`, `badexample.com`, `example.com:8443` |
+| `app.example.com` | `app.example.com` and its subdomains | `example.com` |
+| `localhost:3000` | `localhost:3000` only | `localhost:5173` |
+| `10.0.0.5` | `10.0.0.5` only | Any other address |
+
+- An empty list refuses every embed.
+- A non-default port must be listed exactly.
+- The scheme is not checked, so one entry covers `http` and `https`.
+- Wildcards such as `*.example.com` are not needed or supported.
+
+## What the list protects
+
+The list stops your snippet from working when it is copied onto another website. It is **not authentication**. The embed token is visible in your page source, and the reported page origin comes from the browser, so someone who deliberately forges it can start sessions with your token.
+
+If only signed-in or verified people should start sessions, do not use the embed script. Create sessions on your server with [the Service API](/docs/embedding/iframe).
+
+## What the list does not cover
+
+- **Service API requests.** They are protected by the API key only. There is no IP allowlist for API keys.
+- **Join links** returned by `POST /sessions/web`. Anyone holding a link can open it.
+
+## If your network restricts outbound traffic
+
+Users on a locked-down network need HTTPS and WebSocket access to:
+
+- the app origin
+- the media server in the `u` parameter of a join link, including WebRTC media traffic
+- the storage host in the signed file URLs, for the servers that download files

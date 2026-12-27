@@ -16,6 +16,7 @@ import {
 	replaceVariableTokens,
 	resolvePostProcessingConfig,
 	sectionsWithManagedProviders,
+	stripAgentDirectives,
 } from "@repo/utils";
 import { LEGACY_DEFAULT_PROMPTS } from "@repo/utils/lib/post-processing/legacy";
 import { buildAuditSummary } from "./audit-summary";
@@ -649,13 +650,22 @@ assert(
 	"anyone beyond the applicant is reported, however long they stayed",
 );
 
+assert(
+	stripAgentDirectives(
+		"Face capture started. DO NOT REVEAL, DO NOT REPLY ",
+	) === "Face capture started." &&
+		stripAgentDirectives("DO NOT REPLY Thanks, my PAN is ready") ===
+			"Thanks, my PAN is ready",
+	"model directives are removed and speech is kept",
+);
+
 /* Report document ---------------------------------------------------------- */
 
 const reportArgs: BuildReportArgs = {
 	sessionId: "session_test",
 	agentName: "Test agent",
 	endUserName: "Asha Rao",
-	endUserEmail: "asha@example.com",
+	endUserIdentifier: "asha@example.com",
 	channel: "Web",
 	startedAt: new Date("2026-01-01T10:00:00Z"),
 	endedAt: new Date("2026-01-01T10:05:30Z"),
@@ -717,8 +727,8 @@ assert(report.kpis.liveness?.verdict === "LIVE", "KPI liveness");
 assert(report.kpis.userResponseTime?.avgMs === 2000, "KPI response time");
 assert(
 	report.audit?.timeline.tracks.map((track) => track.id).join(",") ===
-		"phases,review,gaze",
-	"timeline has a track per signal with data",
+		"extra_person,background_speech,gaze,lipsync_poor",
+	"timeline always has the four signal tracks",
 );
 assert(
 	report.audit?.callTimeline.some((row) => row.source === "Call") === true,

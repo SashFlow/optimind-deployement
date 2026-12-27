@@ -1,6 +1,5 @@
 "use client";
 
-import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui/card";
 import { cn } from "@repo/ui/utils";
 import type { BlockTone, ReportResult } from "@repo/utils";
 import type { ReactNode } from "react";
@@ -16,6 +15,17 @@ export function resultTone(result: ReportResult): BlockTone {
 	return result === "Clear" ? "good" : result === "Negative" ? "bad" : "warn";
 }
 
+export function statusTone(status: string): BlockTone {
+	if (/pass|complete|clear/i.test(status)) {
+		return "good";
+	}
+	return /review|fail|negative/i.test(status)
+		? "bad"
+		: /watch/i.test(status)
+			? "warn"
+			: "neutral";
+}
+
 export function Pill({
 	tone,
 	children,
@@ -26,7 +36,7 @@ export function Pill({
 	return (
 		<span
 			className={cn(
-				"inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wide uppercase",
+				"inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-semibold",
 				TONE_PILL[tone],
 			)}
 		>
@@ -35,7 +45,8 @@ export function Pill({
 	);
 }
 
-export function ReportCard({
+/** One section of the report sheet. */
+export function ReportSection({
 	title,
 	tag,
 	children,
@@ -45,15 +56,13 @@ export function ReportCard({
 	children: ReactNode;
 }) {
 	return (
-		<Card className="shadow-xs">
-			<CardHeader className="flex-row items-center justify-between space-y-0">
-				<CardTitle className="text-base font-bold leading-none">
-					{title}
-				</CardTitle>
+		<section className="space-y-4 px-5 py-6 md:px-8">
+			<div className="flex items-center justify-between gap-3">
+				<h3 className="text-base font-bold">{title}</h3>
 				{tag}
-			</CardHeader>
-			<CardContent className="space-y-4">{children}</CardContent>
-		</Card>
+			</div>
+			{children}
+		</section>
 	);
 }
 
@@ -66,9 +75,7 @@ export function SubSection({
 }) {
 	return (
 		<div className="space-y-2">
-			<h5 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-				{title}
-			</h5>
+			<h4 className="text-sm font-semibold">{title}</h4>
 			{children}
 		</div>
 	);
@@ -80,9 +87,9 @@ export function Facts({
 	items: Array<{ label: string; value: ReactNode }>;
 }) {
 	return (
-		<dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+		<dl className="grid gap-x-8 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
 			{items.map((item) => (
-				<div key={item.label} className="space-y-1">
+				<div key={item.label} className="space-y-0.5">
 					<dt className="text-muted-foreground">{item.label}</dt>
 					<dd className="font-medium break-words">{item.value}</dd>
 				</div>
@@ -99,12 +106,15 @@ export function ReportTable({
 	rows: ReactNode[][];
 }) {
 	return (
-		<div className="max-h-[32rem] overflow-auto rounded-lg border">
+		<div className="overflow-x-auto">
 			<table className="w-full text-sm">
-				<thead className="sticky top-0 bg-muted text-left text-xs text-muted-foreground">
-					<tr>
+				<thead className="text-left text-muted-foreground">
+					<tr className="border-b">
 						{headers.map((header) => (
-							<th key={header} className="px-3 py-2 font-medium">
+							<th
+								key={header}
+								className="py-2 pr-4 font-medium last:pr-0"
+							>
 								{header}
 							</th>
 						))}
@@ -112,11 +122,14 @@ export function ReportTable({
 				</thead>
 				<tbody>
 					{rows.map((row, rowIndex) => (
-						<tr key={rowIndex} className="border-t align-top">
+						<tr
+							key={rowIndex}
+							className="border-b align-top last:border-0"
+						>
 							{row.map((cell, cellIndex) => (
 								<td
 									key={cellIndex}
-									className="px-3 py-2 break-words whitespace-pre-wrap"
+									className="py-2.5 pr-4 break-words whitespace-pre-wrap last:pr-0"
 								>
 									{cell}
 								</td>

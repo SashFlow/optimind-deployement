@@ -161,8 +161,7 @@ export function buildIdentifiers(args: {
 	sessionId: string;
 	agentName?: string | null;
 	endUserName?: string | null;
-	endUserEmail?: string | null;
-	endUserIdentity?: string | null;
+	endUserIdentifier?: string | null;
 	channel?: string | null;
 	startedAt?: Date | string | null;
 	endedAt?: Date | string | null;
@@ -180,11 +179,8 @@ export function buildIdentifiers(args: {
 	const rows: ReportIdentifier[] = [
 		{ label: "Session", value: args.sessionId },
 		{ label: "Agent", value: args.agentName || "—" },
-		{ label: "Applicant", value: args.endUserName || "—" },
-		{
-			label: "Account",
-			value: args.endUserEmail || args.endUserIdentity || "—",
-		},
+		{ label: "Name", value: args.endUserName || "—" },
+		{ label: "Identifier", value: args.endUserIdentifier || "—" },
 		{ label: "Channel", value: args.channel || "—" },
 		{ label: "Started", value: args.startedLabel },
 		{ label: "Ended", value: args.endedLabel },
@@ -240,12 +236,7 @@ export function buildIdentifiers(args: {
 	if (okyc.verifiedAt || ekyc.name) {
 		rows.push({
 			label: "Aadhaar eKYC",
-			value: [
-				asString(ekyc.name),
-				asString(ekyc.dob) || asString(ekyc.dateOfBirth),
-				okyc.aadhaarLast4 ? `xxxx-xxxx-${okyc.aadhaarLast4}` : null,
-				okyc.verifiedAt ? "verified" : null,
-			]
+			value: [okyc.verifiedAt ? "verified" : null]
 				.filter(Boolean)
 				.join(" · "),
 		});
@@ -343,54 +334,6 @@ export function buildResultRows(args: {
 		});
 	}
 	return rows;
-}
-
-export function buildSummaryInsight(args: {
-	result: PostProcessingResult;
-	results: ReportResultRow[];
-	applicant?: string | null;
-}): string {
-	const split = splitReportSections(args.result.sections);
-	const disposition = sectionBadge(split.disposition);
-	const audit = args.result.sessionAudit?.summary;
-	const parts: string[] = [];
-	if (args.applicant) {
-		parts.push(
-			`This report covers the verification session for ${args.applicant}.`,
-		);
-	}
-	if (disposition) {
-		parts.push(`The system disposition is ${disposition}.`);
-	}
-	const auditDisposition =
-		audit?.disposition ??
-		((audit?.highPriorityCount ?? 0) > 0
-			? "Negative"
-			: (audit?.moments.length ?? 0) > 0
-				? "Review"
-				: audit
-					? "Clear"
-					: null);
-	if (auditDisposition && auditDisposition !== "Clear") {
-		parts.push(
-			`The video audit disposition is ${auditDisposition}. ${audit?.insight ?? audit?.headline ?? ""}`.trim(),
-		);
-	} else if (auditDisposition === "Clear") {
-		parts.push("The video audit found no material review moments.");
-	}
-	const reviews = args.results.filter(
-		(row) => row.status === "Review" || row.status === "Watch",
-	);
-	if (reviews.length > 0) {
-		parts.push(
-			`Checks that need attention: ${reviews.map((row) => row.check).join(", ")}.`,
-		);
-	} else if (args.results.length > 0) {
-		parts.push(
-			"The remaining completed checks did not raise a review flag.",
-		);
-	}
-	return parts.join(" ");
 }
 
 export function collectUnavailable(args: {

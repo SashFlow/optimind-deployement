@@ -1,0 +1,75 @@
+---
+title: Embed script
+subtitle: Add an agent to your own site
+---
+
+The embed script mounts a join screen for one agent inside your page. The visitor checks their camera and microphone there, then starts the session.
+
+## Before you start
+
+1. Publish the agent. Unpublished agents cannot start sessions.
+2. Open the agent → **Access** → **Embed**.
+3. [Add your site to the allowed domains](/docs/embedding/allowlisting) and save. With an empty list, every embed is refused.
+4. Copy the script snippet. It contains your agent ID and embed token.
+
+## Add the snippet
+
+```html
+<div id="voiceai" style="height: 720px"></div>
+<script src="https://app.example.com/embed/v1.js"></script>
+<script>
+  VoiceAI.init({
+    token: "YOUR_EMBED_TOKEN",
+    agentId: "YOUR_AGENT_ID",
+    baseUrl: "https://app.example.com",
+    container: "#voiceai",
+    height: 720,
+    externalId: "customer-1042",
+    name: "Alex",
+    metadata: { policy_number: "POL-123456", language: "en" },
+    ui: { theme: "light" }
+  });
+</script>
+```
+
+## Options
+
+| Option | Required | Purpose |
+| --- | --- | --- |
+| `token` | Yes | The agent's public embed token |
+| `agentId` | Yes | The agent that owns the token |
+| `baseUrl` | No | App origin. Defaults to the origin the script was loaded from |
+| `container` | No | CSS selector or element to mount into. Without it, a new element is added to `body` |
+| `height` | No | Pixels as a number, or a CSS length. Without it the embed is at least the full viewport height |
+| `externalId` | No | Your ID for this person. Sessions with the same value share one end user |
+| `name` | No | The person's name |
+| `participantName` | No | Name shown in the session. Defaults to `name` |
+| `metadata` | No | Values for the agent's template variables, stored with the session |
+| `ui.theme` | No | `light` or `dark` |
+
+`VoiceAI.init` returns a promise for `{ ok, mount, iframe }`. It resolves once the iframe is added, not when a session starts.
+
+## Match sessions to your records
+
+The script does not tell your page the session ID, and it sends no events when a session starts or ends. To find the results:
+
+1. Pass your own `externalId`.
+2. From your server, call [`GET /api/v1/reports`](/docs/service-api/reports).
+3. Match `kpis.identifier`, which is `external:` followed by your `externalId`.
+
+A session appears in that list only after its report has been created. If you need the session ID when the session is created, use [the Service API with an iframe](/docs/embedding/iframe).
+
+## Host page requirements
+
+- Serve your page over HTTPS. Browsers only allow camera and microphone on secure origins (`localhost` is the exception).
+- If you send a `Permissions-Policy` header, it must not block `camera`, `microphone` or `geolocation` for the app origin.
+- If you use a Content Security Policy, allow the app origin in `script-src` and `frame-src`.
+
+## Errors
+
+| Message | What to do |
+| --- | --- |
+| Domain not allowed | Add the page's hostname, including any port, under **Access → Embed** |
+| Invalid embed configuration | Check that `token` and `agentId` belong to the same agent |
+| Agent unavailable | Publish the agent |
+| Usage limit reached | The agent has used up its trial limit |

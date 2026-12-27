@@ -1,5 +1,5 @@
 {
 	"title": "Documentation",
 	"root": true,
-	"pages": ["getting-started", "sessions", "service-api"]
+	"pages": ["getting-started", "sessions", "embedding", "service-api"]
 }

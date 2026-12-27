@@ -1,10 +1,11 @@
-import type {
-	PostProcessingAuditInterval,
-	PostProcessingAuditKpi,
-	PostProcessingAuditMode,
-	PostProcessingAuditMoment,
-	PostProcessingAuditPhase,
-	PostProcessingAuditSummary,
+import {
+	type PostProcessingAuditInterval,
+	type PostProcessingAuditKpi,
+	type PostProcessingAuditMode,
+	type PostProcessingAuditMoment,
+	type PostProcessingAuditPhase,
+	type PostProcessingAuditSummary,
+	stripAgentDirectives,
 } from "@repo/utils";
 
 const YAW_T = 25;
@@ -249,8 +250,11 @@ function snippet(turns: Turn[], a: number, b: number): string {
 	if (!best) {
 		return "";
 	}
-	const text = best.text.replace(/\s+/g, " ").trim();
-	return `${best.role}: "${text.slice(0, 110)}${text.length > 110 ? "…" : ""}"`;
+	const text = stripAgentDirectives(best.text.replace(/\s+/g, " "));
+	if (!text) {
+		return "";
+	}
+	return `${best.role.charAt(0).toUpperCase()}${best.role.slice(1)}: "${text.slice(0, 110)}${text.length > 110 ? "…" : ""}"`;
 }
 
 function flagSummary(items: MomentItem[]): string {
@@ -275,7 +279,7 @@ function flagSummary(items: MomentItem[]): string {
 			const extra =
 				list.length === 1
 					? list[0]!.detail
-					: `x${list.length}, ${secs.toFixed(0)}s total`;
+					: `${list.length} times, ${Math.max(1, Math.round(secs))}s in total`;
 			return `${kind} (${extra})`;
 		})
 		.join("; ");
@@ -312,6 +316,8 @@ export function buildAuditSummary(
 	let lipsyncFair = 0;
 	let lipsyncPoor = 0;
 	const poorLipsyncTurns: number[] = [];
+	const poorLipsync: PostProcessingAuditInterval[] = [];
+	const backgroundSpeech: PostProcessingAuditInterval[] = [];
 
 	const add = (
 		a: number,
@@ -337,12 +343,18 @@ export function buildAuditSummary(
 			.filter((seg) => seg.class === "background_speech")
 			.map((seg) => [seg.start, seg.end] as [number, number]);
 		for (const [a, b] of mergeIntervals(bg, 1.5)) {
+			backgroundSpeech.push({
+				startSec: a,
+				endSec: b,
+				durationSec: b - a,
+				label: "Background speech",
+			});
 			add(
 				a,
 				b,
 				"Background speech",
 				b - a >= 2 ? 3 : 2,
-				`third-party voice, ${(b - a).toFixed(1)}s`,
+				`${Math.max(1, Math.round(b - a))}s`,
 				true,
 			);
 		}
@@ -385,7 +397,7 @@ export function buildAuditSummary(
 					b,
 					"Extra person in frame",
 					mx > MAX_PEOPLE_ALLOWED + 1 ? 3 : 2,
-					`${mx} people detected (only ${MAX_PEOPLE_ALLOWED} allowed)`,
+					`${mx} people`,
 					true,
 				);
 			}
@@ -475,18 +487,12 @@ export function buildAuditSummary(
 				if (!sideways) {
 					continue;
 				}
-				const kind = `Sustained gaze away (${direction})`;
+				const kind = `Looked away (${direction.replace("sideways ", "")})`;
 				let score = 2;
 				if (speaking === "applicant") {
 					score = 3;
 				}
-				add(
-					a,
-					b,
-					kind,
-					score,
-					`yaw ${my >= 0 ? "+" : ""}${my.toFixed(0)}°, pitch ${mp >= 0 ? "+" : ""}${mp.toFixed(0)}° vs baseline; during ${speaking}`,
-				);
+				add(a, b, kind, score, `${(b - a).toFixed(0)}s`);
 			}
 			for (const [a, b] of runs(
 				gazeSamples.map((row) => row.has_face !== true),
@@ -494,13 +500,7 @@ export function buildAuditSummary(
 				step,
 			)) {
 				if (b - a >= LOST_FACE_MIN_SEC) {
-					add(
-						a,
-						b,
-						"Primary face not visible",
-						3,
-						`${(b - a).toFixed(0)}s without face`,
-					);
+					add(a, b, "Face not visible", 3, `${(b - a).toFixed(0)}s`);
 				}
 			}
 		}
@@ -517,7 +517,15 @@ export function buildAuditSummary(
 				lipsyncFair += 1;
 			} else if (quality === "POOR") {
 				lipsyncPoor += 1;
-				poorLipsyncTurns.push(num(row.start_sec));
+				const start = num(row.start_sec);
+				const end = Math.max(start, num(row.end_sec, start));
+				poorLipsyncTurns.push(start);
+				poorLipsync.push({
+					startSec: start,
+					endSec: end,
+					durationSec: end - start,
+					label: "Poor lip sync",
+				});
 			}
 		}
 		let poor: Record<string, unknown>[] = [];
@@ -530,9 +538,9 @@ export function buildAuditSummary(
 				add(
 					num(poor[0]?.start_sec),
 					num(poor[poor.length - 1]?.end_sec),
-					"Lipsync poor run",
+					"Poor lip sync",
 					2,
-					`${poor.length} consecutive POOR turns`,
+					`${poor.length} turns in a row`,
 				);
 			}
 			poor = [];
@@ -629,7 +637,7 @@ export function buildAuditSummary(
 		if (typeof gaze.looking_away_ratio === "number") {
 			glance.push({
 				label: "Gaze away",
-				value: `${Math.round(gaze.looking_away_ratio * 100)}% away, ${gazeAway.length} sustained episode${gazeAway.length === 1 ? "" : "s"} of 3s or more`,
+				value: `${Math.round(gaze.looking_away_ratio * 100)}% away, ${gazeAway.length} sustained episode${gazeAway.length === 1 ? "" : "s"} of ${GAZE_MIN_SEC}s or more`,
 			});
 		}
 		if (lipsyncTurns > 0) {
@@ -737,8 +745,8 @@ export function buildAuditSummary(
 				kpi: "People in frame",
 				result:
 					maxHumans > 1
-						? `Only 1 person should be in frame. Up to ${maxHumans} were seen. Extra person for ${extraSec.toFixed(0)}s across ${extraPerson.length} intervals.`
-						: "Only 1 person was seen in frame.",
+						? `Up to ${maxHumans} people seen. Extra people for ${extraSec.toFixed(0)}s.`
+						: "Only one person seen.",
 				status: maxHumans > 1 ? "Review" : "Pass",
 			});
 		}
@@ -746,14 +754,14 @@ export function buildAuditSummary(
 		if (typeof gaze.looking_away_ratio === "number") {
 			kpis.push({
 				kpi: "Gaze away",
-				result: `${Math.round(gaze.looking_away_ratio * 100)}% away, ${gazeAway.length} sustained episode${gazeAway.length === 1 ? "" : "s"} of 3s or more.`,
+				result: `${Math.round(gaze.looking_away_ratio * 100)}% of the session, ${gazeAway.length} look${gazeAway.length === 1 ? "" : "s"} of ${GAZE_MIN_SEC}s or more.`,
 				status: gazeAway.length > 0 ? "Watch" : "Pass",
 			});
 		}
 		if (lipsyncTurns > 0) {
 			kpis.push({
 				kpi: "Lip-sync",
-				result: `GOOD ${lipsyncGood} · FAIR ${lipsyncFair} · POOR ${lipsyncPoor}.`,
+				result: `${lipsyncGood} good, ${lipsyncFair} fair, ${lipsyncPoor} poor.`,
 				status: lipsyncPoor >= 3 ? "Watch" : "Pass",
 			});
 		}
@@ -789,6 +797,9 @@ export function buildAuditSummary(
 				: undefined,
 		extraPerson: extraPerson.length > 0 ? extraPerson : undefined,
 		gazeAway: gazeAway.length > 0 ? gazeAway : undefined,
+		backgroundSpeech:
+			backgroundSpeech.length > 0 ? backgroundSpeech : undefined,
+		poorLipsync: poorLipsync.length > 0 ? poorLipsync : undefined,
 		lipsync:
 			lipsyncTurns > 0
 				? {

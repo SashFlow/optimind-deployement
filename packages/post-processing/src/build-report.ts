@@ -13,6 +13,7 @@ import {
 	postProcessingReportSchema,
 	REPORT_SCHEMA_VERSION,
 	type ReportResult,
+	stripAgentDirectives,
 } from "@repo/utils";
 import { buildAuditSummary, MAX_PEOPLE_ALLOWED } from "./audit-summary";
 import {
@@ -22,7 +23,6 @@ import {
 import {
 	buildIdentifiers,
 	buildResultRows,
-	buildSummaryInsight,
 	collectUnavailable,
 	rebuildAuditSummary,
 	sectionBadge,
@@ -37,8 +37,8 @@ export type BuildReportArgs = {
 	sessionId: string;
 	agentName?: string | null;
 	endUserName?: string | null;
-	endUserEmail?: string | null;
-	endUserIdentity?: string | null;
+	/** Email for an organization member, else the end user's identifier. */
+	endUserIdentifier?: string | null;
 	channel?: string | null;
 	startedAt?: Date | string | null;
 	endedAt?: Date | string | null;
@@ -92,7 +92,7 @@ export function toReportTurns(segments?: TranscriptTimingSegment[] | null) {
 	return [...(segments ?? [])]
 		.sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0))
 		.flatMap((segment) => {
-			const text = segment.text?.trim();
+			const text = stripAgentDirectives(segment.text ?? "");
 			if (!text) {
 				return [];
 			}
@@ -193,44 +193,31 @@ function buildAudit(
 	const phases = summary.phases ?? [];
 	const gaze = summary.gazeAway ?? [];
 	const extra = summary.extraPerson ?? [];
-	const tracks: PostProcessingReportAudit["timeline"]["tracks"] = [
-		{
-			id: "phases" as const,
-			label: "Phases",
-			intervals: phases.map((phase) => ({
-				startSec: phase.startSec,
-				endSec: phase.endSec,
-				label: phase.name,
-			})),
-		},
-		{
-			id: "review" as const,
-			label: "Review moments",
-			intervals: summary.moments.map((moment) => ({
-				startSec: moment.startSec,
-				endSec: moment.endSec,
-				label: moment.flags,
-			})),
-		},
-		{
-			id: "gaze" as const,
-			label: "Gaze away",
-			intervals: gaze.map((row) => ({
-				startSec: row.startSec,
-				endSec: row.endSec,
-				label: row.direction || row.label,
-			})),
-		},
-		{
-			id: "extra_person" as const,
-			label: "Extra person",
-			intervals: extra.map((row) => ({
-				startSec: row.startSec,
-				endSec: row.endSec,
-				label: row.label,
-			})),
-		},
-	].filter((track) => track.intervals.length > 0);
+	// Every track is kept, so an empty row reads as "nothing detected".
+	const tracks: PostProcessingReportAudit["timeline"]["tracks"] = (
+		[
+			["extra_person", "Extra people", extra],
+			[
+				"background_speech",
+				"Background speech",
+				summary.backgroundSpeech,
+			],
+			["gaze", "Gaze away", gaze],
+			["lipsync_poor", "Lip sync poor", summary.poorLipsync],
+		] as const
+	).map(([id, label, rows]) => ({
+		id,
+		// An audio audit only listens, so the video rows were never checked.
+		label:
+			summary.mode === "audio" && id !== "background_speech"
+				? `${label} (not checked)`
+				: label,
+		intervals: (rows ?? []).map((row) => ({
+			startSec: row.startSec,
+			endSec: row.endSec,
+			label: row.label,
+		})),
+	}));
 	const durationSec =
 		summary.durationSec ??
 		Math.max(
@@ -386,8 +373,7 @@ export function buildPostProcessingReport(
 		sessionId: args.sessionId,
 		agentName: args.agentName,
 		endUserName: args.endUserName,
-		endUserEmail: args.endUserEmail,
-		endUserIdentity: args.endUserIdentity,
+		endUserIdentifier: args.endUserIdentifier,
 		channel: args.channel,
 		durationLabel: "",
 		startedLabel: "",
@@ -410,7 +396,10 @@ export function buildPostProcessingReport(
 	const translated = result.translatedTranscript;
 	const translatedTurns =
 		include.translated_transcript && translated?.status === "completed"
-			? translated.turns
+			? (translated.turns ?? []).flatMap((turn) => {
+					const text = stripAgentDirectives(turn.text);
+					return text ? [{ ...turn, text }] : [];
+				})
 			: undefined;
 	if (include.translated_transcript && !translatedTurns?.length) {
 		notes.push({
@@ -461,6 +450,7 @@ export function buildPostProcessingReport(
 		generatedAt: (args.generatedAt ?? new Date()).toISOString(),
 		kpis: {
 			name: args.endUserName || null,
+			identifier: args.endUserIdentifier || null,
 			date: startedAt?.toISOString() ?? null,
 			lengthSec:
 				startedAt && endedAt && endedAt >= startedAt
@@ -482,11 +472,8 @@ export function buildPostProcessingReport(
 			liveness,
 		},
 		summary: {
-			insight: buildSummaryInsight({
-				result,
-				results: checks,
-				applicant: args.endUserName,
-			}),
+			// Written by the model once the report is assembled.
+			insight: "",
 			checks,
 			identifiers,
 		},

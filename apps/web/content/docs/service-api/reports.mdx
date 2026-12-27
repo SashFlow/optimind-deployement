@@ -1,0 +1,94 @@
+---
+title: Reports and video audits
+subtitle: Pull post-processing JSON from your server
+---
+
+All requests use an [agent API key](/docs/service-api/authentication) and must come from your server.
+
+```bash
+export ORIGIN="https://app.example.com"
+export OPTIMIND_API_KEY="opt_..."
+```
+
+## Wait for the report
+
+A session can be `completed` before post-processing has finished. Until then `report` is `null`, so retry with a delay.
+
+```bash
+curl -sS "$ORIGIN/api/v1/sessions/$SESSION_ID/report" \
+  -H "Authorization: Bearer $OPTIMIND_API_KEY"
+```
+
+```json
+{
+  "status": "completed",
+  "lifecycle": "COMPLETED",
+  "report": { "schemaVersion": 1, "sessionId": "clx...", "kpis": {}, "summary": {} },
+  "report_pdf": { "name": "post-processing-report.pdf", "type": "application/pdf", "url": "..." },
+  "files": [],
+  "recordings": [],
+  "post_processing": {}
+}
+```
+
+`post_processing` is deprecated. Read `report`. Its top-level keys are listed under [Sessions → Report](/docs/service-api/sessions#report).
+
+## Video audit results
+
+There is no separate audit endpoint. Audit results are in `report.audit`, which is present only when the audit is turned on for the agent and has completed.
+
+```bash
+curl -sS "$ORIGIN/api/v1/sessions/$SESSION_ID/report" \
+  -H "Authorization: Bearer $OPTIMIND_API_KEY" | jq '.report.audit'
+```
+
+| Field | Contents |
+| --- | --- |
+| `mode` | `audio` or `full` |
+| `disposition` | `Clear`, `Review` or `Negative` |
+| `kpis[]` | `kpi`, `result` (text), `status` |
+| `timeline` | `durationSec` and `tracks[]`, each with `id`, `label`, `intervals[]` of `startSec`, `endSec`, `label` |
+| `reviewMoments[]` | `startSec`, `endSec`, `phase`, `score`, `flags`, `speaking`, `context`. A score of 5 or more is high priority |
+| `phases[]` | `name`, `startSec`, `endSec`, `checks` |
+| `gaze` | `episodes[]` (`full` mode only) |
+| `extraPerson` | `allowed`, `maxOnScreen`, `intervals[]` |
+| `lipSync` | `turns`, `good`, `fair`, `poor`, `poorTurnsSec[]` |
+
+Timeline track IDs are `extra_person`, `background_speech`, `gaze` and `lipsync_poor`. Reports created by earlier versions can contain `phases` and `review` tracks instead of some of these.
+
+In `audio` mode only background speech is checked. An empty video track then means "not checked", not "nothing found", so read `mode` first.
+
+`flags`, `result` and `label` are wording for people and can change. Build logic on `disposition`, `score`, track IDs and numbers.
+
+This API does not return the organization's activity (audit) log.
+
+## List reports
+
+```bash
+curl -sS "$ORIGIN/api/v1/reports?result=Negative&from=2026-01-01T00:00:00Z&limit=50" \
+  -H "Authorization: Bearer $OPTIMIND_API_KEY"
+```
+
+```json
+{
+  "items": [{ "session_id": "clx...", "updated_at": "...", "kpis": { "name": "Alex", "result": "Negative" } }],
+  "next_cursor": null
+}
+```
+
+Pass `next_cursor` back as `cursor` until it is `null`. See [the query parameters](/docs/service-api/sessions#list-reports).
+
+## Download the PDF
+
+```bash
+curl -sS "$ORIGIN/api/v1/sessions/$SESSION_ID/report.pdf" \
+  -H "Authorization: Bearer $OPTIMIND_API_KEY" -o report.pdf
+```
+
+## Errors
+
+| Status | Cause |
+| --- | --- |
+| `401` | Missing, invalid or revoked API key |
+| `403` | The key belongs to a different agent |
+| `404` | No such session for this agent, or no report yet for the PDF |

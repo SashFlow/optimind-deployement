@@ -27,6 +27,8 @@ const intervalSchema = z.object({
 
 const kpisSchema = z.object({
 	name: z.string().nullable(),
+	/** Email for an organization member, else the end user's identifier. */
+	identifier: z.string().nullable().optional(),
 	date: z.string().nullable(),
 	lengthSec: z.number().nullable(),
 	result: reportResultSchema,
@@ -51,6 +53,8 @@ const kpisSchema = z.object({
 
 const summarySchema = z.object({
 	insight: z.string(),
+	/** Short points the reviewer should verify. */
+	attention: z.array(z.string()).optional(),
 	checks: z.array(
 		z.object({
 			check: z.string(),
@@ -83,7 +87,15 @@ const auditSchema = z.object({
 		durationSec: z.number(),
 		tracks: z.array(
 			z.object({
-				id: z.enum(["phases", "review", "gaze", "extra_person"]),
+				// "phases" and "review" only appear in reports stored earlier.
+				id: z.enum([
+					"phases",
+					"review",
+					"extra_person",
+					"background_speech",
+					"gaze",
+					"lipsync_poor",
+				]),
 				label: z.string(),
 				intervals: z.array(intervalSchema),
 			}),

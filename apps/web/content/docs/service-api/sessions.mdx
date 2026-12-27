@@ -95,8 +95,8 @@ Phone sessions that are still queued also return `queue_position`.
 
 | Key | Contents |
 | --- | --- |
-| `kpis` | `name`, `date`, `lengthSec`, `result` (`Clear`, `Review` or `Negative`), `disposition`, `userResponseTime`, `liveness` |
-| `summary` | `insight`, `checks[]`, `identifiers[]` |
+| `kpis` | `name`, `identifier`, `date`, `lengthSec`, `result` (`Clear`, `Review` or `Negative`), `disposition`, `userResponseTime`, `liveness` |
+| `summary` | `insight` (AI-written text), `attention[]`, `checks[]`, `identifiers[]` |
 | `audit` | `kpis`, `phases`, `timeline`, `reviewMoments`, `callTimeline`, `gaze`, `extraPerson`, `lipSync` |
 | `proctoringNotes` | `events[]` |
 | `transcript` | `turns[]` of `role`, `text`, `startMs`, `endMs` |

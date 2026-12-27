@@ -7,10 +7,11 @@ import { formatDate, formatLength, formatResponseMs, humanize } from "./format";
 import {
 	Facts,
 	Pill,
-	ReportCard,
+	ReportSection,
 	ReportTable,
 	resultTone,
 	SubSection,
+	statusTone,
 } from "./primitives";
 
 /** Render a session file by id, or return null when it is not available. */
@@ -25,38 +26,46 @@ export function KeyResults({
 }) {
 	const times = kpis.userResponseTime;
 	return (
-		<ReportCard
-			title="Key results"
-			tag={<Pill tone={resultTone(kpis.result)}>{kpis.result}</Pill>}
-		>
+		<section className="space-y-5 px-5 py-6 md:px-8">
+			<div className="space-y-1">
+				<div className="flex flex-wrap items-center gap-3">
+					<h2 className="text-2xl font-bold break-all">
+						{kpis.name ?? "Unnamed user"}
+					</h2>
+					<Pill tone={resultTone(kpis.result)}>{kpis.result}</Pill>
+				</div>
+				{kpis.identifier && kpis.identifier !== kpis.name ? (
+					<p className="text-sm break-all text-muted-foreground">
+						{kpis.identifier}
+					</p>
+				) : null}
+			</div>
 			<Facts
 				items={[
-					{ label: "Name", value: kpis.name ?? "—" },
 					{ label: "Date", value: formatDate(kpis.date) },
 					{ label: "Length", value: formatLength(kpis.lengthSec) },
-					{ label: "Result", value: kpis.result },
 					...(kpis.disposition
 						? [{ label: "Disposition", value: kpis.disposition }]
 						: []),
 					...(times
 						? [
-								{
-									label: "User response time",
-									value: `Average ${formatResponseMs(times.avgMs)} · Fastest ${formatResponseMs(times.fastestMs)} · Slowest ${formatResponseMs(times.slowestMs)} · ${times.sampleCount} replies`,
-								},
-							]
+							{
+								label: "Average response time",
+								value: `${formatResponseMs(times.avgMs)} (${formatResponseMs(times.fastestMs)} to ${formatResponseMs(times.slowestMs)}, ${times.sampleCount} replies)`,
+							},
+						]
 						: []),
 					...(kpis.liveness
 						? [
-								{
-									label: "Liveness",
-									value: (
-										<Pill tone={kpis.liveness.tone}>
-											{kpis.liveness.verdict}
-										</Pill>
-									),
-								},
-							]
+							{
+								label: "Liveness",
+								value: (
+									<Pill tone={kpis.liveness.tone}>
+										{kpis.liveness.verdict}
+									</Pill>
+								),
+							},
+						]
 						: []),
 				]}
 			/>
@@ -66,7 +75,7 @@ export function KeyResults({
 					renderImage={renderFile}
 				/>
 			) : null}
-		</ReportCard>
+		</section>
 	);
 }
 
@@ -76,24 +85,46 @@ export function SummaryReport({
 	summary: PostProcessingReport["summary"];
 }) {
 	return (
-		<ReportCard title="Summary description report">
-			<p className="text-sm">{summary.insight}</p>
-			{summary.checks.length > 0 ? (
-				<SubSection title="Checks">
-					<ReportTable
-						headers={["Check", "Result", "Status"]}
-						rows={summary.checks.map((row) => [
-							row.check,
-							row.result,
-							row.status,
-						])}
-					/>
+		<ReportSection title="Summary">
+			{summary.insight ? (
+				<p className="text-sm leading-relaxed whitespace-pre-line">
+					{summary.insight}
+				</p>
+			) : null}
+			{summary.attention && summary.attention.length > 0 ? (
+				<SubSection title="What to check">
+					<ul className="max-w-prose list-disc space-y-1 pl-5 text-sm">
+						{summary.attention.map((item) => (
+							<li key={item}>{item}</li>
+						))}
+					</ul>
 				</SubSection>
 			) : null}
-			<SubSection title="Identifiers">
-				<Facts items={summary.identifiers} />
-			</SubSection>
-		</ReportCard>
+			{summary.checks.length > 0 ? (
+				<ReportTable
+					headers={["Check", "Result", "Status"]}
+					rows={summary.checks.map((row) => [
+						row.check,
+						row.result,
+						<Pill key={row.check} tone={statusTone(row.status)}>
+							{row.status}
+						</Pill>,
+					])}
+				/>
+			) : null}
+		</ReportSection>
+	);
+}
+
+export function Identifiers({
+	identifiers,
+}: {
+	identifiers: PostProcessingReport["summary"]["identifiers"];
+}) {
+	return (
+		<ReportSection title="Identifiers">
+			<Facts items={identifiers} />
+		</ReportSection>
 	);
 }
 
@@ -103,7 +134,7 @@ export function ProctoringNotes({
 	notes: NonNullable<PostProcessingReport["proctoringNotes"]>;
 }) {
 	return (
-		<ReportCard title="Proctoring notes">
+		<ReportSection title="Proctoring notes">
 			<ReportTable
 				headers={["Time", "Type", "Action", "Detail"]}
 				rows={notes.events.map((event) => [
@@ -113,7 +144,7 @@ export function ProctoringNotes({
 					event.detail ?? "—",
 				])}
 			/>
-		</ReportCard>
+		</ReportSection>
 	);
 }
 
@@ -123,12 +154,12 @@ export function Responses({
 	responses: NonNullable<PostProcessingReport["responses"]>;
 }) {
 	return (
-		<ReportCard title="User responses">
+		<ReportSection title="User responses">
 			<ReportTable
 				headers={["Question", "Answer"]}
 				rows={responses.rows.map((row) => [row.question, row.answer])}
 			/>
-		</ReportCard>
+		</ReportSection>
 	);
 }
 
@@ -146,7 +177,7 @@ export function FaceMatch({
 		{ label: "Face capture", fileId: face.targetFileId },
 	].filter((image) => image.fileId);
 	return (
-		<ReportCard
+		<ReportSection
 			title="Face match"
 			tag={
 				<Pill tone={face.matched ? "good" : "bad"}>
@@ -173,7 +204,7 @@ export function FaceMatch({
 					))}
 				</div>
 			) : null}
-		</ReportCard>
+		</ReportSection>
 	);
 }
 
@@ -189,12 +220,12 @@ export function BlocksSection({
 	footnote?: string;
 }) {
 	return (
-		<ReportCard title={title}>
+		<ReportSection title={title}>
 			<PostProcessingBlocks blocks={blocks} renderImage={renderFile} />
 			{footnote ? (
 				<p className="text-xs text-muted-foreground">{footnote}</p>
 			) : null}
-		</ReportCard>
+		</ReportSection>
 	);
 }
 
@@ -204,11 +235,11 @@ export function AdditionalNotes({
 	notes: PostProcessingReport["notes"];
 }) {
 	return (
-		<ReportCard title="Additional notes">
+		<ReportSection title="Not available">
 			<ReportTable
 				headers={["Item", "Note"]}
 				rows={notes.map((note) => [note.item, note.reason])}
 			/>
-		</ReportCard>
+		</ReportSection>
 	);
 }

@@ -109,6 +109,8 @@ export type PostProcessingAuditSummary = {
 		noiseSec: number;
 	};
 	extraPerson?: PostProcessingAuditInterval[];
+	backgroundSpeech?: PostProcessingAuditInterval[];
+	poorLipsync?: PostProcessingAuditInterval[];
 	gazeAway?: Array<
 		PostProcessingAuditInterval & { direction?: string; speaking?: string }
 	>;
