@@ -1222,6 +1222,8 @@ export const initEmbedV1 = publicProcedure
 			metadata: z.record(z.string(), z.unknown()).optional(),
 			name: z.string().trim().max(120).optional(),
 			externalId: z.string().trim().min(1).max(200).optional(),
+			/** Session id reserved by the embed script's `init`. */
+			sessionId: z.string().uuid().optional(),
 			participantName: z.string().min(1).max(120).optional(),
 			/** Parent page origin when running inside an embed iframe. */
 			embedParentOrigin: z.string().trim().min(1).max(512).optional(),
@@ -1286,6 +1288,12 @@ export const initEmbedV1 = publicProcedure
 				: "") ||
 			"Guest";
 
+		// A reserved id is good for one session. Rejoins and retries get a new one.
+		const reservedId =
+			input.sessionId && !(await getAgentSessionById(input.sessionId))
+				? input.sessionId
+				: undefined;
+
 		const endUser = await resolveSessionEndUser(
 			{ organizationId: agent.organizationId, agentId: agent.id },
 			input.externalId
@@ -1312,6 +1320,7 @@ export const initEmbedV1 = publicProcedure
 		let session: Awaited<ReturnType<typeof createAgentSessionWithQuota>>;
 		try {
 			session = await createAgentSessionWithQuota({
+				id: reservedId,
 				organizationId: agent.organizationId,
 				agentId: agent.id,
 				endUserId: endUser.id,

@@ -224,6 +224,8 @@ const sessionUiSelect = {
 } satisfies Prisma.AgentSessionSelect;
 
 export async function createAgentSession(data: {
+	/** Pre-reserved id; omit to let the database generate one. */
+	id?: string;
 	organizationId: string;
 	agentId: string;
 	roomName: string;
@@ -281,6 +283,7 @@ export async function createAgentSession(data: {
 
 		return tx.agentSession.create({
 			data: {
+				id: data.id,
 				organizationId: data.organizationId,
 				agentId: data.agentId,
 				roomName: data.roomName,

@@ -135,6 +135,8 @@ export function AgentEmbedPanel({ agentId }: { agentId: string }) {
     agentId: "${agent.id}",
     baseUrl: "${baseUrl}",
     container: "#voiceai",
+    externalId: "YOUR_USER_ID",
+    onSessionStart: ({ sessionId }) => console.log("session", sessionId),
     metadata: {
       customer_name: "John Doe",
       policy_number: "POL-123456",

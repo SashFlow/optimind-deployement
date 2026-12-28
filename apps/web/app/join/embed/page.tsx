@@ -43,6 +43,7 @@ type EmbedConfigMessage = {
 	metadata?: Record<string, unknown>;
 	name?: string;
 	externalId?: string;
+	sessionId?: string;
 	participantName?: string;
 	ui?: { theme?: "light" | "dark" };
 };
@@ -151,6 +152,8 @@ function JoinEmbedLobbyPageContent() {
 			}
 		}
 		window.addEventListener("message", onMessage);
+		// Ask for the config in case this page loaded after the parent stopped sending it.
+		window.parent.postMessage({ type: "voiceai-embed-ready" }, "*");
 		return () => window.removeEventListener("message", onMessage);
 	}, []);
 
@@ -330,6 +333,7 @@ function JoinEmbedLobbyPageContent() {
 								),
 								name: embedConfig?.name,
 								externalId: embedConfig?.externalId,
+								sessionId: embedConfig?.sessionId,
 								participantName: embedConfig?.participantName,
 								embedParentOrigin: parentOrigin,
 								ui: embedConfig?.ui,
@@ -349,6 +353,13 @@ function JoinEmbedLobbyPageContent() {
 								);
 							}
 							const creds = parseJoinRoomLink(joinLink);
+							window.parent.postMessage(
+								{
+									type: "voiceai-embed-session-started",
+									sessionId: creds.sessionId,
+								},
+								parentOrigin ?? "*",
+							);
 							const full =
 								await orpcClient.sessions.getJoinSessionUi({
 									id: creds.sessionId,

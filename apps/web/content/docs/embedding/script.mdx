@@ -46,18 +46,36 @@ The embed script mounts a join screen for one agent inside your page. The visito
 | `participantName` | No | Name shown in the session. Defaults to `name` |
 | `metadata` | No | Values for the agent's template variables, stored with the session |
 | `ui.theme` | No | `light` or `dark` |
+| `onSessionStart` | No | Called with `{ sessionId }` each time a session starts |
 
-`VoiceAI.init` returns a promise for `{ ok, mount, iframe }`. It resolves once the iframe is added, not when a session starts.
+`VoiceAI.init` returns a promise for `{ ok, sessionId, mount, iframe }`. It resolves once the iframe is added, not when a session starts.
 
-## Match sessions to your records
+## Fetch session data
 
-The script does not tell your page the session ID, and it sends no events when a session starts or ends. To find the results:
+`sessionId` is reserved when `init` runs. The session is created under that ID when the visitor joins, so a visitor who never joins leaves no session behind.
 
-1. Pass your own `externalId`.
-2. From your server, call [`GET /api/v1/reports`](/docs/service-api/reports).
-3. Match `kpis.identifier`, which is `external:` followed by your `externalId`.
+```js
+const { sessionId } = await VoiceAI.init({
+  token: "YOUR_EMBED_TOKEN",
+  agentId: "YOUR_AGENT_ID",
+  container: "#voiceai",
+  externalId: "customer-1042",
+  onSessionStart: ({ sessionId }) => {
+    // Save this ID against your own record.
+  }
+});
+```
 
-A session appears in that list only after its report has been created. If you need the session ID when the session is created, use [the Service API with an iframe](/docs/embedding/iframe).
+From your server, use the ID with the [Service API](/docs/service-api/sessions): `GET /api/v1/sessions/{id}/status`, `/result`, `/media` and `/report`. These return an error until the visitor has joined. Keep your API key off the page.
+
+If the visitor starts another session from the same embed, or retries after a failed start, that session gets a new ID. Use `onSessionStart` to receive the ID of every session.
+
+`sessionId` and `externalId` do different jobs:
+
+| ID | Identifies | Use it to |
+| --- | --- | --- |
+| `externalId` | The person | Keep context and memory across their sessions |
+| `sessionId` | One session | Fetch that session's status, result, media and report |
 
 ## Host page requirements
 

@@ -11,8 +11,9 @@
  *       baseUrl: "https://app.example.com",
  *       container: "#voiceai",
  *       metadata: { ... },
- *       ui: { theme: "light" }
- *     });
+ *       ui: { theme: "light" },
+ *       onSessionStart: function (event) { event.sessionId; }
+ *     }).then(function (result) { result.sessionId; });
  *   </script>
  */
 (function (global) {
@@ -255,6 +256,18 @@
 		return url.toString();
 	}
 
+	// UUID v4. crypto.randomUUID is missing on insecure origins and older browsers.
+	function createSessionId() {
+		var bytes = crypto.getRandomValues(new Uint8Array(16));
+		bytes[6] = (bytes[6] & 0x0f) | 0x40;
+		bytes[8] = (bytes[8] & 0x3f) | 0x80;
+		var hex = "";
+		for (var i = 0; i < bytes.length; i++) {
+			hex += (bytes[i] + 0x100).toString(16).slice(1);
+		}
+		return hex.replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
+	}
+
 	async function init(options) {
 		options = options || {};
 		var token = options.token;
@@ -289,8 +302,10 @@
 			lobbyUrl.searchParams.set("theme", theme);
 		}
 
+		var sessionId = createSessionId();
 		var embedConfig = {
 			type: "voiceai-embed-config",
+			sessionId: sessionId,
 			metadata: options.metadata || undefined,
 			name: options.name || undefined,
 			externalId: options.externalId || options.id || undefined,
@@ -307,6 +322,25 @@
 			"microphone *; camera *; geolocation *; autoplay *; clipboard-write *; fullscreen *";
 		iframe.setAttribute("allowfullscreen", "true");
 		mount.appendChild(iframe);
+
+		var appOrigin = lobbyUrl.origin;
+		window.addEventListener("message", function (event) {
+			if (
+				event.source !== iframe.contentWindow ||
+				event.origin !== appOrigin
+			) {
+				return;
+			}
+			var data = event.data || {};
+			if (data.type === "voiceai-embed-ready") {
+				announceParent();
+			} else if (
+				data.type === "voiceai-embed-session-started" &&
+				typeof options.onSessionStart === "function"
+			) {
+				options.onSessionStart({ sessionId: data.sessionId });
+			}
+		});
 
 		// document.referrer is dropped on https→http.
 		// Announce so the join page can read event.origin, which the browser sets.
@@ -336,7 +370,7 @@
 
 		return {
 			ok: true,
-			sessionId: null,
+			sessionId: sessionId,
 			joinRoomLink: null,
 			iframe: iframe,
 			mount: mount,
