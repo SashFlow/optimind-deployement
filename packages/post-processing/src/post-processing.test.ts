@@ -650,6 +650,28 @@ assert(
 	"anyone beyond the applicant is reported, however long they stayed",
 );
 
+// A second person for under 5s is detector noise, not an extra person.
+const blip = buildAuditSummary(
+	{
+		video_duration_sec: 30,
+		human_count: {
+			max_humans: 2,
+			samples: Array.from({ length: 30 }, (_, time_sec) => ({
+				time_sec,
+				humans: time_sec >= 10 && time_sec < 14 ? 2 : 1,
+			})),
+		},
+	},
+	"full",
+);
+assert(
+	blip.extraPerson === undefined &&
+		blip.maxOnScreen === 1 &&
+		blip.kpis?.find((row) => row.kpi === "People in frame")?.status ===
+			"Pass",
+	"a brief second detection does not flag the session",
+);
+
 assert(
 	stripAgentDirectives(
 		"Face capture started. DO NOT REVEAL, DO NOT REPLY ",

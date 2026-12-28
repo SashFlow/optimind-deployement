@@ -603,6 +603,15 @@ export function buildAuditSummary(
 			value: `${turns.length} turns`,
 		},
 	];
+	// The detector's own peak counts a single frame, so a momentary false
+	// positive would flag the session. Only sustained intervals count.
+	const rawMax = asRecord(audit.human_count).max_humans;
+	const maxPeople =
+		typeof rawMax !== "number"
+			? null
+			: extraPerson.length > 0
+				? Math.max(...extraPerson.map((row) => Number(row.extra)))
+				: Math.min(rawMax, MAX_PEOPLE_ALLOWED);
 	const speech =
 		Object.keys(totals).length > 0
 			? {
@@ -619,8 +628,7 @@ export function buildAuditSummary(
 		});
 	}
 	if (mode === "full") {
-		const hc = asRecord(audit.human_count);
-		if (typeof hc.max_humans === "number") {
+		if (maxPeople != null) {
 			const extraSec = extraPerson.reduce(
 				(sum, row) => sum + row.durationSec,
 				0,
@@ -628,8 +636,8 @@ export function buildAuditSummary(
 			glance.push({
 				label: "People in frame",
 				value:
-					hc.max_humans > 1
-						? `Up to ${hc.max_humans} people. Extra person for ${extraSec.toFixed(0)}s across ${extraPerson.length} interval${extraPerson.length === 1 ? "" : "s"}`
+					maxPeople > MAX_PEOPLE_ALLOWED
+						? `Up to ${maxPeople} people. Extra person for ${extraSec.toFixed(0)}s across ${extraPerson.length} interval${extraPerson.length === 1 ? "" : "s"}`
 						: "Only the applicant was seen in frame",
 			});
 		}
@@ -733,10 +741,7 @@ export function buildAuditSummary(
 		status: turns.length > 0 ? "Complete" : "Not run",
 	});
 	if (mode === "full") {
-		const hc = asRecord(audit.human_count);
-		const maxHumans =
-			typeof hc.max_humans === "number" ? hc.max_humans : null;
-		if (maxHumans != null) {
+		if (maxPeople != null) {
 			const extraSec = extraPerson.reduce(
 				(sum, row) => sum + row.durationSec,
 				0,
@@ -744,10 +749,10 @@ export function buildAuditSummary(
 			kpis.push({
 				kpi: "People in frame",
 				result:
-					maxHumans > 1
-						? `Up to ${maxHumans} people seen. Extra people for ${extraSec.toFixed(0)}s.`
+					maxPeople > MAX_PEOPLE_ALLOWED
+						? `Up to ${maxPeople} people seen. Extra people for ${extraSec.toFixed(0)}s.`
 						: "Only one person seen.",
-				status: maxHumans > 1 ? "Review" : "Pass",
+				status: maxPeople > MAX_PEOPLE_ALLOWED ? "Review" : "Pass",
 			});
 		}
 		const gaze = asRecord(audit.gaze);
@@ -790,11 +795,7 @@ export function buildAuditSummary(
 		kpis,
 		phases: phaseRows,
 		speech,
-		maxOnScreen:
-			mode === "full" &&
-			typeof asRecord(audit.human_count).max_humans === "number"
-				? (asRecord(audit.human_count).max_humans as number)
-				: undefined,
+		maxOnScreen: mode === "full" ? (maxPeople ?? undefined) : undefined,
 		extraPerson: extraPerson.length > 0 ? extraPerson : undefined,
 		gazeAway: gazeAway.length > 0 ? gazeAway : undefined,
 		backgroundSpeech:
